@@ -5,7 +5,7 @@ The authenticated administrator PDF reader/download is retained. Both
 `manuals.public_enabled` and `manuals.view_pages_enabled` must be boolean `true`;
 missing settings fail closed. The existing whole-inventory public hold remains.
 
-This branch is a release candidate, not authorization to activate public visibility.
+Deploying this runtime with both release flags closed does not activate the library.
 Before activation, complete the intended inventory, approve each actual
 book's content, and verify hosted withdrawal/cache behavior. Local fixtures cannot
 establish production CDN behavior or real-manual OCR accuracy.
@@ -115,6 +115,21 @@ Chrome checks on Nov 29 verified phrase search across lines, page/section naviga
 current-page and unapproved-page text, mobile 390 px layout, real Stop cancellation,
 no PDF/PDF.js requests and same-URL reader denial after withdrawal. History event
 tests are synthetic; hosted CDN and native persisted restoration remain separate.
+
+The isolated hosted fixture subsequently passed 92 anonymous HTTP checks on production
+PHP 8.3.37: 30 warmed GET/HEAD checks, 30 same-URL checks after withdrawal, and 16
+checks with each release flag independently disabled. WebP/text/manifest responses
+had no-store and expired Expires; anonymous originals denied Range GET/HEAD. Ordinary
+Chrome verified the controls and denied the reader on normal Back after withdrawal;
+Chrome reported MainResourceHasCacheControlNoStore,
+JsNetworkRequestReceivedCacheControlNoStoreResource and BrowsingInstanceNotSwapped,
+so native persisted restoration was not exercised. A separate browser also denied it.
+DNS resolved to the hosting IP and Age/CF-Cache-Status were absent; no independent
+Cloudflare caching assertion is made. The synthetic public directory was retired,
+real catalog/configuration were unchanged and the five existing schedules remained.
+The fixture used a URL prefix and minimal header/footer; real public activation
+still needs acceptance after the intended set is ready. Its initial prefix-builder
+include-path error was corrected in two fixture files without changing runtime code.
 
 The new local writer also passed 23 synthetic checks, including actual PHP consumer
 readback of its full generated bundle, rotated crop, raster-only page, unchanged
