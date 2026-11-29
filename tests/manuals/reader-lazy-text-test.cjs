@@ -23,10 +23,10 @@ async function scenario(){
     document:{querySelector:()=>root,createElement:tag=>element(tag.toUpperCase()),createDocumentFragment:()=>element(),addEventListener(){}},
     window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(t,f){listeners.set(t,f)},devicePixelRatio:1},
     pdfjs:{GlobalWorkerOptions:{},AnnotationMode:{DISABLE:0},getDocument:()=>({promise:Promise.resolve(pdf),destroy(){}})}};
-  vm.createContext(context);
+  context.mockPdfImport=()=>Promise.resolve(context.pdfjs);vm.createContext(context);
   let source=fs.readFileSync(sourcePath,'utf8').replace(/^import .*;\n/,'').replace("const vendor = new URL('../vendor/pdfjs-6.5.438/', import.meta.url).href;","const vendor = 'https://example.test/public/vendor/pdfjs-6.5.438/';").replaceAll('export ','').replace('if (root) initialize(root);','if (root) globalThis.initialized=initialize(root);');
   source=source.replace('  const setControls =', '  globalThis.getText=textFor; globalThis.cache=textCache; globalThis.inFlight=typeof pendingText!=="undefined"?pendingText:null;\n  const setControls =');
-  vm.runInContext(source,context);await context.initialized;
+  vm.runInContext(source.replace("import('../vendor/pdfjs-6.5.438/pdf.mjs')", 'globalThis.mockPdfImport()'),context);await context.initialized;
   const text=()=>nodes.get('[data-page-text]').children[0];
   const body=()=>text()?.children.map(x=>x.textContent).join(' / ');
   const toggle=async open=>{panel.open=open;panel.listeners.toggle();await tick();};

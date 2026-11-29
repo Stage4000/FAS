@@ -14,10 +14,10 @@ render({canvasContext}){const p=plans.get(n);if(p){plans.delete(n);p.canvas=canv
 async getTextContent(){return{items:[{str:'Page '+n}]}}});return proxies.get(n);
 }};
   const context={console,URL,URLSearchParams,setTimeout,clearTimeout,history:{replaceState(...v){context.hash=v[2]}},location:{href:'https://example.test/manuals/view.php?id=1',origin:'https://example.test',hash:''},getComputedStyle(){return{paddingLeft:'0',paddingRight:'0'}},ResizeObserver:class{observe(){}disconnect(){disconnectCount++}},document:{querySelector:()=>root,createElement:tag=>el(tag.toUpperCase()),createDocumentFragment:()=>el(),addEventListener(){}},window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener:addWindowListener,devicePixelRatio:1},pdfjs:{GlobalWorkerOptions:{},AnnotationMode:{DISABLE:0},getDocument:()=>({promise:Promise.resolve(pdf),destroy(){destroyCount++}})}};
-vm.createContext(context);
+context.mockPdfImport=()=>Promise.resolve(context.pdfjs);vm.createContext(context);
 let source=fs.readFileSync(sourcePath,'utf8').replace(/^import .*;\n/,'').replace("const vendor = new URL('../vendor/pdfjs-6.5.438/', import.meta.url).href;","const vendor = 'https://example.test/public/vendor/pdfjs-6.5.438/';").replaceAll('export ','').replace('if (root) initialize(root);','if (root) globalThis.initialized=initialize(root);').replace('  const navigate =','  globalThis.draw = draw;\n  const navigate =');
 const initial=initialDeparture?pending(1):null;
-vm.runInContext(source,context);
+vm.runInContext(source.replace("import('../vendor/pdfjs-6.5.438/pdf.mjs')", 'globalThis.mockPdfImport()'),context);
 if(initial){await tick();listeners.get('pagehide')({persisted:false});check(initial.cancelled&&initial.canvas.width>0,'initial pending render is cancelled without premature clearing');initial.resolve();await context.initialized;check(initial.canvas.width===0&&destroyCount===1,'initial pending render backing cleared after departure settles');return;}
 await context.initialized;
 const active=()=>papers.filter(p=>!p.hidden).map(p=>p.querySelector('canvas'));

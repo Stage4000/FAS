@@ -20,10 +20,10 @@ async function scenario(action,cached=true){
     document:{querySelector:()=>root,createElement:tag=>element(tag.toUpperCase()),createDocumentFragment:()=>element(),addEventListener(){}},
     window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(t,f){listeners.set(t,f)},devicePixelRatio:1},
     pdfjs:{GlobalWorkerOptions:{},AnnotationMode:{DISABLE:0},getDocument:()=>({promise:Promise.resolve(pdf),destroy(){}})}};
-  vm.createContext(context);
+  context.mockPdfImport=()=>Promise.resolve(context.pdfjs);vm.createContext(context);
   let source=fs.readFileSync(sourcePath,'utf8').replace(/^import .*;\n/,'').replace("const vendor = new URL('../vendor/pdfjs-6.5.438/', import.meta.url).href;","const vendor = 'https://example.test/public/vendor/pdfjs-6.5.438/';").replaceAll('export ','').replace('if (root) initialize(root);','if (root) globalThis.initialized=initialize(root);');
   source=source.replace('const textCache = createTextCache();','const textCache = globalThis.cache = createTextCache();');
-  vm.runInContext(source,context);await context.initialized;
+  vm.runInContext(source.replace("import('../vendor/pdfjs-6.5.438/pdf.mjs')", 'globalThis.mockPdfImport()'),context);await context.initialized;
   const input=root.querySelector('[data-search-input]'),submit=nodes.get('[data-search-form]').listeners.submit,cancel=nodes.get('[data-search-cancel]'),status=root.querySelector('[data-search-status]'),results=root.querySelector('[data-search-results]');
   context.cache.clear();if(cached)for(let n=1;n<=80;n++)context.cache.set(n,'synthetic page '+n);reads=0;
   input.value=action==='all'?'page':action==='nomatch'?'missing':'synthetic';

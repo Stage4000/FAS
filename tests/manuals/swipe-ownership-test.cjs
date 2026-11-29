@@ -3,10 +3,11 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(process.env.MANUAL_READER_SOURCE||__dirname+'/../../public/js/manual-reader.mjs','utf8');
 const start=source.indexOf('  let touch=null;'),end=source.indexOf("  window.addEventListener('hashchange'",start);
-assert(start>=0&&end>start);const departure=source.split('\n').find(line=>line.includes("window.addEventListener('pagehide',event=>"));
+assert(start>=0&&end>start);const departureStart=source.indexOf("  window.addEventListener('pagehide', event => {");
+assert(departureStart>=0);const departure=source.slice(departureStart,source.indexOf('\n  });',departureStart)+6);
 const code=source.slice(start,end)+'\n'+departure;
 let checks=0;const check=(v,m)=>{assert(v,m);checks++;};
-function fixture(){const handlers={},windows={},turns=[];const context={pdf:{numPages:10},zoom:1,stage:{addEventListener:(n,f)=>handlers[n]=f},window:{addEventListener:(n,f)=>windows[n]=f},turn:n=>turns.push(n)};vm.createContext(context);vm.runInContext(code,context);return {handlers,windows,turns,context};}
+function fixture(){const handlers={},windows={},turns=[];const context={publicView:false,disposeReader(){},pdf:{numPages:10},zoom:1,stage:{addEventListener:(n,f)=>handlers[n]=f},window:{addEventListener:(n,f)=>windows[n]=f},turn:n=>turns.push(n)};vm.createContext(context);vm.runInContext(code,context);return {handlers,windows,turns,context};}
 const event=(extra={})=>({pointerType:'touch',pointerId:1,isPrimary:true,clientX:200,clientY:200,...extra});
 function swipe(t,extra={}){t.handlers.pointerdown(event());t.handlers.pointerup(event({clientX:100,...extra}));}
 let t=fixture();swipe(t);check(t.turns.join()==='1','primary left swipe advances');

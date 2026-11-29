@@ -1,8 +1,9 @@
 <?php
-require_once __DIR__.'/../src/manuals/bootstrap.php';
-header('Cache-Control: no-store');
+require_once __DIR__.'/../src/manuals/view-http.php';
+manualsViewNoStore();
+
 try {
-    if(!manualsEnabled()){http_response_code(404);exit('Page not found.');}
+    if(!manualsViewEnabled(manualsConfig())){http_response_code(404);exit('Page not found.');}
     $repo=new \FAS\Manuals\ManualLibrary(manualsDatabase(),static function(){return false;});
     $query=is_string($_GET['q']??null)?trim($_GET['q']):'';$mfg=is_string($_GET['manufacturer']??null)?trim($_GET['manufacturer']):'';
     $page=filter_var($_GET['page']??1,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>41667]])?:1;

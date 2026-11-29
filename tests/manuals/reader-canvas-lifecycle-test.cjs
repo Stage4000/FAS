@@ -72,10 +72,10 @@ if(motionCase?.curl) {
   context.window.requestAnimationFrame=()=>1;
   context.window.cancelAnimationFrame=()=>{};
 }
-vm.createContext(context);
+context.mockPdfImport=()=>Promise.resolve(context.pdfjs);vm.createContext(context);
 let source=fs.readFileSync(__dirname+'/../../public/js/manual-reader.mjs','utf8').replace(/^import .*;\r?\n/,'').replace("const vendor = new URL('../vendor/pdfjs-6.5.438/', import.meta.url).href;","const vendor = 'https://example.test/public/vendor/pdfjs-6.5.438/';").replaceAll('export ','').replace('if (root) initialize(root);','if (root) globalThis.initialized=initialize(root);').replace('  const navigate =','  globalThis.draw = draw;\n  globalThis.paintCurl = progress => activeCurl.paint(progress);\n  const navigate =');
 const initial=initialDeparture?pending(1):motionCase?.initialPending?pending(motionCase.initialPending):null;
-vm.runInContext(source,context);
+vm.runInContext(source.replace("import('../vendor/pdfjs-6.5.438/pdf.mjs')", 'globalThis.mockPdfImport()'),context);
 if(initialDeparture){await tick();listeners.get('pagehide')({persisted:false});check(initial.cancelled&&initial.canvas.width>0,'initial pending render is cancelled without premature clearing');initial.resolve();await context.initialized;check(initial.canvas.width===0&&destroyCount===1,'initial pending render backing cleared after departure settles');return;}
 if(!initial)await context.initialized;
 if(motionCase){

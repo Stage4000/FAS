@@ -8,9 +8,9 @@ async function run(){
   const root=el();root.dataset.pdfUrl='/manuals/file.php?id=1';root.querySelector=s=>{if(!nodes.has(s))nodes.set(s,el());return nodes.get(s)};const papers=[el(),el()];root.querySelectorAll=s=>s==='[data-paper]'?papers:[];
   const pdf={numPages:4,async getPage(n){requests.push(n);return{getViewport({scale}){return {width:300*scale,height:400*scale}},render(){return {promise:n===2?pending:Promise.resolve(),cancel(){}}},async getTextContent(){return {items:[{str:`Text of page ${n}`}]}}}}};
   const context={console,URL,URLSearchParams,setTimeout,clearTimeout,history:{replaceState(...v){context.hash=v[2]}},location:{href:'https://example.test/manuals/view.php?id=1',origin:'https://example.test',hash:''},getComputedStyle(){return{paddingLeft:'0',paddingRight:'0'}},ResizeObserver:class{observe(){}disconnect(){}},document:{querySelector:()=>root,createElement:tag=>el(tag.toUpperCase()),createDocumentFragment:()=>el(),addEventListener(){}},window:{matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(){},devicePixelRatio:1},pdfjs:{GlobalWorkerOptions:{},AnnotationMode:{DISABLE:0},getDocument:()=>({promise:Promise.resolve(pdf),destroy(){}})}};
-  vm.createContext(context);
+  context.mockPdfImport=()=>Promise.resolve(context.pdfjs);vm.createContext(context);
   let source=fs.readFileSync(sourcePath,'utf8').replace(/^import .*;\n/,'').replace("const vendor = new URL('../vendor/pdfjs-6.5.438/', import.meta.url).href;","const vendor = 'https://example.test/public/vendor/pdfjs-6.5.438/';").replaceAll('export ','').replace('if (root) initialize(root);','if (root) globalThis.initialized=initialize(root);');
-  vm.runInContext(source,context);await context.initialized;
+  vm.runInContext(source.replace("import('../vendor/pdfjs-6.5.438/pdf.mjs')", 'globalThis.mockPdfImport()'),context);await context.initialized;
   const text=()=>nodes.get('[data-page-text]').children[0]?.children.map(x=>x.textContent).join(' / ');
   assert.equal(text(),'Page 1 / Text of page 1');
   nodes.get('[data-page]').value='2';nodes.get('[data-page-form]').listeners.submit({preventDefault(){}});
