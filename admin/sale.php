@@ -32,6 +32,41 @@ $sale       = $config['sale'] ?? [
 
 $scheduleTimezone = Timezone::userTimezone();
 
+function saleScheduleTimezoneValid($timezone): bool
+{
+    // Browser Intl may report an IANA alias (for example Asia/Calcutta).
+    return Timezone::isValidTimezone($timezone) || (is_string($timezone) && str_contains($timezone, '/')
+        && in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true));
+}
+
+/** Resolve one administrator wall time to exactly one instant, or reject it. */
+function saleScheduleTimestamp(string $input, string $timezone): ?int
+{
+    if (substr($input, 0, 4) === '0000' || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?\z/D', $input)) {
+        return null;
+    }
+    $format = strlen($input) === 16 ? 'Y-m-d\TH:i' : 'Y-m-d\TH:i:s';
+    $wall = DateTimeImmutable::createFromFormat('!' . $format, $input, new DateTimeZone('UTC'));
+    if (!$wall || $wall->format($format) !== $input) {
+        return null;
+    }
+    $zone = new DateTimeZone($timezone);
+    $wallSeconds = $wall->getTimestamp();
+    $offsets = $zone->getTransitions($wallSeconds - 172800, $wallSeconds + 172800);
+    if ($offsets === false) {
+        $offsets = [['offset' => $zone->getOffset($wall)]];
+    }
+    $matches = [];
+    foreach ($offsets as $transition) {
+        $ts = $wallSeconds - $transition['offset'];
+        if ((new DateTimeImmutable('@' . $ts))->setTimezone($zone)->format($format) === $input) {
+            $matches[$ts] = $ts;
+        }
+    }
+    // A spring gap has no candidates; a repeated fall hour has two.
+    return count($matches) === 1 ? reset($matches) : null;
+}
+
 function saleScheduleField(array $fields, string $key, $stored, string $timezone): array
 {
     $saved = is_string($stored) && $stored !== '' ? $stored : null;
@@ -48,14 +83,18 @@ function saleScheduleField(array $fields, string $key, $stored, string $timezone
     if ($input === $rendered) {
         return [$saved, true];
     }
-    $parsed = Timezone::fromUserInput($input, true, $timezone);
-    return [$parsed, $parsed !== null || trim($input) === ''];
+    if (trim($input) === '') {
+        return [null, true];
+    }
+    $epoch = saleScheduleTimestamp($input, $timezone);
+    // Preserve the existing UTC config format for all storefront readers.
+    return $epoch === null ? [null, false] : [gmdate('Y-m-d H:i:s', $epoch), true];
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!CSRF::validateToken($_POST['csrf_token'] ?? '')) {
         $error = 'Invalid security token. Please try again.';
-    } elseif (!Timezone::isValidTimezone($_POST['schedule_timezone'] ?? $scheduleTimezone)) {
+    } elseif (!saleScheduleTimezoneValid($_POST['schedule_timezone'] ?? $scheduleTimezone)) {
         $error = 'Reload the sale form to confirm its time zone.';
     } else {
         $inputTimezone = $_POST['schedule_timezone'] ?? $scheduleTimezone;
@@ -73,9 +112,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$endsAt, $endValid] = saleScheduleField($_POST, 'ends_at', $sale['ends_at'] ?? null, $inputTimezone);
 
         if (!$startValid) {
-            $error = 'Invalid "Starts At" date/time.';
+            $error = 'Invalid "Starts At" date/time. Choose a time outside a skipped or repeated clock hour.';
         } elseif (!$endValid) {
-            $error = 'Invalid "Ends At" date/time.';
+            $error = 'Invalid "Ends At" date/time. Choose a time outside a skipped or repeated clock hour.';
         } elseif ($startsAt !== null && $endsAt !== null
             && Timezone::toUtcTimestamp($endsAt) < Timezone::toUtcTimestamp($startsAt)) {
             $error = 'End time must not be earlier than start time.';
@@ -173,10 +212,10 @@ if (!empty($sale['enabled'])) {
                     <h5 class="mb-0"><i class="fas fa-cog me-2"></i>Sale Configuration</h5>
                 </div>
                 <div class="card-body">
-                    <form method="POST">
+                    <form id="sale-settings-form" method="POST">
                         <input type="hidden" name="schedule_timezone" value="<?= htmlspecialchars($scheduleTimezone, ENT_QUOTES, 'UTF-8') ?>">
                         <?php foreach (['starts_at', 'ends_at'] as $field): ?>
-                            <input type="hidden" name="original_<?= $field ?>" value="<?= htmlspecialchars(Timezone::toUserInput($sale[$field] ?? null), ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="original_<?= $field ?>" data-schedule-epoch="<?= Timezone::toUtcTimestamp($sale[$field] ?? null) ?? '' ?>" value="<?= htmlspecialchars(Timezone::toUserInput($sale[$field] ?? null), ENT_QUOTES, 'UTF-8') ?>">
                         <?php endforeach; ?>
                         <?php echo CSRF::tokenField(); ?>
 
@@ -219,7 +258,7 @@ if (!empty($sale['enabled'])) {
                             <div class="form-text">Short text shown on product cards. Leave blank for "Save X%" auto-label.</div>
                         </div>
 
-                        <p class="form-text mb-2">Schedule times are shown in <?= htmlspecialchars($scheduleTimezone, ENT_QUOTES, 'UTF-8') ?>.</p>
+                        <p class="form-text mb-2">Schedule times are shown in <span id="sale-schedule-zone"><?= htmlspecialchars($scheduleTimezone, ENT_QUOTES, 'UTF-8') ?></span>.</p>
                         <div class="row mb-3">
                             <div class="col-md-6">
                                 <label class="form-label fw-semibold" for="sale-starts-at">Starts At <small class="text-muted">(optional)</small></label>
@@ -279,6 +318,46 @@ if (!empty($sale['enabled'])) {
     </div>
 
     <script>
+    function localizeSaleSchedule() {
+        const form = document.getElementById('sale-settings-form');
+        const zoneLabel = document.getElementById('sale-schedule-zone');
+        if (!form || !zoneLabel) return;
+
+        try {
+            const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            const scheduleZone = form.elements.namedItem('schedule_timezone');
+            if (!browserZone || !scheduleZone || browserZone === scheduleZone.value) return;
+            const formatter = new Intl.DateTimeFormat('en-GB', {
+                timeZone: browserZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
+                year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+            });
+            const fields = ['starts_at', 'ends_at'].map((key) => {
+                const input = form.elements.namedItem(key);
+                const original = form.elements.namedItem('original_' + key);
+                if (!input || !original || input.value !== original.value) throw new Error('Schedule already edited');
+                const raw = original.dataset.scheduleEpoch;
+                if (raw === '') return {input, original, local: ''};
+                if (!/^-?\d+$/.test(raw)) throw new Error('Invalid schedule instant');
+                const parts = Object.fromEntries(formatter.formatToParts(new Date(Number(raw) * 1000))
+                    .map(({type, value}) => [type, value]));
+                const local = parts.year.padStart(4, '0') + '-' + parts.month + '-' + parts.day
+                    + 'T' + parts.hour + ':' + parts.minute;
+                if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local)) throw new Error('Invalid local date');
+                return {input, original, local};
+            });
+            for (const {input, original, local} of fields) {
+                input.value = local;
+                original.value = local;
+            }
+            scheduleZone.value = browserZone;
+            zoneLabel.textContent = browserZone;
+        } catch (_) {
+            // Keep the server-rendered values and their named timezone together.
+        }
+    }
+    localizeSaleSchedule();
+    document.addEventListener('admin:updated', localizeSaleSchedule);
+
     function updatePreview() {
         var type  = document.getElementById('type').value;
         var value = parseFloat(document.getElementById('value').value) || 0;
