@@ -6,11 +6,30 @@ The authenticated administrator PDF reader/download is retained. Both
 missing settings fail closed. The existing whole-inventory public hold remains.
 
 This branch is a release candidate, not authorization to activate public visibility.
-Before activation, complete the page writer/intended inventory, approve each actual
+Before activation, complete the intended inventory, approve each actual
 book's content, and verify hosted withdrawal/cache behavior. Local fixtures cannot
 establish production CDN behavior or real-manual OCR accuracy.
 
 ## Private artifact contract
+
+Prepare off-host using Python 3.10+ with the pinned packages in
+`scripts/manuals-view-pages-requirements.txt`:
+
+```sh
+python scripts/manuals-view-pages.py /private/source.pdf --private-root /private/storage --web-root /site/httpdocs --manual-id 7 --source-sha256 EXACT_SHA256 --max-output-bytes 100000000
+```
+
+The writer renders cropped/rotated visible pixels only, at a maximum 1,800px edge,
+with fixed WebP quality 88. It refuses decoder diagnostics (even with returned
+pixels), repaired PDFs, forms/widgets, annotations, password failures, wrong source
+hashes, insufficient measured space/budget and existing page sets. It fully decodes
+each WebP and reads its stored hash back. A complete receipt appears only after all
+pages pass and the source hash is rechecked. Failure removes only its owned staging
+directory; hard-stop locks require inspection before retry. Output has no PDF or
+text. Actual fine-print/diagram legibility needs visual acceptance. Filesystem free
+space is not subscription quota: independently check fresh billed usage and
+archive/extraction/temp/rollback overlap before any host transfer. No host package
+installation or transfer is performed by the script.
 
 An accepted page set lives outside the document root at
 `STORAGE/view-pages/ID/ORIGINAL_SHA256/`. `view.json` version 1 contains boolean
@@ -84,6 +103,7 @@ php tests/manuals/view-text-test.php
 node tests/manuals/view-text-source-test.mjs
 node tests/manuals/view-text-reader-test.cjs
 python tests/manuals/view-text-http-test.py
+python tests/manuals/view-pages-writer-test.py
 ```
 
 For ordinary Chrome testing, run the HTTP fixture with `--serve` (requires Pillow).
@@ -95,3 +115,9 @@ Chrome checks on Nov 29 verified phrase search across lines, page/section naviga
 current-page and unapproved-page text, mobile 390 px layout, real Stop cancellation,
 no PDF/PDF.js requests and same-URL reader denial after withdrawal. History event
 tests are synthetic; hosted CDN and native persisted restoration remain separate.
+
+The new local writer also passed 23 synthetic checks, including actual PHP consumer
+readback of its full generated bundle, rotated crop, raster-only page, unchanged
+original, no native text extraction, no overwrite, wrong SHA/budget/reserve and
+post-pixmap decoder-warning/annotation rejection without a partial candidate. It
+does not inherit the acceptance of the separate older cloud writer prototype.
