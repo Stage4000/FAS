@@ -1,11 +1,11 @@
-import * as pdfjs from '../vendor/pdfjs-6.5.438/pdf.mjs';
-
 // This is an original reader, not a port of a proprietary flipbook library.
 // No annotation layer, embedded actions, form widgets, or PDF JavaScript runs here.
 // Use explicit ranges for large files even when a proxy removes Content-Length.
 const manualRangeChunkSize = 1024 * 1024;
 export async function openManualRange(url, controller, onFailure, fetchRange = fetch) {
   const {signal} = controller;
+  const pdfjs = await loadPdfEngine();
+  signal.throwIfAborted();
   const read = async (begin, end, original) => {
     const response = await fetchRange(url, {headers: {Range: `bytes=${begin}-${end - 1}`}, credentials: 'same-origin', redirect: 'error', cache: 'no-store', signal});
     const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(response.headers.get('Content-Range') || '');
@@ -60,7 +60,13 @@ export async function openManualRange(url, controller, onFailure, fetchRange = f
 }
 
 const vendor = new URL('../vendor/pdfjs-6.5.438/', import.meta.url).href;
-pdfjs.GlobalWorkerOptions.workerSrc = `${vendor}pdf.worker.mjs`;
+let pdfEnginePromise;
+function loadPdfEngine() {
+  return pdfEnginePromise ??= import('../vendor/pdfjs-6.5.438/pdf.mjs').then(pdfjs => {
+    pdfjs.GlobalWorkerOptions.workerSrc = `${vendor}pdf.worker.mjs`;
+    return pdfjs;
+  });
+}
 // Retain a bounded navigation index, never PDF links, actions or raw outline trees.
 export function manualOutline(items) {
   const entries = [], stack = [{items: Array.isArray(items) ? items : [], index: 0, depth: 0}];
@@ -200,6 +206,8 @@ const root = document.querySelector('[data-manual-reader]');
 if (root) initialize(root);
 async function initialize(root) {
   const $ = selector => root.querySelector(selector);
+  const publicView = root.dataset.viewManualId !== undefined;
+  const originalFallback = privateText => publicView ? '' : privateText;
   const status = $('[data-status]'), stage = $('[data-stage]'), book = $('[data-book]');
   const papers = [...root.querySelectorAll('[data-paper]')];
   const controls = ['[data-prev]', '[data-next]', '[data-page]', '[data-go]', '[data-layout]', '[data-zoom-in]', '[data-zoom-out]', '[data-fit]', '[data-search-submit]'];
@@ -216,6 +224,7 @@ async function initialize(root) {
     try { return Promise.resolve(loadingTask?.destroy()).catch(()=>{}); }
     catch (_) { return Promise.resolve(); }
   };
+  let pdfjs = null;
   let pdf = null, page = 1, zoom = 1, preferredSpread = true, renderEpoch = 0, searchEpoch = 0;
   const pageResources = createPageResourceTracker();
   let renders = [], animations = [], manualMotionOff = false, activeCurl = null;
@@ -283,7 +292,7 @@ async function initialize(root) {
     const message = document.createElement('p');
     message.textContent = textIsOpen()
       ? `Loading text for page${selected.length > 1 ? 's' : ''} ${selected.join('–')}…`
-      : 'Open Read text to extract text from the current page. Document search remains available.';
+      : publicView ? 'Open Read text to read the current page. Document search remains available.' : 'Open Read text to extract text from the current page. Document search remains available.';
     textContainer.replaceChildren(message);
   };
   const displayText = async (selected, owner) => {
@@ -299,12 +308,12 @@ async function initialize(root) {
       const extracted = await Promise.all(selected.map(textFor));
       if (!current()) return;
       const fragment = document.createDocumentFragment();
-      selected.forEach((n, i) => { const heading = document.createElement('h2'); heading.textContent = `Page ${n}`; const text = document.createElement('p'); text.textContent = extracted[i].trim() || 'This page has no extractable text. It may be a scan or illustration. Use the PDF download with an OCR-capable reader if needed.'; fragment.append(heading, text); });
+      selected.forEach((n, i) => { const heading = document.createElement('h2'); heading.textContent = `Page ${n}`; const text = document.createElement('p'); text.textContent = extracted[i].trim() || (publicView ? 'Text is not available for this page.' : 'This page has no extractable text. It may be a scan or illustration.' + originalFallback(' Use the PDF download with an OCR-capable reader if needed.')); fragment.append(heading, text); });
       textContainer.replaceChildren(fragment);
     } catch (_) {
       if (!current()) return;
       const unavailable = document.createElement('p');
-      unavailable.textContent = `Text could not be extracted from page${selected.length > 1 ? 's' : ''} ${selected.join('–')}. The displayed pages are still available, or you can download the original PDF.`;
+      unavailable.textContent = `Text could not be extracted from page${selected.length > 1 ? 's' : ''} ${selected.join('–')}. The displayed pages are still available${originalFallback(', or you can download the original PDF')}.`;
       textContainer.replaceChildren(unavailable);
     }
   };
@@ -547,7 +556,7 @@ async function initialize(root) {
         canvas.width = Math.max(1, Math.ceil(viewport.width * dpr)); canvas.height = Math.max(1, Math.ceil(viewport.height * dpr));
         canvas.style.width = `${viewport.width}px`; canvas.style.height = `${viewport.height}px`;
         canvas.setAttribute('aria-hidden','true');
-        const task = docs[i].render({canvasContext: canvas.getContext('2d', {alpha: false}), viewport, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null, annotationMode: pdfjs.AnnotationMode.DISABLE});
+        const task = docs[i].render({canvasContext: canvas.getContext('2d', {alpha: false}), viewport, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null, ...(publicView ? {} : {annotationMode: pdfjs.AnnotationMode.DISABLE})});
         renders.push(task);
         // Never clear a canvas until its render promise has settled, even on cancellation.
         try { await task.promise; } finally { renders = renders.filter(active => active !== task); }
@@ -589,7 +598,7 @@ async function initialize(root) {
     } catch (error) {
       if (token !== renderEpoch || error?.name === 'RenderingCancelledException') return;
       setControls();
-      say(`Page ${targetPage} could not be rendered.${visiblePages.length ? ` Still showing ${visiblePages.join('–')}.` : ''} Try another page, or download the original PDF.`);
+      say(`Page ${targetPage} could not be rendered.${visiblePages.length ? ` Still showing ${visiblePages.join('–')}.` : ''} Try another page${originalFallback(', or download the original PDF')}.`);
       stage.removeAttribute('aria-busy');
     } finally {
       // A failed/cancelled owner must not be retried by a later resize. An old
@@ -639,6 +648,7 @@ async function initialize(root) {
   const full=$('[data-fullscreen]');
   if(document.fullscreenEnabled&&root.requestFullscreen){full.hidden=false;full.addEventListener('click',async()=>{try{if(document.fullscreenElement===root)await document.exitFullscreen();else await root.requestFullscreen();}catch(_){say('Full screen is unavailable in this browser.');}});document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement===root?'Exit full screen':'Full screen';redrawGeometry();});}
   const searchCancel = $('[data-search-cancel]'), searchStatus = $('[data-search-status]');
+  let publicSearchController = null;
   const finishSearch = () => {
     const ownedFocus = !disposed && document.activeElement === searchCancel;
     searchCancel.hidden = true;
@@ -647,6 +657,7 @@ async function initialize(root) {
   searchCancel.addEventListener('click',()=>{
     if (disposed || searchCancel.hidden) return;
     searchEpoch++;
+    publicSearchController?.abort();
     searchStatus.textContent='Search stopped. Results found so far are below.';
     finishSearch();
   });
@@ -654,11 +665,31 @@ async function initialize(root) {
   $('[data-search-form]').addEventListener('submit',async event=>{
     event.preventDefault();if(!pdf||disposed)return;
     const term = normalizeSearchWhitespace($('[data-search-input]').value).toLocaleLowerCase();
+    publicSearchController?.abort();
     const token = ++searchEpoch;
     $('[data-search-results]').replaceChildren();
     if(!term){searchStatus.textContent='Enter a word or part number.';finishSearch();return;}
     $('[data-search-cancel]').hidden=false;let hits=0,hasText=false;
     try{
+      if (publicView && typeof pdf.findText === 'function') {
+        const controller = new AbortController();
+        publicSearchController = controller;
+        searchStatus.textContent = 'Searching manual text…';
+        const result = await pdf.findText(term, {signal:controller.signal});
+        if (disposed || token !== searchEpoch) return;
+        for (const hit of result.matches) {
+          const item = document.createElement('li'), button = document.createElement('button');
+          const label = document.createElement('strong'), excerpt = document.createElement('span');
+          button.type = 'button'; label.textContent = `Page ${hit.page}`; excerpt.textContent = hit.excerpt;
+          button.append(label, excerpt);
+          button.addEventListener('click', () => { navigate(hit.page); stage.focus(); });
+          item.append(button); $('[data-search-results]').append(item);
+        }
+        const count = result.matches.length;
+        searchStatus.textContent = result.truncated ? 'First 50 matching pages shown. Narrow your search for more specific results.'
+          : count ? `${count} matching page${count === 1 ? '' : 's'}.` : 'No matching text found.';
+        return;
+      }
       for(let n=1;n<=pdf.numPages;n++){
         if(token!==searchEpoch)return;
         // Cached/quick text resolves in microtasks; let Stop, replacement and teardown run.
@@ -686,14 +717,20 @@ async function initialize(root) {
         if(hits>=50){$('[data-search-status]').textContent='First 50 matching pages shown. Narrow your search for more specific results.';break;}
         if(n===pdf.numPages)$('[data-search-status]').textContent=hits?`${hits} matching page${hits===1?'':'s'}.`:hasText?'No matching document text found.':'This PDF has no extractable text. Scanned manuals need OCR before text search can find their contents.';
       }
-    }catch(_){if(token===searchEpoch)$('[data-search-status]').textContent='Search could not finish. You can still turn pages or download the PDF.';}
-    finally{if(token===searchEpoch)finishSearch();}
+    }catch(_){if(token===searchEpoch)$('[data-search-status]').textContent='Search could not finish. You can still turn pages' + originalFallback(' or download the PDF') + '.';}
+    finally{if(token===searchEpoch){publicSearchController=null;finishSearch();}}
   });
   // Register before awaiting the document: a large pending load is still owned
   // by this view and must be released on permanent departure.
   const disposeReader = () => {
     if (disposed) return;
     disposed=true; pendingDraw=null; finishLoading(); renderEpoch++; searchEpoch++; finishSearch(); clearTimeout(resizeTimer);
+    publicSearchController?.abort(); publicSearchController=null;
+    if (publicView) {
+      textContainer.replaceChildren();
+      $('[data-search-results]').replaceChildren();
+      outlineList.replaceChildren();
+    }
     renders.forEach(task=>{try{task.cancel();}catch(_){}});
     papers.forEach(p=>releaseCanvas(p.querySelector('canvas')));
     observer.disconnect(); stopAnimations(); textCache.close(); pendingText.clear(); pageResources.close();
@@ -701,45 +738,81 @@ async function initialize(root) {
     rangeController?.abort();
     destroyLoadingTask();
   };
-  window.addEventListener('pagehide',event=>{touch=null;if(event.persisted)return;disposeReader();});
+  // A history restore can reuse the old DOM without requesting the manual again.
+  // Public page pixels must disappear before suspension and require a fresh route check.
+  if (publicView) window.addEventListener('pageshow', event => {
+    if (event.persisted) location.reload();
+  });
+  window.addEventListener('pagehide', event => {
+    touch = null;
+    if (event.persisted && !publicView) return;
+    if (event.persisted) root.style.setProperty('display', 'none', 'important');
+    disposeReader();
+  });
   loadCancel?.addEventListener('click',()=>{
     if (disposed || !loadPending || (!loadingTask && !rangeController)) return;
     disposeReader();
-    say('Reader loading stopped. Reload this page to try again, or download the original PDF.');
+    say('Reader loading stopped. Reload this page to try again' + originalFallback(', or download the original PDF') + '.');
     status.focus?.();
   });
   try{
-    const url=new URL(root.dataset.pdfUrl,location.href);
-    if(url.origin!==location.origin)throw new Error('Only this site’s manual files can be read.');
-    // Large originals use range delivery without background prefetch so the
-    // first page need not wait for the whole PDF. Small files are unchanged.
-    const rangeLoading=root.dataset.pdfRanges==='on';
-    if (loadCancel) loadCancel.hidden = false;
-    const source = rangeLoading ? {range: await openManualRange(url.href, rangeController = new AbortController(), () => {
-      finishLoading();
-      disposeReader();
-      controls.forEach(selector=>{$(selector).disabled=true;});
-      say('The connection stopped supplying the manual. Reload to try again, or download the original PDF.');
-    })} : {url:url.href};
-    if (disposed) return;
-    const task=loadingTask=pdfjs.getDocument({...source,cMapUrl:`${vendor}cmaps/`,cMapPacked:true,standardFontDataUrl:`${vendor}standard_fonts/`,wasmUrl:`${vendor}wasm/`,isEvalSupported:false,enableXfa:false,disableAutoFetch:true,disableStream:true,disableRange:!rangeLoading,rangeChunkSize:manualRangeChunkSize,disableWorkerRendering:true,maxImageSize:16000000,canvasMaxAreaInBytes:32000000});
-    task.onProgress=progress=>{
-      if (disposed || !loadPending || loadError || !progress || !Number.isSafeInteger(progress.loaded) || progress.loaded < 0) return;
-      const total = progress.total;
-      let message;
-      if (rangeLoading) {
-        message = 'Opening the manual…';
-      } else if (Number.isSafeInteger(total) && total > 0) {
-        const percent = Math.min(100, Math.floor(progress.loaded / total * 20) * 5);
-        message = percent >= 100 ? 'Download received. Preparing the manual…' : `Downloading manual… ${percent}%`;
-      } else {
-        const mib = Math.floor(progress.loaded / (5 * 1024 * 1024)) * 5;
-        message = mib ? `Downloading manual… at least ${mib} MiB received.` : 'Downloading manual…';
-      }
-      if (message !== progressMessage) { progressMessage = message; say(message); }
-    };
-    task.onPassword=()=>{if(disposed||!loadPending)return;finishLoading();loadError='This PDF requires a password. Download the original or ask for an unlocked, authorized copy.';destroyLoadingTask();say(loadError);};
-    const loaded=await task.promise;
+    let loaded;
+    if (publicView) {
+      const rawId = root.dataset.viewManualId;
+      if (!/^[1-9][0-9]{0,14}$/.test(rawId)) throw new Error('Invalid view record');
+      const id = Number(rawId);
+      if (loadCancel) loadCancel.hidden = false;
+      rangeController = new AbortController();
+      const address = new URL('/manuals/view-manifest.php?id=' + id, location.origin);
+      const response = await fetch(address.href, {credentials:'same-origin', cache:'no-store',
+        redirect:'error', signal:rangeController.signal});
+      if (!response.ok || response.headers.get('Content-Type')?.split(';')[0] !== 'application/json')
+        throw new Error('View data unavailable');
+      const size = response.headers.get('Content-Length');
+      if (size !== null && (!/^[1-9][0-9]*$/.test(size) || Number(size) > 262144))
+        throw new Error('View data too large');
+      const manifest = await response.text();
+      if (!manifest || manifest.length > 262144) throw new Error('Invalid view data');
+      if (disposed) return;
+      const adapter = await import('./manual-view-source.mjs?v=20261129-reviewed-text1');
+      if (disposed) return;
+      loaded = adapter.viewDocument(id, JSON.parse(manifest), {siteOrigin:location.origin});
+      loadingTask = {destroy:()=>loaded.destroy()};
+    } else {
+      const url=new URL(root.dataset.pdfUrl,location.href);
+      if(url.origin!==location.origin)throw new Error('Only this site’s manual files can be read.');
+      pdfjs = await loadPdfEngine();
+      if (disposed) return;
+      // Large originals use range delivery without background prefetch so the
+      // first page need not wait for the whole PDF. Small files are unchanged.
+      const rangeLoading=root.dataset.pdfRanges==='on';
+      if (loadCancel) loadCancel.hidden = false;
+      const source = rangeLoading ? {range: await openManualRange(url.href, rangeController = new AbortController(), () => {
+        finishLoading();
+        disposeReader();
+        controls.forEach(selector=>{$(selector).disabled=true;});
+        say('The connection stopped supplying the manual. Reload to try again, or download the original PDF.');
+      })} : {url:url.href};
+      if (disposed) return;
+      const task=loadingTask=pdfjs.getDocument({...source,cMapUrl:`${vendor}cmaps/`,cMapPacked:true,standardFontDataUrl:`${vendor}standard_fonts/`,wasmUrl:`${vendor}wasm/`,isEvalSupported:false,enableXfa:false,disableAutoFetch:true,disableStream:true,disableRange:!rangeLoading,rangeChunkSize:manualRangeChunkSize,disableWorkerRendering:true,maxImageSize:16000000,canvasMaxAreaInBytes:32000000});
+      task.onProgress=progress=>{
+        if (disposed || !loadPending || loadError || !progress || !Number.isSafeInteger(progress.loaded) || progress.loaded < 0) return;
+        const total = progress.total;
+        let message;
+        if (rangeLoading) {
+          message = 'Opening the manual…';
+        } else if (Number.isSafeInteger(total) && total > 0) {
+          const percent = Math.min(100, Math.floor(progress.loaded / total * 20) * 5);
+          message = percent >= 100 ? 'Download received. Preparing the manual…' : `Downloading manual… ${percent}%`;
+        } else {
+          const mib = Math.floor(progress.loaded / (5 * 1024 * 1024)) * 5;
+          message = mib ? `Downloading manual… at least ${mib} MiB received.` : 'Downloading manual…';
+        }
+        if (message !== progressMessage) { progressMessage = message; say(message); }
+      };
+      task.onPassword=()=>{if(disposed||!loadPending)return;finishLoading();loadError='This PDF requires a password. Download the original or ask for an unlocked, authorized copy.';destroyLoadingTask();say(loadError);};
+      loaded=await task.promise;
+    }
     if(disposed)return;
     finishLoading();
     pdf=loaded;
@@ -747,5 +820,5 @@ async function initialize(root) {
     loadOutline();
     controls.forEach(selector=>{$(selector).disabled=false;});
     await draw(queryPage(location.hash,pdf.numPages),false,false);
-  }catch(error){if(disposed)return;rangeController?.abort();destroyLoadingTask();finishLoading();say(loadError || 'The book reader could not open this PDF. Download the original to continue, or try again later.');}
+  }catch(error){if(disposed)return;rangeController?.abort();destroyLoadingTask();finishLoading();say(loadError || (publicView ? 'The book reader could not open this manual. Please try again later.' : 'The book reader could not open this PDF. Download the original to continue, or try again later.'));}
 }

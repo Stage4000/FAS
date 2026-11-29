@@ -1,0 +1,204 @@
+"""Actual PHP routes + SQLite, synthetic reviewed text only. No production assets."""
+import base64
+import hashlib
+import http.client
+import json
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+import sys
+import io
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+PHP = shutil.which('php')
+IMAGE = base64.b64decode('UklGRjAAAABXRUJQVlA4ICQAAACwAgCdASoQABgAPm0skUWkIqGYBABABsS0gAA9kAAA/vshgAA=')
+SHA = hashlib.sha256(b'Synthetic original, never public').hexdigest()
+SEED = r'''<?php
+require $argv[1].'/src/manuals/bootstrap.php';
+$db=manualsDatabase();$r=new \FAS\Manuals\ManualLibrary($db,static fn()=>true);
+if($argv[2]==='seed'){
+ \FAS\Manuals\ManualLibrary::install($db);
+ $m=array_replace(\FAS\Manuals\ManualLibrary::blank(),['title'=>'Synthetic reviewed book','manufacturer'=>'Fixture','rights'=>'cleared','rights_note'=>'synthetic only','reviewed'=>true]);
+ $book=$r->create($m,['key'=>str_repeat('a',48).'.pdf','bytes'=>1024,'sha256'=>$argv[3]],1,str_repeat('a',48));
+ $r->save($book['id'],$book['revision'],$m,'publish',1);
+}else{$m=$r->getAdmin(1,1);$d=$m['draft'];$d['reviewed']=true;$r->save(1,$m['revision'],$d,$argv[2],1);}
+'''
+
+
+def run():
+    serve = '--serve' in sys.argv
+    if not PHP:
+        raise RuntimeError('PHP 8.3+ with pdo_sqlite/mbstring is required')
+    subprocess.run([PHP, '-r', 'exit(PHP_VERSION_ID>=80300&&extension_loaded("pdo_sqlite")&&extension_loaded("mbstring")?0:1);'], check=True)
+    checks = 0
+    with tempfile.TemporaryDirectory(prefix='fas-view-text-http-') as folder:
+        root = Path(folder)
+        site, private = root/'site', root/'private'
+        private.mkdir()
+        routes = ['src/manuals/ManualLibrary.php', 'src/manuals/ManualByteRange.php', 'src/manuals/bootstrap.php',
+                  'src/manuals/ViewPages.php', 'src/manuals/ReviewedViewText.php', 'src/manuals/view-http.php',
+                  'src/config/Database.php', 'manuals/index.php', 'manuals/view.php', 'manuals/file.php',
+                  'manuals/page.php', 'manuals/view-manifest.php', 'manuals/text.php', 'includes/manual-reader.php',
+                  'scripts/manuals-reviewed-text.php']
+        for rel in routes:
+            dest=site/rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(REPO/rel, dest)
+        (site/'src/config/config.php').write_text("<?php $p=__DIR__.'/../../../private';return ['database'=>['path'=>$p.'/db.sqlite'],'manuals'=>json_decode(file_get_contents($p.'/config.json'),true,12,JSON_THROW_ON_ERROR)];")
+        (site/'includes/header.php').write_text('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><?php echo $extraHeadMeta??""; ?></head><body>')
+        (site/'includes/footer.php').write_text('</body></html>')
+        (private/'db.sqlite').touch()
+        seed=root/'seed.php'
+        seed.write_text(SEED)
+
+        def flags(public=True, pages=True):
+            (private/'config.json').write_text(json.dumps({'public_enabled':public,'view_pages_enabled':pages,'storage_path':str(private)}))
+
+        def change(action):
+            subprocess.run([PHP,str(seed),str(site),action,SHA],check=True,capture_output=True)
+
+        flags();change('seed')
+        view=private/'view-pages'/'1'/SHA
+        view.mkdir(parents=True)
+        page_bytes = [IMAGE] * 3
+        width,height=16,24
+        if serve:
+            # Hand-authored synthetic pixels/text parity control, never real manual OCR.
+            from PIL import Image, ImageDraw, ImageFont
+            width,height=800,1100
+            font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',32)
+            page_bytes=[]
+            for title in ['Visible workshop notes.', 'Torque specification\nvalue 25 N·m.', 'Unapproved scan']:
+                image=Image.new('RGB',(width,height),'#fffaf0')
+                ImageDraw.Draw(image).multiline_text((60,120),title,font=font,fill='#14222b',spacing=20)
+                buffer=io.BytesIO();image.save(buffer,format='WEBP',lossless=True);page_bytes.append(buffer.getvalue())
+            for rel in ['public/js/manual-reader.mjs','public/js/manual-reader-loader.mjs','public/js/manual-view-source.mjs','public/css/manuals.css']:
+                dest=site/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(REPO/rel,dest)
+        images=[{'page':i,'width':width,'height':height,'bytes':len(page_bytes[i-1]),'sha256':hashlib.sha256(page_bytes[i-1]).hexdigest()} for i in range(1,4)]
+        for row in images:
+            (view/f"page-{row['page']:04}-1800.webp").write_bytes(page_bytes[row['page']-1])
+        digest=hashlib.sha256(''.join(f"{r['page']}:{r['width']}:{r['height']}:{r['bytes']}:{r['sha256']}\n" for r in images).encode()).hexdigest()
+        bundle={'version':1,'manual_id':1,'source_sha256':SHA,'image_set_sha256':digest,
+                'approval':'reviewed-raster-ocr-v1','approval_reference':'synthetic authorization fixture, not actual OCR/parity proof',
+                'pages':[{'page':i,'image_sha256':images[i-1]['sha256'],'ocr_approved':i!=3,
+                          'text':('Visible workshop notes.' if i==1 else 'Torque specification\nvalue 25 N·m.') if i!=3 else None,
+                          'native_pdf_text':'OFF_CROP_HIDDEN_MARKER'} for i in range(1,4)],
+                'outline':[{'approved':True,'page':2,'title':'Workshop section','url':'https://example.invalid/private-original.pdf'}]}
+        raw=json.dumps(bundle,separators=(',',':')).encode()
+        text_path=view/'reviewed-text.json';text_path.write_bytes(raw)
+        receipt={'version':1,'complete':True,'manual_id':1,'source_sha256':SHA,'total_pages':3,'pages':images,
+                 'reviewed_text_sha256':hashlib.sha256(raw).hexdigest()}
+        manifest_path=view/'view.json'
+        manifest_path.write_text(json.dumps(receipt))
+        # Real CLI install: validates image bytes, backs up the old receipt,
+        # activates last, and exact repeat performs no replacement.
+        review_input=private/'review-input.json';review_input.write_bytes(raw)
+        installer=[PHP,str(site/'scripts/manuals-reviewed-text.php'),'1',str(review_input)]
+        receipt.pop('reviewed_text_sha256')
+        manifest_path.write_text(json.dumps(receipt))
+        previous=manifest_path.read_bytes()
+        result=subprocess.run(installer,check=True,capture_output=True,text=True)
+        installed=json.loads(result.stdout)
+        assert installed['unchanged'] is False
+        backup=view/installed['backup']
+        assert (backup/'view.json').read_bytes()==previous
+        assert (backup/'reviewed-text.json').read_bytes()==raw
+        assert json.loads(manifest_path.read_bytes())['reviewed_text_sha256']==hashlib.sha256(raw).hexdigest()
+        before_repeat={p.name:p.stat().st_mtime_ns for p in view.iterdir()}
+        assert json.loads(subprocess.run(installer,check=True,capture_output=True,text=True).stdout)['unchanged'] is True
+        assert {p.name:p.stat().st_mtime_ns for p in view.iterdir()}==before_repeat
+        review_input.write_bytes(raw+b'broken')
+        assert subprocess.run(installer,capture_output=True).returncode!=0
+        review_input.write_bytes(raw)
+        image_path=view/'page-0001-1800.webp';valid_image=image_path.read_bytes()
+        image_path.write_bytes(valid_image[:-1]+b'!')
+        assert subprocess.run(installer,capture_output=True).returncode!=0
+        image_path.write_bytes(valid_image)
+        assert {p.name:p.stat().st_mtime_ns for p in view.iterdir() if p!=image_path}=={k:v for k,v in before_repeat.items() if k!=image_path.name}
+        checks+=9
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]
+        log=(root/'php.log').open('wb')
+        server=subprocess.Popen([PHP,'-d','display_errors=0','-S',f'127.0.0.1:{port}','-t',str(site)],stdout=log,stderr=log)
+        try:
+            for _ in range(50):
+                if server.poll() is not None:raise RuntimeError('Fixture server stopped')
+                try:
+                    with socket.create_connection(('127.0.0.1',port),.2):break
+                except OSError:time.sleep(.1)
+            else:raise RuntimeError('Fixture server did not start')
+
+            def request(path,status=200,method='GET',json_body=True):
+                nonlocal checks
+                c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
+                c.request(method,path);r=c.getresponse();body=r.read(262145)
+                assert r.status==status,(method,path,r.status,status)
+                assert 'no-store' in r.getheader('Cache-Control','')
+                assert not r.getheader('Location')
+                assert b'OFF_CROP_HIDDEN_MARKER' not in body and b'private-original.pdf' not in body
+                assert b'%PDF-' not in body
+                if method=='HEAD':assert body==b''
+                if path!='/manuals/file.php?id=1':
+                    assert r.getheader('Expires')=='Thu, 01 Jan 1970 00:00:00 GMT'
+                if status==200 and json_body and method!='HEAD':
+                    assert r.getheader('Content-Type','').startswith('application/json')
+                    result=json.loads(body)
+                else:result=body
+                checks+=1;c.close();return result
+
+            page='/manuals/text.php?id=1&page=2'
+            search='/manuals/text.php?id=1&q=TORQUE%20specification%20value'
+            outline='/manuals/text.php?id=1&outline=1'
+            for _ in range(2):
+                assert request(page)=={'page':2,'text':'Torque specification\nvalue 25 N·m.'}
+                assert request(search)['matches'][0]['page']==2
+                assert request(outline)=={'outline':[{'page':2,'title':'Workshop section'}]}
+            assert request('/manuals/text.php?id=1&page=3')['text']==''
+            assert request('/manuals/text.php?id=1&q=OFF_CROP_HIDDEN_MARKER')['matches']==[]
+            caps=request('/manuals/view-manifest.php?id=1')
+            assert caps['text_available'] is True and caps['outline_available'] is True
+            html=request('/manuals/view.php?id=1',json_body=False)
+            assert b'hidden inert class="manual-text"' not in html and b'Download PDF' not in html
+            assert b'Find a word or part number in this manual' in html
+            if serve:
+                print(json.dumps({'url':f'http://127.0.0.1:{port}/manuals/view.php?id=1','root':str(root),'mode':'synthetic visible pixel/text fixture'}),flush=True)
+                for command in sys.stdin:
+                    command=command.strip()
+                    if command=='withdraw':change('withdraw')
+                    elif command=='flag-off':flags(False,True)
+                    elif command=='quit':break
+                    else:raise ValueError('Unknown fixture command')
+                    print('Applied '+command,flush=True)
+                return
+            request(page,method='HEAD');request(search,method='HEAD')
+            for bad in ['/manuals/text.php?id=1','/manuals/text.php?id=1&page[]=2','/manuals/text.php?id=1&page=4',
+                        '/manuals/text.php?id=1&q[]=x','/manuals/text.php?id=1&q=',
+                        '/manuals/text.php?id=1&q='+('x'*101),'/manuals/text.php?id=1&page=2&q=x',
+                        '/manuals/text.php?id=1&outline=2']:
+                request(bad,404)
+            request(page,405,'POST')
+            request('/manuals/file.php?id=1',404)
+            text_path.write_bytes(raw+b' ')
+            request(page,404)
+            assert 'text_available' not in request('/manuals/view-manifest.php?id=1')
+            request('/manuals/page.php?id=1&page=1&size=1800',json_body=False)
+            text_path.write_bytes(raw)
+            for public,pages in [(False,True),(True,False),(False,False)]:
+                flags(public,pages)
+                for route in [page,search,outline]:request(route,404)
+            flags();change('withdraw')
+            for route in [page,search,outline]:
+                request(route,404);request(route,404,'HEAD')
+            assert text_path.read_bytes()==raw,'Read paths modified the reviewed source'
+        finally:
+            server.terminate()
+            try:server.wait(timeout=3)
+            except subprocess.TimeoutExpired:server.kill();server.wait()
+            log.close()
+    print(f'{checks} real PHP text/search HTTP checks passed; synthetic authorization only, not OCR/browser/CDN acceptance.')
+
+
+if __name__=='__main__':run()

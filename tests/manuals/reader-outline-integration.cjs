@@ -11,9 +11,9 @@ function fixture(){
  const task={promise:documentPromise,destroy(){destroys++;return Promise.resolve();}};
  const pdf={numPages:3,async getPage(n){gets++;return{getViewport:({scale})=>({width:300*scale,height:400*scale}),render:()=>({promise:Promise.resolve(),cancel(){}}),getTextContent:async()=>({items:[{str:'Synthetic text'}]})};}};
  const context={console,URL,URLSearchParams,setTimeout,clearTimeout,location:{href:'https://example.test/manuals/view.php?id=1',origin:'https://example.test',hash:''},history:{replaceState(...args){history.push(args);}},getComputedStyle:()=>({paddingLeft:'0',paddingRight:'0'}),ResizeObserver:class{observe(){}disconnect(){disconnects++;}},document:{querySelector:()=>root,createElement:tag=>el(tag.toUpperCase()),createDocumentFragment:()=>el(),addEventListener(){}},window:{devicePixelRatio:1,matchMedia:()=>({matches:true,addEventListener(){}}),addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn);}},pdfjs:{GlobalWorkerOptions:{},AnnotationMode:{DISABLE:0},getDocument:()=>task}};
- vm.createContext(context);
+ context.mockPdfImport=()=>Promise.resolve(context.pdfjs);vm.createContext(context);
  const source=fs.readFileSync(filename,'utf8').replace(/^import .*;\n/,'').replace("const vendor = new URL('../vendor/pdfjs-6.5.438/', import.meta.url).href;","const vendor = 'https://example.test/vendor/';").replaceAll('export ','').replace('if (root) initialize(root);','if (root) globalThis.initialized=initialize(root);');
- vm.runInContext(source,context);
+ vm.runInContext(source.replace("import('../vendor/pdfjs-6.5.438/pdf.mjs')", 'globalThis.mockPdfImport()'),context);
  return {resolve,reject,pdf,task,nodes,history,papers,context,listeners,hide(persisted){for(const f of listeners.get('pagehide')||[])f({persisted});},get destroys(){return destroys;},get disconnects(){return disconnects;},get gets(){return gets;}};
 }
 (async()=>{
