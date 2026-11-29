@@ -20,7 +20,7 @@ final class ManualPreparedPreview
             || !is_string($file['sha256']??null) || !preg_match('/\A[a-f0-9]{64}\z/D', $file['sha256'])) throw new \RuntimeException('Invalid private preview identity.');
         return ['key'=>$file['key'], 'bytes'=>$file['bytes'], 'sha256'=>$file['sha256']];
     }
-    private function manifest(array $original): string { return $this->root.DIRECTORY_SEPARATOR.$original['sha256'].'.preview.json'; }
+    private function manifest(array $original): string { return $this->root.DIRECTORY_SEPARATOR.$original['key'].'.'.$original['sha256'].'.preview.json'; }
     public function readerFile(array $original): array
     {
         $original = self::record($original);

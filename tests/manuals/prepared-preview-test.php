@@ -23,15 +23,21 @@ try{
     $repeat=$store->install($original,$root.'/prepared.pdf');
     check($repeat['status']==='reused' && count(glob($root.'/private/*.pdf'))===2,'exact retry creates no extra PDF');
     rejects(fn()=>$store->install($original,$root.'/different.pdf'),'different replacement is refused');
-    $manifest=$root.'/private/'.$original['sha256'].'.preview.json';
+    $duplicate=$storage->importLocal($root.'/source.pdf');
+    check($duplicate['sha256']===$original['sha256'] && $duplicate['key']!==$original['key'],'identical uploads retain independent storage identities');
+    check($store->readerFile($duplicate)===$duplicate,'first preview does not block an identical second upload');
+    $duplicateReceipt=$store->install($duplicate,$root.'/prepared.pdf');
+    check($duplicateReceipt['preview']['key']!==$preview['key'] && $store->readerFile($duplicate)===$duplicateReceipt['preview'] && $store->readerFile($original)===$preview,'identical originals can have independent private previews');
+    $manifest=$root.'/private/'.$original['key'].'.'.$original['sha256'].'.preview.json';
     $saved=file_get_contents($manifest);
     $wrong=$original;$wrong['key']=str_repeat('a',48).'.pdf';
-    rejects(fn()=>$store->readerFile($wrong),'changed original identity is refused');
+    $wrongManifest=json_decode($saved,true,16,JSON_THROW_ON_ERROR);$wrongManifest['original']=$wrong;
+    file_put_contents($manifest,json_encode($wrongManifest,JSON_THROW_ON_ERROR));
+    rejects(fn()=>$store->readerFile($original),'mismatched manifest original identity is refused');
     file_put_contents($manifest,'{}');rejects(fn()=>$store->readerFile($original),'incomplete manifest fails closed');
     file_put_contents($manifest,$saved);
     file_put_contents($root.'/private/'.$preview['key'],"%PDF-1.7\nchanged\n");
     rejects(fn()=>$storage->openVerified($store->readerFile($original)),'corrupt preview is rejected before streaming');
-    $template=file_get_contents(__DIR__.'/../../includes/manual-reader.php');
     $manualMetadata=['manufacturer'=>'Test','years'=>'','title'=>'Test','model'=>'','language'=>''];
     $manualFileUrl='/admin/manuals-file.php?id=6&preview=1';$manualDownloadUrl='/admin/manuals-file.php?id=6';$manualBackUrl='/admin/manuals-edit.php?id=6';$manualFileBytes=100;$manualPreview=true;
     function manualsH($value){return htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}

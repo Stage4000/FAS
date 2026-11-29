@@ -30,6 +30,8 @@ php scripts/manuals-prepared-preview.php 6 /private/staging/reviewed-preview.pdf
 
 The installer verifies the original, makes an immutable private preview copy, and
 atomically creates a small source-bound manifest in the existing manuals storage.
+Its filename includes both the immutable storage key and source hash, so two
+separate uploads of identical PDF bytes keep independent optional previews.
 No schema or configuration change is required. Exact retries reuse the same copy;
 different replacements are refused. An uncertain copy is preserved for operator
 review. The disk check does not substitute for the hosting subscription quota.
