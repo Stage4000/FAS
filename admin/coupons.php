@@ -23,9 +23,6 @@ $error = '';
 // Handle form submissions
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     CSRF::validateRequest();
-    if (isset($_POST['expires_at'])) {
-        $_POST['expires_at'] = Timezone::fromUserInput($_POST['expires_at']);
-    }
 
     if (isset($_POST['action'])) {
         switch ($_POST['action']) {
@@ -33,6 +30,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 try {
                     // Unchecked HTML checkboxes are omitted; do not inherit the model's active default.
                     $data = $_POST;
+                    $data['expires_at'] = Timezone::adminOptionalWallTime(
+                        array_key_exists('expires_at', $_POST) ? $_POST['expires_at'] : '',
+                        $_POST['expires_timezone'] ?? null
+                    );
                     $data['is_active'] = ($_POST['is_active'] ?? null) === '1' ? 1 : 0;
                     $couponModel->create($data);
                     $success = 'Coupon created successfully!';
@@ -43,7 +44,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             
             case 'update':
                 try {
-                    $couponModel->update($_POST['id'], $_POST);
+                    $data = $_POST;
+                    $hasExpiry = array_key_exists('expires_at', $data);
+                    if ($hasExpiry) {
+                        $data['expires_at'] = Timezone::adminOptionalWallTime(
+                            $data['expires_at'], $data['expires_timezone'] ?? null
+                        );
+                    }
+                    $couponModel->update($data['id'], $data, !$hasExpiry);
                     $success = 'Coupon updated successfully!';
                 } catch (Exception $e) {
                     $error = 'Error updating coupon: ' . $e->getMessage();
@@ -141,7 +149,7 @@ $coupons = $couponModel->getAll();
                                     </td>
                                     <td>
                                         <?php if ($coupon['expires_at']): ?>
-                                            <?php echo Timezone::timestampElement($coupon['expires_at'], 'date'); ?>
+                                            <?php echo Timezone::timestampElement($coupon['expires_at']); ?>
                                         <?php else: ?>
                                             Never
                                         <?php endif; ?>
@@ -225,7 +233,14 @@ $coupons = $couponModel->getAll();
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Expiration Date</label>
-                            <input type="datetime-local" name="expires_at" class="form-control">
+                            <input type="hidden" name="expires_timezone" data-admin-browser-zone
+                                   value="<?php echo htmlspecialchars(Timezone::userTimezone(), ENT_QUOTES, 'UTF-8'); ?>">
+                            <input type="datetime-local" name="expires_at" class="form-control"
+                                   aria-describedby="couponExpiryHelp">
+                            <small id="couponExpiryHelp" class="text-muted">Time zone:
+                                <span data-admin-browser-zone-label><?php echo htmlspecialchars(Timezone::userTimezone(), ENT_QUOTES, 'UTF-8'); ?></span>.
+                                Leave blank for no expiration.
+                            </small>
                         </div>
                         <div class="mb-3 form-check">
                             <input type="checkbox" name="is_active" value="1" class="form-check-input" 

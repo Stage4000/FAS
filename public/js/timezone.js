@@ -19,6 +19,16 @@
         } catch (error) {}
     }
 
+    // This also runs when AdminAjax serializes forms added by a fragment refresh.
+    if (timezone) {
+        document.addEventListener('formdata', event => {
+            const field = event.target.querySelector?.('input[type="hidden"][data-admin-browser-zone]');
+            if (field && field.name && !field.disabled && event.formData.has(field.name)) {
+                event.formData.set(field.name, timezone);
+            }
+        });
+    }
+
     function readTimestamp(element) {
         return element.getAttribute('datetime')
             || element.dataset.timestamp
@@ -88,6 +98,11 @@
     function convertAll() {
         try {
             document.querySelectorAll('time.fas-local-time, [data-local-time]').forEach(convertElement);
+            if (timezone) {
+                document.querySelectorAll('[data-admin-browser-zone-label]').forEach(label => {
+                    label.textContent = timezone;
+                });
+            }
         } catch (error) {}
     }
 

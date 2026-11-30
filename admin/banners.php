@@ -74,20 +74,104 @@ try {
     }
 }
 
+function bannerScheduleTimezoneValid($timezone): bool
+{
+    // Browser Intl may report an IANA alias (for example Asia/Calcutta).
+    return Timezone::isValidTimezone($timezone) || (is_string($timezone) && str_contains($timezone, '/')
+        && in_array($timezone, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true));
+}
+
+/** Resolve one administrator wall time to exactly one instant, or reject it. */
+function bannerScheduleTimestamp(string $input, string $timezone): ?int
+{
+    // Preserve existing explicit UTC/offset payloads: they name one instant, not a wall time.
+    if (preg_match('/\A(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?)(Z|[+-](?:0\d|1[0-4]):[0-5]\d)\z/D', $input, $absolute)) {
+        if (substr($input, 0, 4) === '0000' || (substr($absolute[2], 1, 2) === '14' && substr($absolute[2], -2) !== '00')) return null;
+        $format = strlen($absolute[1]) === 16 ? 'Y-m-d\TH:i' : 'Y-m-d\TH:i:s';
+        $offset = $absolute[2] === 'Z' ? '+00:00' : $absolute[2];
+        $date = DateTimeImmutable::createFromFormat('!' . $format . 'P', $absolute[1] . $offset);
+        $errors = DateTimeImmutable::getLastErrors();
+        return $date && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+            && $date->format($format) === $absolute[1] && $date->getOffset() === (int)substr($offset, 0, 3) * 3600
+                + ($offset[0] === '-' ? -1 : 1) * (int)substr($offset, 4, 2) * 60 ? $date->getTimestamp() : null;
+    }
+    if (substr($input, 0, 4) === '0000' || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?\z/D', $input)) {
+        return null;
+    }
+    $format = strlen($input) === 16 ? 'Y-m-d\TH:i' : 'Y-m-d\TH:i:s';
+    $wall = DateTimeImmutable::createFromFormat('!' . $format, $input, new DateTimeZone('UTC'));
+    if (!$wall || $wall->format($format) !== $input) {
+        return null;
+    }
+    $zone = new DateTimeZone($timezone);
+    $wallSeconds = $wall->getTimestamp();
+    $offsets = $zone->getTransitions($wallSeconds - 172800, $wallSeconds + 172800);
+    if ($offsets === false) {
+        $offsets = [['offset' => $zone->getOffset($wall)]];
+    }
+    $matches = [];
+    foreach ($offsets as $transition) {
+        $ts = $wallSeconds - $transition['offset'];
+        if ((new DateTimeImmutable('@' . $ts))->setTimezone($zone)->format($format) === $input) {
+            $matches[$ts] = $ts;
+        }
+    }
+    // A spring gap has no candidates; a repeated fall hour has two.
+    return count($matches) === 1 ? reset($matches) : null;
+}
+
+function bannerScheduleField(array $fields, string $key, $stored, string $timezone): array
+{
+    $saved = is_string($stored) && $stored !== '' ? $stored : null;
+    if (!array_key_exists($key, $fields)) {
+        return [$saved, true];
+    }
+    $input = $fields[$key];
+    if (!is_string($input)) {
+        return [null, false];
+    }
+    // The minute picker cannot distinguish repeated hours or display saved seconds.
+    // An unchanged field retains the current stored value, even after another admin's edit.
+    $rendered = $fields['original_' . $key] ?? null;
+    if ($input === $rendered) {
+        return [$saved, true];
+    }
+    if (trim($input) === '') {
+        return [null, true];
+    }
+    $epoch = bannerScheduleTimestamp($input, $timezone);
+    // Preserve the existing UTC database format for all storefront readers.
+    return $epoch === null ? [null, false] : [gmdate('Y-m-d H:i:s', $epoch), true];
+}
+
 // Handle form submissions
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($error)) {
     $action = $_POST['action'] ?? '';
 
     if (in_array($action, ['create', 'update'], true)) {
-        foreach (['starts_at', 'ends_at', 'countdown_end'] as $field) {
-            $input = $_POST[$field] ?? '';
-            $provided = !is_string($input) || trim($input) !== '';
-            $parsed = is_string($input) && $provided ? Timezone::fromUserInput($input, rejectNormalization: true) : null;
-            if ($provided && $parsed === null) {
-                $error = 'Invalid date/time for ' . $field . '.';
-                break;
+        $inputZone = $_POST['schedule_timezone'] ?? null;
+        if (!bannerScheduleTimezoneValid($inputZone)) {
+            $error = 'Reload the banner form to confirm its time zone.';
+        }
+        $originalBanner = [];
+        if ($error === '' && $action === 'update') {
+            try {
+                $id = filter_var($_POST['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+                $originalBanner = $id === false ? false : $bannerModel->getById($id);
+                if (!$originalBanner) $error = 'This banner is no longer available. Reload and try again.';
+            } catch (Exception $e) {
+                $error = 'Could not read the current banner schedule. Reload and try again.';
             }
-            $_POST[$field] = $parsed;
+        }
+        if ($error === '') {
+            foreach (['starts_at', 'ends_at', 'countdown_end'] as $field) {
+                [$stored, $valid] = bannerScheduleField($_POST, $field, $originalBanner[$field] ?? null, $inputZone);
+                if (!$valid) {
+                    $error = 'Invalid date/time for ' . $field . '. Choose a time outside a skipped or repeated clock hour.';
+                    break;
+                }
+                $_POST[$field] = $stored;
+            }
         }
         if ($error === '' && $_POST['starts_at'] !== null && $_POST['ends_at'] !== null
             && Timezone::toUtcTimestamp($_POST['ends_at']) < Timezone::toUtcTimestamp($_POST['starts_at'])) {
@@ -270,7 +354,10 @@ $textColorOptions = [
                                                 data-sort_order="<?php echo (int) $banner['sort_order']; ?>"
                                                 data-show_countdown="<?php echo (int) $banner['show_countdown']; ?>"
                                                 data-countdown_end="<?php echo htmlspecialchars(Timezone::toUserInput($banner['countdown_end'] ?? null), ENT_QUOTES); ?>"
-                                                data-starts_at="<?php echo htmlspecialchars(Timezone::toUserInput($banner['starts_at'] ?? null), ENT_QUOTES); ?>"
+                                                data-starts_at_epoch="<?= htmlspecialchars((string) (Timezone::toUtcTimestamp($banner['starts_at'] ?? null) ?? ''), ENT_QUOTES) ?>"
+                                data-ends_at_epoch="<?= htmlspecialchars((string) (Timezone::toUtcTimestamp($banner['ends_at'] ?? null) ?? ''), ENT_QUOTES) ?>"
+                                data-countdown_end_epoch="<?= htmlspecialchars((string) (Timezone::toUtcTimestamp($banner['countdown_end'] ?? null) ?? ''), ENT_QUOTES) ?>"
+                                data-starts_at="<?php echo htmlspecialchars(Timezone::toUserInput($banner['starts_at'] ?? null), ENT_QUOTES); ?>"
                                                 data-ends_at="<?php echo htmlspecialchars(Timezone::toUserInput($banner['ends_at'] ?? null), ENT_QUOTES); ?>">
                                             <i class="fas fa-edit"></i>
                                         </button>
@@ -354,34 +441,81 @@ $textColorOptions = [
         }
     }
 
-    function initBannerForms() {
-    // Populate edit modal fields from data attributes
-    document.getElementById('editBannerModal').addEventListener('show.bs.modal', function (event) {
-        const btn = event.relatedTarget;
-        const modal = this;
- const fields = ['id', 'message', 'bg_color', 'text_color', 'link_url', 'link_text',
- 'is_dismissible', 'is_active', 'sort_order',
- 'show_countdown', 'countdown_end',
- 'starts_at', 'ends_at'];
- const checkboxFields = ['is_dismissible', 'is_active', 'show_countdown'];
+    const bannerScheduleFields = ['starts_at', 'ends_at', 'countdown_end'];
 
- fields.forEach(function(field) {
- const selector = field === 'id'
- ? '#edit_id'
- : (checkboxFields.includes(field) ? 'input[type="checkbox"][name="' + field + '"]' : '[name="' + field + '"]');
- const el = modal.querySelector(selector);
- if (!el) return;
-            const val = btn.getAttribute('data-' + field) || '';
-            if (el.type === 'checkbox') {
-                el.checked = val === '1';
-            } else {
-                el.value = val;
+    function initializeBannerSchedule(form, button) {
+        if (!form) return;
+        const zone = form.elements.namedItem('schedule_timezone');
+        if (!zone) return;
+        const fallback = zone.dataset.bannerServerZone;
+        const label = form.querySelector('[data-banner-schedule-zone]');
+        const fields = bannerScheduleFields.map((key) => ({
+            key, input: form.elements.namedItem(key), original: form.elements.namedItem('original_' + key),
+            local: button ? button.getAttribute('data-' + key) || '' : '',
+        }));
+        if (fields.some(({input, original}) => !input || !original)) return;
+        let selectedZone = fallback;
+        let values = fields.map(({local}) => local);
+        try {
+            const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (browserZone && browserZone !== fallback) {
+                const formatter = new Intl.DateTimeFormat('en-GB', {
+                    timeZone: browserZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
+                    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'
+                });
+                const resolved = fields.map(({key, local}) => {
+                    const raw = button ? button.getAttribute('data-' + key + '_epoch') : null;
+                    if ((raw === '' || raw === null) && local === '') return '';
+                    if (!/^-?\d+$/.test(raw || '')) throw new Error('Invalid schedule instant');
+                    const parts = Object.fromEntries(formatter.formatToParts(new Date(Number(raw) * 1000))
+                        .map(({type, value}) => [type, value]));
+                    const result = parts.year.padStart(4, '0') + '-' + parts.month + '-' + parts.day
+                        + 'T' + parts.hour + ':' + parts.minute;
+                    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(result)) throw new Error('Invalid local date');
+                    return result;
+                });
+                values = resolved;
+                selectedZone = browserZone;
             }
-        });
+        } catch (_) {}
+        fields.forEach(({input, original}, index) => { input.value = original.value = values[index]; });
+        zone.value = selectedZone;
+        if (label) label.textContent = selectedZone;
+    }
 
-        // Sync countdown wrapper visibility
-        toggleCountdownField('edit_');
-    });
+    const bannerModalBindings = new WeakSet();
+    function bindBannerModal(id, prefix, fill) {
+        const modal = document.getElementById(id);
+        if (!modal || bannerModalBindings.has(modal)) return;
+        const form = modal.querySelector('form');
+        if (!form) return;
+        modal.addEventListener('show.bs.modal', function (event) {
+            if (fill) {
+                if (!event.relatedTarget) return;
+                fill(modal, event.relatedTarget);
+            }
+            initializeBannerSchedule(form, fill ? event.relatedTarget : null);
+            toggleCountdownField(prefix);
+        });
+        form.addEventListener('submit', function (event) {
+            if (!validateCountdownField(prefix)) event.preventDefault();
+        });
+        bannerModalBindings.add(modal);
+    }
+    function fillBannerEditModal(modal, trigger) {
+        const fields = ['id', 'message', 'bg_color', 'text_color', 'link_url', 'link_text',
+            'is_dismissible', 'is_active', 'sort_order', 'show_countdown'];
+        const checkboxes = ['is_dismissible', 'is_active', 'show_countdown'];
+        for (const field of fields) {
+            const selector = field === 'id' ? '#edit_id'
+                : (checkboxes.includes(field) ? 'input[type="checkbox"][name="' + field + '"]' : '[name="' + field + '"]');
+            const el = modal.querySelector(selector);
+            if (!el) continue;
+            const value = trigger.getAttribute('data-' + field) || '';
+            if (el.type === 'checkbox') el.checked = value === '1';
+            else el.value = value;
+        }
+    }
 
     // Validate countdown_end is set when show_countdown is checked
     function validateCountdownField(prefix) {
@@ -397,17 +531,12 @@ $textColorOptions = [
         return true;
     }
 
-    document.getElementById('createBannerModal').querySelector('form')
-        .addEventListener('submit', function(e) {
-            if (!validateCountdownField('')) e.preventDefault();
-        });
-
-    document.getElementById('editBannerModal').querySelector('form')
-        .addEventListener('submit', function(e) {
-            if (!validateCountdownField('edit_')) e.preventDefault();
-        });
+    function initBannerForms() {
+        bindBannerModal('createBannerModal', '', null);
+        bindBannerModal('editBannerModal', 'edit_', fillBannerEditModal);
     }
     initBannerForms();
+    // List fragments retain both modals. Full replacements get fresh nodes.
     document.addEventListener('admin:updated', initBannerForms);
     </script>
 
@@ -425,6 +554,13 @@ function renderBannerFormFields(array $colorOptions, array $textColorOptions, st
 {
     ob_start();
     ?>
+    <?php $zone = htmlspecialchars(Timezone::userTimezone(), ENT_QUOTES, 'UTF-8'); ?>
+    <input type="hidden" name="schedule_timezone" value="<?= $zone ?>" data-banner-server-zone="<?= $zone ?>">
+    <?php foreach (['starts_at', 'ends_at', 'countdown_end'] as $scheduleField): ?>
+        <input type="hidden" name="original_<?= $scheduleField ?>" value="">
+    <?php endforeach; ?>
+    <p class="form-text">Schedule times are shown in <span data-banner-schedule-zone><?= $zone ?></span>.</p>
+
     <div class="mb-3">
         <label class="form-label" for="<?php echo $prefix; ?>message">Message <span class="text-danger">*</span></label>
         <textarea name="message" class="form-control" rows="2" required
