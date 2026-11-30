@@ -120,8 +120,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($postAction === 'create_coupon_campaign') {
             $discount = max(1, min(90, (int)($_POST['discount'] ?? 0)));
             $campaignCode = preg_replace('/[^A-Z0-9]/', '', strtoupper((string)($_POST['campaign_code'] ?? 'OLDSTOCK' . $discount)));
-            $expiresAt = trim((string)($_POST['expires_at'] ?? ''));
-            $expiresAt = $expiresAt !== '' ? (Timezone::fromUserInput($expiresAt) ?? $expiresAt) : '';
+            $expiresAt = Timezone::adminOptionalWallTime(
+                array_key_exists('expires_at', $_POST) ? $_POST['expires_at'] : '',
+                $_POST['expires_timezone'] ?? null
+            );
 
             if ($discount <= 0) {
                 $error = 'Select a valid discount percent for the campaign.';
@@ -137,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'discount_value' => $discount,
                     'minimum_purchase' => (float)($_POST['minimum_purchase'] ?? 0),
                     'max_uses' => !empty($_POST['max_uses']) ? (int)$_POST['max_uses'] : null,
-                    'expires_at' => $expiresAt !== '' ? $expiresAt : gmdate('Y-m-d H:i:s', strtotime('+14 days')),
+                    'expires_at' => $expiresAt ?? gmdate('Y-m-d H:i:s', strtotime('+14 days')),
                     'is_active' => 1,
                 ]);
                 $success = "Created coupon campaign {$campaignCode}. Add it to a banner or product copy before promoting.";
@@ -173,7 +175,6 @@ $averageDiscount = siAverage(array_map(function ($product) {
     return (int)($product['recommended_discount_percent'] ?? 0);
 }, $recommendations));
 $campaigns = siCampaignSummary($recommendations);
-$defaultExpiry = Timezone::toUserDateTime('+14 days', 'Y-m-d\TH:i');
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -471,7 +472,14 @@ $defaultExpiry = Timezone::toUserDateTime('+14 days', 'Y-m-d\TH:i');
                                 </div>
                                 <div class="col-6">
                                     <label class="form-label small fw-semibold">Expires</label>
-                                    <input type="datetime-local" class="form-control form-control-sm" name="expires_at" value="<?php echo siSafe($defaultExpiry); ?>">
+                                    <input type="hidden" name="expires_timezone" data-admin-browser-zone
+                                           value="<?php echo siSafe(Timezone::userTimezone()); ?>">
+                                    <input type="datetime-local" class="form-control form-control-sm" name="expires_at"
+                                           aria-describedby="staleExpiryHelp-<?php echo (int)$campaign['discount']; ?>">
+                                    <small id="staleExpiryHelp-<?php echo (int)$campaign['discount']; ?>" class="text-muted">
+                                        Leave blank to expire 14 days after you save. Custom times use
+                                        <span data-admin-browser-zone-label><?php echo siSafe(Timezone::userTimezone()); ?></span>.
+                                    </small>
                                 </div>
                                 <div class="col-12">
                                     <button type="submit" class="btn btn-danger btn-sm w-100">

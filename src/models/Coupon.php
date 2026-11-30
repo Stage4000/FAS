@@ -120,7 +120,7 @@ class Coupon
     /**
      * Update coupon
      */
-    public function update($id, $data)
+    public function update($id, $data, bool $preserveExpiry = false)
     {
         $sql = "UPDATE coupons SET 
                 description = ?, 
@@ -128,7 +128,7 @@ class Coupon
                 discount_value = ?, 
                 minimum_purchase = ?, 
                 max_uses = ?, 
-                expires_at = ?, 
+                expires_at = CASE WHEN ? THEN expires_at ELSE ? END,
                 is_active = ? 
                 WHERE id = ?";
         
@@ -139,6 +139,7 @@ class Coupon
             $data['discount_value'],
             $data['minimum_purchase'] ?? 0,
             !empty($data['max_uses']) ? $data['max_uses'] : null,
+            $preserveExpiry ? 1 : 0,
             !empty($data['expires_at']) ? $data['expires_at'] : null,
             $data['is_active'] ?? 1,
             $id

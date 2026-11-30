@@ -147,6 +147,54 @@ class Timezone
         }
     }
 
+    /**
+     * Normalize an optional admin wall-clock input to existing UTC storage.
+     * A present but invalid input must not be treated as no expiry.
+     */
+    public static function adminOptionalWallTime($value, $timezone): ?string
+    {
+        if (!is_string($value)) {
+            throw new \InvalidArgumentException('Enter a valid expiration date and time.');
+        }
+        if (trim($value, " \t\r\n") === '') {
+            return null;
+        }
+        if (!self::isValidTimezone($timezone) && !(is_string($timezone)
+                && str_contains($timezone, '/')
+                && in_array($timezone, \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC), true))) {
+            throw new \InvalidArgumentException('Reload the coupon form to confirm its time zone.');
+        }
+
+        $error = 'Enter a valid expiration date and time outside a skipped or repeated clock hour.';
+        if (substr($value, 0, 4) === '0000'
+                || !preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?\z/', $value)) {
+            throw new \InvalidArgumentException($error);
+        }
+        $format = strlen($value) === 16 ? 'Y-m-d\TH:i' : 'Y-m-d\TH:i:s';
+        $wall = \DateTimeImmutable::createFromFormat('!' . $format, $value, new \DateTimeZone('UTC'));
+        if (!$wall || $wall->format($format) !== $value) {
+            throw new \InvalidArgumentException($error);
+        }
+        $zone = new \DateTimeZone($timezone);
+        $wallSeconds = $wall->getTimestamp();
+        $transitions = $zone->getTransitions($wallSeconds - 172800, $wallSeconds + 172800);
+        if ($transitions === false) {
+            $transitions = [['offset' => $zone->getOffset($wall)]];
+        }
+        $matches = [];
+        foreach ($transitions as $transition) {
+            $epoch = $wallSeconds - $transition['offset'];
+            if ((new \DateTimeImmutable('@' . $epoch))->setTimezone($zone)->format($format) === $value) {
+                $matches[$epoch] = gmdate('Y-m-d H:i:s', $epoch);
+            }
+        }
+        $utc = count($matches) === 1 ? reset($matches) : null;
+        if ($utc === null || strlen($utc) !== 19 || substr($utc, 0, 4) === '0000') {
+            throw new \InvalidArgumentException($error);
+        }
+        return $utc;
+    }
+
     public static function timestampElement($value, string $format = 'datetime', array $attributes = []): string
     {
         $dateTime = self::parse($value);
