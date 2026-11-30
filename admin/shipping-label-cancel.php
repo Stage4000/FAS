@@ -9,6 +9,7 @@ require_once __DIR__.'/../src/shipping/ShippingLabelCancellations.php';
 require_once __DIR__.'/../src/shipping/ShippingLabelCancellationService.php';
 
 use FAS\Config\Database;
+use FAS\Utils\Timezone;
 use FAS\Utils\CSRF;
 use FAS\Shipping\{ShippingConfig,ShippingCache,ShippingLabelOperations,
     ShippingLabelCancellations,ShippingLabelCancellationService};
@@ -18,6 +19,11 @@ $admin=$auth->requireActiveAdmin();
 header('Cache-Control: private, no-store');
 header('X-Robots-Tag: noindex, nofollow');
 function shippingCancelHtml($value): string { return htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8'); }
+function shippingCancelTime(int $epoch): string
+{
+    return Timezone::timestampElement(new DateTimeImmutable('@'.$epoch))
+        . '<span class="d-block small text-muted text-nowrap">'.gmdate('Y-m-d H:i:s',$epoch).' UTC</span>';
+}
 
 $orderId=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
 $packageIndex=filter_var($_GET['package'] ?? null,FILTER_VALIDATE_INT,
@@ -229,7 +235,7 @@ $canSubmit=!$cancellation || ($cancellation['state']==='reserved'
                     <strong><?= $entry['outcome']==='cancelled'?'Cancellation confirmed':'USPS refund request pending' ?></strong>
                     <span class="d-block">Reference: <?= shippingCancelHtml($entry['evidence_reference']) ?></span>
                     <?php if ($entry['previous_reference']): ?><span class="d-block small">Previous carrier reference: <?= shippingCancelHtml($entry['previous_reference']) ?></span><?php endif; ?>
-                    <span class="small text-muted"><?= shippingCancelHtml(gmdate('M j, Y H:i',(int)$entry['resolved_at'])) ?> UTC · Administrator #<?= (int)$entry['actor_id'] ?></span>
+                    <span class="small text-muted"><?= shippingCancelTime((int)$entry['resolved_at']) ?> · Administrator #<?= (int)$entry['actor_id'] ?></span>
                 </li><?php endforeach; ?>
             </ul>
         </div></section>
