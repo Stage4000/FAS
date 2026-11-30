@@ -25,10 +25,9 @@ $applePaySettings = \FAS\Payments\ApplePayContext::settings();
 $applePayAvailable = \FAS\Payments\ApplePayContext::allowed($applePaySettings);
 // Keep recovery controls available to existing sessions after the rollout switch is disabled.
 $applePayUiAvailable = $applePayAvailable || isset($_COOKIE[session_name()]);
-$applePayCsrf = ($applePayUiAvailable || $googlePayUiAvailable) ? \FAS\Payments\ApplePayContext::csrf() : '';
-if (($applePaySettings['enabled'] ?? false) === true || $applePayUiAvailable || $googlePayUiAvailable) {
-    header('Cache-Control: private, no-store');
-}
+$applePayCsrf = \FAS\Payments\ApplePayContext::csrf();
+$showcasePayPalAttempt = $_SESSION['fas_showcase_paypal_attempt'] ?? null;
+header('Cache-Control: private, no-store');
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();
 }
@@ -207,8 +206,8 @@ require_once __DIR__ . '/includes/header.php';
                         </div>
                     </div>
                     <div id="checkout-pending-summary" hidden style="display:none">
-                        <h4 class="h5 mb-3">Payment awaiting confirmation</h4>
-                        <p>Your cart is saved. Confirm the earlier payment using the PayPal reference below before starting another checkout.</p>
+                        <h4 class="h5 mb-3">Payment in progress</h4>
+                        <p>Your cart is saved. Use the payment controls below to continue or confirm your order.</p>
                     </div>
 
                     <!-- One payment section; keep provider-rendered controls intact. -->
@@ -269,6 +268,8 @@ let appliedCoupon = null; // Store applied coupon data
 let couponValidationGeneration = 0;
 let couponValidationPending = false;
 let pendingOrderResult = null; // Store DB order result for PayPal completion
+const checkoutCsrf = <?php echo json_encode($applePayCsrf, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+const savedShowcasePayPalAttempt = <?php echo json_encode($showcasePayPalAttempt, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 const buyNowStorageKey = 'flipandstrip_buy_now';
 const buyNowMaxAgeMs = 2 * 60 * 60 * 1000;
 const checkoutDetailsStorageKey = 'fas_checkout_details_v1';
@@ -533,6 +534,9 @@ function clearCheckoutSourceAfterOrder() {
 function trackCheckoutEvent(eventType, data = {}) {
     if (window.fasAnalytics && typeof window.fasAnalytics.track === 'function') {
         const payload = Object.assign({}, data);
+        if (typeof payload.coupon_code === 'string' && /^SHOWCASE-/i.test(payload.coupon_code)) {
+            payload.coupon_code = 'SHOWCASE';
+        }
         if (!payload.checkout_step) {
             payload.checkout_step = eventType;
         }
@@ -590,7 +594,8 @@ function isFormReadyForPayment() {
 function updatePaymentButtonState() {
     const container = document.getElementById('paypal-button-container');
     const instructions = document.getElementById('paypal-instructions');
-    const isReady = isFormReadyForPayment() && !window.FASOrderRecovery?.pending()
+    const pending = window.FASOrderRecovery?.pending();
+    const isReady = (pending ? window.FASOrderRecovery.canResumeReward() : isFormReadyForPayment())
         && !window.FASGooglePay?.busy() && !window.FASApplePay?.busy?.();
     
     if (container) {
@@ -600,7 +605,7 @@ function updatePaymentButtonState() {
     
     // Show instructions when form is not ready, hide when ready
     if (instructions) {
-        instructions.style.display = isReady ? 'none' : 'block';
+        instructions.style.display = isReady || pending ? 'none' : 'block';
     }
     window.FASApplePay?.refresh();
     window.FASGooglePay?.refresh();
@@ -671,9 +676,14 @@ document.addEventListener('DOMContentLoaded', async function() {
     applyBuyNowShippingEstimate();
     restoreCheckoutDetails();
     document.getElementById('forget-checkout-details').addEventListener('click', forgetCheckoutDetails);
+    window.FASOrderRecovery.beginReward(savedShowcasePayPalAttempt, true);
 
     if (window.FASOrderRecovery?.pending()) {
         window.FASOrderRecovery.render();
+        if (window.FASOrderRecovery.reward()) {
+            setupPayPalButton();
+            updatePaymentButtonState();
+        }
         return;
     }
     if (window.FASGooglePay?.pending()) {
@@ -760,6 +770,13 @@ function setupPayPalButton() {
             if (window.FASGooglePay?.busy() || window.FASApplePay?.busy?.()) {
                 throw new Error('Resolve the current wallet payment before starting another payment.');
             }
+            const recovery = window.FASOrderRecovery;
+            if (recovery.canResumeReward()) {
+                const result = await showcasePayPalRequest('resume', recovery.reward().attempt_id);
+                if (result?.state === 'created') return result.paypal_order_id;
+                throw new Error('Check the status of the existing PayPal order.');
+            }
+            if (!recovery.canStart()) throw new Error('Finish the existing PayPal payment.');
             // Validate form
             const form = document.getElementById('checkout-form');
             if (!form.checkValidity()) {
@@ -771,6 +788,15 @@ function setupPayPalButton() {
             if (!selectedShippingRate) {
                 alert('Enter your shipping address, calculate rates, and choose a shipping method before opening PayPal.');
                 throw new Error('Shipping not selected');
+            }
+            if (/^SHOWCASE-[0-9A-F]{32}$/.test(appliedCoupon?.code || '')) {
+                const details = getCheckoutPaymentDetails();
+                const attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                    byte => byte.toString(16).padStart(2, '0')).join('');
+                recovery.beginReward(attempt);
+                const result = await showcasePayPalRequest('create', attempt, details);
+                if (result?.state === 'created') return result.paypal_order_id;
+                throw new Error('Check the status of the existing PayPal order.');
             }
             
             // Create order in our database first
@@ -852,6 +878,21 @@ function setupPayPalButton() {
         
         // Handle payment approval
         onApprove: async function(data, actions) {
+            const reward = window.FASOrderRecovery.reward();
+            if (reward) {
+                try {
+                    if (reward.paypal_order_id !== data.orderID) {
+                        throw new Error('The PayPal reference does not match. Check this payment.');
+                    }
+                    window.FASOrderRecovery.setRewardStage(reward.attempt_id, 'capture');
+                    await showcasePayPalRequest('capture', reward.attempt_id);
+                } catch (error) {
+                    alert(error.message);
+                } finally {
+                    finishPayment();
+                }
+                return;
+            }
             if (!pendingOrderResult || !pendingOrderResult.order_id) {
                 finishPayment();
                 alert('Your order reference could not be recovered. Contact support with PayPal reference ' + data.orderID + ' before making another payment.');
@@ -918,7 +959,8 @@ function setupPayPalButton() {
     // modifying PayPal's protected frame or its branding below the card button.
     function renderButtons() {
         const theme = themeColor();
-        if (paymentInProgress || renderedTheme === theme || window.FASOrderRecovery?.pending()) return;
+        if (paymentInProgress || renderedTheme === theme ||
+            (window.FASOrderRecovery.pending() && !window.FASOrderRecovery.canResumeReward())) return;
         renderedTheme = theme;
         container.replaceChildren();
         paypal.getFundingSources().forEach(function (fundingSource) {
@@ -1199,9 +1241,76 @@ function updateCheckoutSummary() {
     window.FASGooglePay?.refresh();
 }
 
-/**
- * Process order creation
- */
+function getCheckoutPaymentDetails() {
+    const form = document.getElementById('checkout-form');
+    const field = name => form.elements[name].value;
+    const subtotal = Number(getCheckoutSubtotal());
+    const shipping = Number(selectedShippingRate ? selectedShippingRate.cost : 0);
+    const discount = Number(appliedCoupon ? appliedCoupon.discount_amount : 0);
+    return {
+        items: getCheckoutItems().map(item => ({ product_id: String(item.id), quantity: item.quantity })),
+        first_name: field('first_name'), last_name: field('last_name'), email: field('email'),
+        phone: field('phone'), notes: field('notes'),
+        address: { address1: field('address1'), address2: field('address2'), city: field('city'),
+            state: field('state'), zip: field('zip'), country: 'US' },
+        shipping_quote: applePayShippingQuoteId || '',
+        shipping_index: selectedShippingRate ? selectedShippingRate.index : null,
+        coupon_code: appliedCoupon ? appliedCoupon.code : '',
+        expected_total: (subtotal + shipping - discount).toFixed(2)
+    };
+}
+
+async function showcasePayPalRequest(action, attempt, details = {}) {
+    const recovery = window.FASOrderRecovery;
+    const response = await fetch('/api/process-order.php', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-CSRF-Token': checkoutCsrf},
+        body: JSON.stringify({...details, action: action + '_reward_order', attempt_id: attempt})
+    });
+    const result = await response.json();
+    if (!response.ok) {
+        if (response.status === 429 || response.status === 503) recovery.wait(response);
+        if (result.code === 'attempt_exists') {
+            recovery.setRewardStage(result.attempt_id, 'checking');
+            return null;
+        }
+        if (result.code === 'not_found') {
+            recovery.clear();
+            window.location.reload();
+            return null;
+        }
+        if (action === 'create' && response.status === 409 && result.code === 'invalid_coupon') {
+            return showcasePayPalRequest('status', attempt);
+        }
+        throw new Error(result.error || 'Check this PayPal payment before trying again.');
+    }
+    if (result.state === 'paid') {
+        trackCheckoutEvent('order_completed', {provider: 'paypal', order_id: result.order_id,
+            order_number: result.order_number, paypal_order_id: result.paypal_order_id,
+            total_amount: Number(result.amount), event_value: Number(result.amount)});
+        if (recovery.sameSource()) clearCheckoutSourceAfterOrder();
+        recovery.clear();
+        window.location.assign('/?order_success=1');
+    } else if (result.state === 'abandoned' || result.state === 'rejected') {
+        alert('PayPal closed this payment. Return to checkout to update your order.');
+        recovery.clear();
+        window.location.reload();
+    } else {
+        const stage = {created: 'approval', approved: 'capture', pending: 'capture', review: 'review'}[result.state];
+        recovery.setRewardStage(attempt, stage || 'checking', result.paypal_order_id);
+        updatePaymentButtonState();
+    }
+    return result;
+}
+
+async function recoverShowcasePayPal(attempt, stage) {
+    try {
+        await showcasePayPalRequest(stage === 'capture' ? 'capture' : stage === 'review' ? 'status' : 'resume', attempt);
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
 async function createOrder() {
     if (!window.FASOrderRecovery.canStart()) return null;
     if (!selectedShippingRate || !applePayShippingQuoteId) {
@@ -1405,7 +1514,9 @@ async function applyCoupon() {
             headers: {
                 'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ code, subtotal })
+            body: JSON.stringify({ code, subtotal,
+                items: getCheckoutItems().map(item => ({ product_id: item.id, quantity: item.quantity }))
+            })
         });
         
         const data = await response.json();
@@ -1502,27 +1613,12 @@ window.FASApplePayOptions = {
     sessionFingerprint: <?php echo json_encode(hash('sha256', $applePayCsrf)); ?>,
     displayName: <?php echo json_encode((string)$applePaySettings['display_name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>,
     preview: <?php echo $applePayAvailable && ($applePaySettings['admin_only'] ?? true) !== false ? 'true' : 'false'; ?>,
-    getState: function () {
-        const form = document.getElementById('checkout-form');
-        const field = name => form.elements[name].value;
-        const subtotal = Number(getCheckoutSubtotal());
-        const shipping = Number(selectedShippingRate ? selectedShippingRate.cost : 0);
-        const discount = Number(appliedCoupon ? appliedCoupon.discount_amount : 0);
-        return {
-            ready: isFormReadyForPayment(),
-            checkout_mode: getCheckoutMode(),
-            items: getCheckoutItems().map(item => ({ product_id: String(item.id), quantity: item.quantity })),
-            first_name: field('first_name'), last_name: field('last_name'), email: field('email'),
-            phone: field('phone'), notes: field('notes'),
-            address: { address1: field('address1'), address2: field('address2'), city: field('city'),
-                state: field('state'), zip: field('zip'), country: 'US' },
-            shipping_quote: applePayShippingQuoteId || '',
-            shipping_snapshot: applePayShippingQuoteSnapshot,
-            shipping_index: selectedShippingRate ? selectedShippingRate.index : null,
-            coupon_code: appliedCoupon ? appliedCoupon.code : '',
-            expected_total: (subtotal + shipping - discount).toFixed(2)
-        };
-    },
+    getState: () => ({
+        ...getCheckoutPaymentDetails(),
+        ready: isFormReadyForPayment(),
+        checkout_mode: getCheckoutMode(),
+        shipping_snapshot: applePayShippingQuoteSnapshot
+    }),
     onUnlock: function () { updatePaymentButtonState(); },
     onShippingChanged: function () { invalidateShippingSelection(); },
     onPaid: function (result, sameCheckoutSource) {

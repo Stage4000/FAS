@@ -16,13 +16,9 @@ final class ApplePayFactory
         $db = \FAS\Config\Database::getInstance()->getConnection();
         $coupon = new \FAS\Models\Coupon($db);
         return new ApplePayService($db, new WalletPayPalClient($config['paypal']),
-            static function (array $product): float {
-                $price = \getEffectivePrice((float)$product['price'],
-                    !empty($product['sale_price']) ? (float)$product['sale_price'] : null);
-                return (float)$price['effective_price'];
-            },
-            static function (string $code, int $subtotal) use ($coupon): int {
-                $result = $coupon->validateCoupon($code, $subtotal / 100);
+            'getProductEffectivePrice',
+            static function (string $code, int $subtotal, int $regularCents) use ($coupon): int {
+                $result = $coupon->validateCoupon($code, $subtotal / 100, $regularCents);
                 if (empty($result['valid'])) {
                     throw new CheckoutProblem('invalid_coupon', 'The coupon is no longer valid. Remove it and review your total.');
                 }

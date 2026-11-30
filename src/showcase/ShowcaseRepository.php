@@ -53,13 +53,14 @@ final class ShowcaseRepository
     private $authorize;
     private $maxSubmissions;
     private $maxPhotoBytes;
+    private $rewardPolicy;
 
     /**
      * $authorize(int actorId, string action, array snapshot): bool is trusted code.
      * It must check current active-admin authority and must not mutate the shared
      * connection/transaction or perform external effects. It is not request input.
      */
-    public function __construct(\PDO $db, callable $authorize, int $maxSubmissions, int $maxPhotoBytes)
+    public function __construct(\PDO $db, callable $authorize, int $maxSubmissions, int $maxPhotoBytes, ?callable $rewardPolicy = null)
     {
         self::checkConnection($db);
         if ($maxSubmissions < 1 || $maxSubmissions > 1000000 || $maxPhotoBytes < 1) {
@@ -70,6 +71,7 @@ final class ShowcaseRepository
         $this->authorize = $authorize;
         $this->maxSubmissions = $maxSubmissions;
         $this->maxPhotoBytes = $maxPhotoBytes;
+        $this->rewardPolicy = $rewardPolicy;
     }
 
     /** Explicit, additive initialization only. Never called by the constructor. */
@@ -169,6 +171,28 @@ final class ShowcaseRepository
         $this->requireAuthorization($actorId, 'review', $row);
         $row['photo_jpeg'] = $this->readPhoto($row);
         return $row;
+    }
+
+    /** The milestone is the committed submission, independent of moderation.
+     * The private reward bootstrap checks the accepted consent version and hash.
+     * The operation performs local storage work only.
+     */
+    public function withEligibleRewardContact(string $id, callable $operation)
+    {
+        if ($this->rewardPolicy === null || !preg_match('/\A[a-f0-9]{32}\z/D', $id)) {
+            throw new \DomainException('Reward verification unavailable.');
+        }
+        self::checkConnection($this->db);
+        return self::transaction($this->db, function () use ($id, $operation) {
+            self::checkSchema($this->db);
+            $row = $this->find($id);
+            $consent = ['id' => $row['id'], 'accepted_at' => $row['accepted_at'],
+                'consent_version' => $row['consent_version'], 'consent_text_sha256' => $row['consent_text_sha256']];
+            if (($this->rewardPolicy)($consent) !== true) {
+                throw new \DomainException('Reward verification unavailable.');
+            }
+            return $operation($row['contact_email']);
+        });
     }
 
     /** Approval is a review state only. No public serving or incentive is enabled. */

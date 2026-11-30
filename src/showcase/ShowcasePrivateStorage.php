@@ -6,17 +6,60 @@ namespace FAS\Showcase;
  */
 final class ShowcasePrivateStorage
 {
- public static function open(string $path, array $publicRoots, callable $authorize, int $maxSubmissions, int $maxPhotoBytes): ShowcaseRepository
+ public static function open(string $path, array $publicRoots, callable $authorize, int $maxSubmissions, int $maxPhotoBytes, ?callable $rewardPolicy = null): ShowcaseRepository
  {
-  return self::connect($path,$publicRoots,$authorize,$maxSubmissions,$maxPhotoBytes,false);
+  return self::connect($path,$publicRoots,$authorize,$maxSubmissions,$maxPhotoBytes,false,$rewardPolicy);
  }
  public static function openReadOnly(string $path, array $publicRoots): ShowcaseRepository
  {
   return self::connect($path,$publicRoots,static function(): bool { return false; },1,1,true);
  }
- private static function connect(string $path, array $publicRoots, callable $authorize, int $maxSubmissions, int $maxPhotoBytes, bool $readOnly): ShowcaseRepository
+ public static function openRewardOutboxDatabase(string $path,array $publicRoots,bool $initialize=false): \PDO
  {
-  if (!$publicRoots) throw new \InvalidArgumentException('Explicit public roots required.');
+  if (DIRECTORY_SEPARATOR!=='/' || ($initialize && PHP_SAPI!=='cli')) {
+   throw new \RuntimeException('Protected outbox storage requires a POSIX host.');
+  }
+  self::absolute($path);
+  clearstatcache(true);
+  $parent=dirname($path);
+  $permissions=fileperms($parent);
+  if (realpath($parent)!==$parent || !is_dir($parent) || !is_writable($parent)
+   || $permissions===false || ($permissions&0077)!==0
+   || !preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]{0,127}\z/D',basename($path))) {
+   throw new \InvalidArgumentException('Use a canonical, owner-only directory for the outbox.');
+  }
+  self::assertOutsidePublicRoots($path,$publicRoots);
+  if ($initialize && !file_exists($path) && !is_link($path)) {
+   $mask=umask(0077);
+   try {
+    $stream=@fopen($path,'xb');
+    if ($stream===false) throw new \RuntimeException('Cannot create the protected outbox.');
+    fclose($stream);
+   } finally {
+    umask($mask);
+   }
+  }
+  clearstatcache(true);
+  $real=self::existingDatabasePath($path,false);
+  $stat=lstat($real);
+  if ($stat===false || ($stat['mode']&0077)!==0 || $stat['nlink']!==1) {
+   throw new \InvalidArgumentException('Use an owner-only outbox file without additional links.');
+  }
+  $db=self::databaseConnection($real,false);
+  $db->exec('PRAGMA secure_delete=ON');
+  return $db;
+ }
+
+ private static function connect(string $path, array $publicRoots, callable $authorize, int $maxSubmissions, int $maxPhotoBytes, bool $readOnly, ?callable $rewardPolicy = null): ShowcaseRepository
+ {
+  $real=self::existingDatabasePath($path,$readOnly);
+  self::assertOutsidePublicRoots($real,$publicRoots);
+  $db=self::databaseConnection($real,$readOnly);
+  return new ShowcaseRepository($db,$authorize,$maxSubmissions,$maxPhotoBytes,$rewardPolicy);
+ }
+
+ private static function existingDatabasePath(string $path,bool $readOnly): string
+ {
   self::absolute($path);
   clearstatcache(true);
   $real=realpath($path);
@@ -28,13 +71,23 @@ final class ShowcasePrivateStorage
   for ($part=$real; dirname($part)!==$part; $part=dirname($part)) {
    if (is_link($part)) throw new \InvalidArgumentException('Linked database paths are not allowed.');
   }
+  return $real;
+ }
+
+ private static function assertOutsidePublicRoots(string $path,array $publicRoots): void
+ {
+  if (!$publicRoots) throw new \InvalidArgumentException('Explicit public roots required.');
   foreach ($publicRoots as $root) {
    if (!is_string($root)) throw new \InvalidArgumentException('Invalid public root.');
    self::absolute($root); $resolved=realpath($root);
    if ($resolved===false || !is_dir($resolved)) throw new \InvalidArgumentException('Existing public roots required.');
    $prefix=rtrim(self::normalized($resolved),'/').'/';
-   if (strpos(self::normalized($real),$prefix)===0) throw new \InvalidArgumentException('Database must be outside public roots.');
+   if (strpos(self::normalized($path),$prefix)===0) throw new \InvalidArgumentException('Database must be outside public roots.');
   }
+ }
+
+ private static function databaseConnection(string $real,bool $readOnly): \PDO
+ {
   if (!defined('PDO::SQLITE_ATTR_OPEN_FLAGS') || !defined('PDO::SQLITE_OPEN_READWRITE') || !defined('PDO::SQLITE_OPEN_READONLY')) throw new \RuntimeException('SQLite existing-file open flags required.');
   // Deliberately omit CREATE in both modes. A disappearance cannot create an empty DB.
   $db=new \PDO('sqlite:'.$real,null,null,[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,
@@ -44,7 +97,7 @@ final class ShowcasePrivateStorage
   $db->exec('PRAGMA foreign_keys=ON');
   $db->exec('PRAGMA synchronous=FULL');
   $db->exec('PRAGMA busy_timeout=3000');
-  return new ShowcaseRepository($db,$authorize,$maxSubmissions,$maxPhotoBytes);
+  return $db;
  }
  private static function absolute(string $path): void
  {

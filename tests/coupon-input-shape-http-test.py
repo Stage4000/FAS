@@ -14,9 +14,10 @@ def check(ok, name, **extra):
 def run(endpoint, baseline=False):
     with tempfile.TemporaryDirectory(prefix='fas-coupon-shape-') as tmp:
         base = Path(tmp); site = base/'site'
-        for directory in ['api', 'includes', 'src/config', 'src/utils', 'src/models', 'src/security', 'database']:
+        for directory in ['api', 'includes', 'src/config', 'src/utils', 'src/models', 'src/showcase', 'src/payments', 'src/security', 'database']:
             (site/directory).mkdir(parents=True, exist_ok=True)
-        for file in ['includes/security.php','src/config/Database.php','src/utils/Timezone.php','src/models/Coupon.php']:
+        for file in ['includes/security.php','includes/sale-helper.php','src/config/Database.php','src/utils/Timezone.php','src/models/Coupon.php',
+                     'src/showcase/ShowcaseRewardCode.php','src/payments/ApplePayContext.php','src/payments/CheckoutPricing.php']:
             shutil.copyfile(ROOT/file, site/file)
         for file in (ROOT/'src/security').glob('*.php'):
             shutil.copyfile(file, site/'src/security'/file.name)

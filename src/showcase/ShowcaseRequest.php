@@ -15,13 +15,14 @@ final class ShowcaseRequest
     private $consentVersion;
     private $consentText;
     private $gate;
+    private $submissionReward;
 
     /**
      * gate(action): bool must enforce enabled state, current authorization where
      * applicable, and rate/resource admission BEFORE photo decoding or storage.
      * No default allow policy. It must return literal true, not a truthy value.
      */
-    public function __construct(ShowcaseRepository $repository, string $consentVersion, string $consentText, callable $gate)
+    public function __construct(ShowcaseRepository $repository, string $consentVersion, string $consentText, callable $gate, ?callable $submissionReward = null)
     {
         if (!preg_match('/\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z/D', $consentVersion)
             || trim($consentText) === '' || strlen($consentText) > 10000 || preg_match('//u', $consentText) !== 1) {
@@ -31,6 +32,7 @@ final class ShowcaseRequest
         $this->consentVersion = $consentVersion;
         $this->consentText = $consentText;
         $this->gate = $gate;
+        $this->submissionReward = $submissionReward;
     }
 
     /**
@@ -85,7 +87,11 @@ final class ShowcaseRequest
         $input = ['display_name' => $post['display_name'] ?? '', 'email' => $post['email'] ?? '',
             'caption' => $post['caption'] ?? '', 'consent' => true];
         $submission = ShowcaseSubmission::prepare($input, $photo, $this->consentVersion, $this->consentText);
-        return $this->repository->accept($submission, $this->consentText, $expectedForm);
+        $receipt = $this->repository->accept($submission, $this->consentText, $expectedForm);
+        if ($this->submissionReward !== null) {
+            ($this->submissionReward)($receipt['id']);
+        }
+        return $receipt;
     }
 
     /** actorId is resolved from the current authenticated session, NEVER the POST. */

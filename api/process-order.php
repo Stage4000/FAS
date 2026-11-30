@@ -13,6 +13,7 @@ require_once __DIR__ . '/../src/utils/Timezone.php';
 require_once __DIR__ . '/../src/config/Database.php';
 require_once __DIR__ . '/../src/models/Order.php';
 require_once __DIR__ . '/../src/models/Product.php';
+require_once __DIR__ . '/../src/showcase/ShowcaseRewardCode.php';
 require_once __DIR__ . '/../src/integrations/PayPalAPI.php';
 require_once __DIR__ . '/../src/utils/ErrorMonitor.php';
 require_once __DIR__ . '/../src/shipping/ShippingOrder.php';
@@ -27,7 +28,10 @@ use FAS\Utils\ErrorMonitor;
 use FAS\Shipping\ShippingOrder;
 use FAS\Payments\CheckoutProblem;
 use FAS\Payments\CheckoutPricing;
+use FAS\Payments\ApplePayContext;
+use FAS\Payments\ApplePayFactory;
 use FAS\Payments\PayPalOrderVerifier;
+use FAS\Showcase\ShowcaseRewardCode;
 
 // Only accept POST requests
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -46,6 +50,12 @@ if (!is_array($input)) {
 }
 
 $action = $input['action'] ?? '';
+$rewardActions = ['create_reward_order' => 'create', 'resume_reward_order' => 'resume',
+    'capture_reward_order' => 'capture', 'status_reward_order' => 'status'];
+if (is_string($action) && isset($rewardActions[$action])) {
+    processRewardPayPal($rewardActions[$action], $input);
+    exit;
+}
 if ($action === 'create_order') fas_security_guard('payment_create');
 elseif ($action === 'complete_order') fas_security_guard('payment_recovery', true);
 
@@ -95,11 +105,85 @@ try {
     echo json_encode(['error' => 'Internal server error', 'message' => $e->getMessage()]);
 }
 
+/** Serve Showcase PayPal attempts through the same order and capture ledger as wallets. */
+function processRewardPayPal(string $action, array $input): void
+{
+    header('Cache-Control: private, no-store');
+    $id = '';
+    try {
+        fas_security_guard('payment_recovery', true);
+        $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+        if ($origin !== '' && $origin !== 'https://' . ($_SERVER['HTTP_HOST'] ?? '')) {
+            throw new CheckoutProblem('origin', 'Use checkout on this site.', 403);
+        }
+        ApplePayContext::startSession();
+        ApplePayContext::requireCsrf((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''));
+        $id = ApplePayContext::text($input['attempt_id'] ?? '', 32);
+        if (!preg_match('/^[a-f0-9]{32}$/D', $id)) {
+            throw new CheckoutProblem('invalid_reference', 'Invalid payment reference.', 400);
+        }
+        $owner = ApplePayContext::owner();
+        $active = $_SESSION['fas_showcase_paypal_attempt'] ?? null;
+        if ($action === 'create' && is_string($active) && $active !== $id) {
+            $id = $active;
+            throw new CheckoutProblem('attempt_exists', 'Resume the existing PayPal payment.');
+        }
+        require_once __DIR__ . '/../src/payments/ApplePayFactory.php';
+        $service = ApplePayFactory::make('paypal');
+        $service->setSecurityGate(static function (string $kind, string $attempt): void {
+            $recovery = $kind === 'recovery';
+            $keys = $recovery ? ['payment_attempt' => $attempt] : ['payment_create' => fas_security_ip()['ip']];
+            $limit = fas_security_check($keys, $recovery);
+            if (!$limit['allowed']) {
+                fas_security_headers($limit);
+                throw new CheckoutProblem('payment_retry', fas_security_message($limit), $limit['status']);
+            }
+        });
+        if ($action === 'create') {
+            $_SESSION['fas_showcase_paypal_attempt'] = $id;
+            $key = is_string($input['shipping_quote'] ?? null) ? $input['shipping_quote'] : '';
+            $quote = $_SESSION['fas_applepay_quotes'][$key] ?? null;
+            $result = $service->create($id, $owner, $input, is_array($quote) ? $quote : null);
+        } elseif ($action === 'resume') {
+            $result = $service->resume($id, $owner);
+        } elseif ($action === 'capture') {
+            ignore_user_abort(true);
+            $result = $service->capture($id, $owner);
+        } else {
+            $result = $service->status($id, $owner);
+        }
+        if (in_array($result['state'], ['paid', 'abandoned', 'rejected'], true)
+            && ($_SESSION['fas_showcase_paypal_attempt'] ?? null) === $id) {
+            unset($_SESSION['fas_showcase_paypal_attempt']);
+        }
+        echo json_encode($result, JSON_THROW_ON_ERROR);
+    } catch (CheckoutProblem $e) {
+        if ($e->reason === 'not_found' && ($_SESSION['fas_showcase_paypal_attempt'] ?? null) === $id) {
+            unset($_SESSION['fas_showcase_paypal_attempt']);
+        }
+        http_response_code($e->httpStatus);
+        echo json_encode(['ok' => false, 'code' => $e->reason, 'error' => $e->getMessage(), 'attempt_id' => $id]);
+    } catch (Throwable $e) {
+        error_log('PayPal reward payment failed, type=' . get_class($e));
+        http_response_code(502);
+        echo json_encode(['ok' => false, 'code' => 'payment_uncertain', 'attempt_id' => $id,
+            'error' => 'Payment status could not be confirmed. Check this payment before trying again.']);
+    } finally {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+        }
+    }
+}
+
 /**
  * Create order in database (called when customer initiates checkout) with improved validation
  */
 function createOrder($input, $orderModel, $productModel)
 {
+    $code = $input['discount_code'] ?? '';
+    if (is_string($code) && ShowcaseRewardCode::matches(strtoupper(trim($code)))) {
+        throw new CheckoutProblem('reward_payment', 'Use the current checkout to pay with a Showcase reward.');
+    }
     [$shippingKey, $shippingQuote, $selectedRate] = ShippingOrder::selected($input);
     // Validate required fields
     $required = ['customer_email', 'items', 'subtotal', 'total_amount'];
@@ -205,6 +289,9 @@ function completeOrder($input, $orderModel, $productModel)
         http_response_code(409);
         echo json_encode(['error' => 'Apple Pay orders use the dedicated payment endpoint.']);
         exit;
+    }
+    if (ShowcaseRewardCode::matches((string)($order['discount_code'] ?? ''))) {
+        throw new CheckoutProblem('reward_payment', 'Confirm this payment through the Showcase checkout.');
     }
 
     // Check if already completed to prevent duplicate inventory deduction
@@ -351,7 +438,6 @@ function completeOrder($input, $orderModel, $productModel)
             require_once __DIR__ . '/../src/models/Coupon.php';
             $couponModel = new \FAS\Models\Coupon($db);
             $couponModel->incrementUsage($order['discount_code']);
-            error_log("Incremented usage for coupon: {$order['discount_code']}");
         }
         
         // Commit transaction

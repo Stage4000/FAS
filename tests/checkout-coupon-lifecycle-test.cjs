@@ -36,6 +36,7 @@ function fixture() {
     const context = vm.createContext({
         document: {getElementById: id => {assert(nodes.has(id), 'known synthetic DOM node'); return nodes.get(id);}},
         getCheckoutSubtotal: () => 80,
+        getCheckoutItems: () => [{id: 1, quantity: 2, price: 40}],
         fetch: (url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject})),
         trackCheckoutEvent: (...args) => events.push(args),
         selectedShippingRate: {cost: 7.50}, window: {},
@@ -102,7 +103,7 @@ function cleared(f, label) {
         check(f.input.disabled, 'pending input locked before await');
         check(f.button.disabled && f.button.textContent === 'Applying...', 'pending button state');
         check(f.requests.length === 1, 'one pending request');
-        same(JSON.parse(f.requests[0].options.body), {code:'SYNTHA',subtotal:80}, 'canonical request and original subtotal');
+        same(JSON.parse(f.requests[0].options.body), {code:'SYNTHA',subtotal:80,items:[{product_id:1,quantity:2}]}, 'preview uses cart identities and quantities');
         check(f.requests[0].url === '/api/validate-coupon.php' && f.requests[0].options.method === 'POST', 'same endpoint and method');
         f.userEdit('SYNTHB'); check(f.input.value !== 'SYNTHB', 'user cannot replace pending code');
         f.response(0); await work; applied(f, 'SYNTHA', 'normal success');

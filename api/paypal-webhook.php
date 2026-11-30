@@ -35,6 +35,36 @@ function paypalWebhookMonitor(string $message, array $context = []): void
     }
 }
 
+function paypalWebhookIsRewardOrder(array $order): bool
+{
+    $code = $order['discount_code'] ?? null;
+    if (!is_string($code) || $code === '') {
+        return false;
+    }
+    require_once __DIR__ . '/../src/showcase/ShowcaseRewardCode.php';
+    return \FAS\Showcase\ShowcaseRewardCode::matches($code);
+}
+
+function paypalWebhookReconcile(PDO $db, array $order): array
+{
+    require_once __DIR__ . '/../src/payments/ApplePayFactory.php';
+    $query = $db->prepare('SELECT id FROM applepay_attempts WHERE order_id = ? AND paypal_order_id = ?');
+    $query->execute([$order['id'], $order['paypal_order_id']]);
+    $attempt = $query->fetchColumn();
+    if (!is_string($attempt) || $attempt === '') {
+        throw new RuntimeException('Managed payment attempt was not found');
+    }
+    return \FAS\Payments\ApplePayFactory::make($order['payment_method'])->status($attempt, null);
+}
+
+function paypalWebhookRetryReconciliation(string $message): void
+{
+    http_response_code(503);
+    header('Retry-After: 30');
+    echo json_encode(['error' => $message]);
+    exit;
+}
+
 // Get webhook data
 $rawInput = file_get_contents('php://input');
 $webhookData = json_decode($rawInput, true);
@@ -133,6 +163,7 @@ echo json_encode(['success' => true]);
  */
 function handlePaymentCompleted($webhookData)
 {
+    $managed = false;
     try {
         $db = Database::getInstance()->getConnection();
         $orderModel = new Order($db);
@@ -152,14 +183,15 @@ function handlePaymentCompleted($webhookData)
         $existingOrder = $orderModel->getByPayPalOrderId($paypalOrderId);
         
         if ($existingOrder) {
-            if (in_array($existingOrder['payment_method'] ?? '', ['googlepay', 'applepay'], true)) {
+            $method = $existingOrder['payment_method'] ?? '';
+            $rewardPayPal = $method === 'paypal' && paypalWebhookIsRewardOrder($existingOrder);
+            $managed = $rewardPayPal || in_array($method, ['googlepay', 'applepay'], true);
+            if ($managed) {
                 // Reconcile using the same verified, atomic path as browser recovery.
-                require_once __DIR__ . '/../src/payments/ApplePayFactory.php';
-                $query = $db->prepare('SELECT id FROM applepay_attempts WHERE order_id = ?');
-                $query->execute([$existingOrder['id']]);
-                $attempt = $query->fetchColumn();
-                if (!$attempt) throw new RuntimeException('Wallet payment attempt was not found');
-                \FAS\Payments\ApplePayFactory::make($existingOrder['payment_method'])->status((string)$attempt, null);
+                $result = paypalWebhookReconcile($db, $existingOrder);
+                if ($rewardPayPal && !in_array($result['state'] ?? '', ['paid', 'review'], true)) {
+                    throw new RuntimeException('Managed capture is not yet confirmed');
+                }
                 return;
             }
             // Check if already processed to avoid duplicate processing
@@ -223,11 +255,8 @@ function handlePaymentCompleted($webhookData)
                 'event_type' => $webhookData['event_type'] ?? null,
             ],
         ]);
-        if (in_array($existingOrder['payment_method'] ?? '', ['googlepay', 'applepay'], true)) {
-            http_response_code(503);
-            header('Retry-After: 30');
-            echo json_encode(['error' => 'Wallet reconciliation unavailable']);
-            exit;
+        if ($managed) {
+            paypalWebhookRetryReconciliation($rewardPayPal ? 'Payment reconciliation unavailable' : 'Wallet reconciliation unavailable');
         }
     }
 }
@@ -237,6 +266,7 @@ function handlePaymentCompleted($webhookData)
  */
 function handlePaymentFailed($webhookData)
 {
+    $rewardOrder = false;
     try {
         $db = Database::getInstance()->getConnection();
         $orderModel = new Order($db);
@@ -259,6 +289,23 @@ function handlePaymentFailed($webhookData)
         $existingOrder = $orderModel->getByPayPalOrderId($paypalOrderId);
         
         if ($existingOrder) {
+            $rewardOrder = in_array($existingOrder['payment_method'] ?? '', ['paypal', 'googlepay', 'applepay'], true)
+                && paypalWebhookIsRewardOrder($existingOrder);
+            if ($rewardOrder) {
+                if ($webhookData['event_type'] === 'PAYMENT.CAPTURE.REFUNDED') {
+                    // A refund can be partial, and a captured review order may have no stock deduction.
+                    paypalWebhookMonitor('Showcase payment refund needs reconciliation.', [
+                        'severity' => 'warning',
+                        'order_id' => $existingOrder['id'],
+                        'paypal_order_id' => $paypalOrderId,
+                    ]);
+                } else {
+                    // Only the verified provider order can resolve this managed attempt.
+                    paypalWebhookReconcile($db, $existingOrder);
+                }
+                return;
+            }
+
             // Determine the appropriate status
             $status = $webhookData['event_type'] === 'PAYMENT.CAPTURE.REFUNDED' ? 'refunded' : 'failed';
             
@@ -304,5 +351,8 @@ function handlePaymentFailed($webhookData)
                 'event_type' => $webhookData['event_type'] ?? null,
             ],
         ]);
+        if ($rewardOrder) {
+            paypalWebhookRetryReconciliation('Payment reconciliation unavailable');
+        }
     }
 }
