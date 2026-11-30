@@ -246,7 +246,7 @@ for ($index=0;$index<$scopes;$index++) {
                                 <div class="small text-muted">Package <?php echo $pieceIndex+1; ?> · <span class="text-break"><?php echo shippingLabelHtml($item['number']); ?></span></div>
                                 <?php if ($status && $status['status_text']): ?>
                                     <strong><?php echo shippingLabelHtml($status['status_text']); ?></strong>
-                                    <span class="text-muted small d-block">Checked <?php echo shippingLabelHtml(date('M j, Y g:i A',(int)$status['checked_at'])); ?><?php echo $status['last_result']==='error' ? ' · Latest check unavailable' : ''; ?></span>
+                                    <span class="text-muted small d-block">Checked <?php echo Timezone::timestampElement(new DateTimeImmutable('@'.(int)$status['checked_at'])); ?><?php echo $status['last_result']==='error' ? ' · Latest check unavailable' : ''; ?></span>
                                 <?php else: ?><span class="text-muted small">Status has not been checked yet.</span><?php endif; ?>
                             </div>
                         <?php endforeach; ?>

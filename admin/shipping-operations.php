@@ -9,6 +9,7 @@ require_once __DIR__.'/../src/shipping/ShippingNotifications.php';
 require_once __DIR__.'/../src/shipping/ShippingMonitor.php';
 
 use FAS\Config\Database;
+use FAS\Utils\Timezone;
 use FAS\Shipping\{ShippingConfig,ShippingCache,ShippingLabelOperations,ShippingLabelCancellations,ShippingNotifications,ShippingMonitor};
 
 $auth=new AdminAuth();
@@ -16,6 +17,11 @@ $auth->requireActiveAdmin();
 header('Cache-Control: private, no-store');
 header('X-Robots-Tag: noindex, nofollow');
 function shipmentQueueHtml($value): string { return htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8'); }
+function shipmentQueueTime(int $epoch): string
+{
+    return Timezone::timestampElement(new DateTimeImmutable('@'.$epoch))
+        . '<span class="d-block small text-muted text-nowrap">'.gmdate('Y-m-d H:i:s',$epoch).' UTC</span>';
+}
 
 $storageError=''; $rows=[]; $cancelRows=[]; $states=['submitted'=>0,'review'=>0];
 $cancelStates=['submitted'=>0,'review'=>0,'refund_pending'=>0];
@@ -111,7 +117,7 @@ try {
                 <?php else: ?>
                     <p class="mb-2"><strong class="fs-3"><?= (int)$tracking['attention'] ?></strong> <?= $tracking['attention']===1?'package needs':'packages need' ?> a tracking check</p>
                     <p class="text-muted small mb-2"><?= (int)$tracking['packages'] ?> recent confirmed <?= $tracking['packages']===1?'package':'packages' ?> · Last successful check:
-                        <?= $tracking['last_success_at'] ? shipmentQueueHtml(gmdate('M j, Y H:i',(int)$tracking['last_success_at']).' UTC') : 'None recorded' ?></p>
+                        <?= $tracking['last_success_at'] ? shipmentQueueTime((int)$tracking['last_success_at']) : 'None recorded' ?></p>
                     <div class="d-flex flex-wrap gap-2"><?php foreach (['usps','ups'] as $provider): $carrier=$config['carriers'][$provider];
                         $polling=$carrier['enabled'] && $carrier['tracking_enabled'] && !empty($carrier['client_id']) && !empty($carrier['client_secret']) && ($carrier['environment']==='sandbox' || $carrier['production_verified']); ?>
                         <span class="badge text-bg-secondary"><?= strtoupper($provider) ?>: <?= $polling ? ($carrier['environment']==='sandbox'?'Sandbox polling':'Polling enabled') : 'Polling off' ?></span>
@@ -137,12 +143,12 @@ try {
             <?php else: ?>
                 <p class="text-muted small">Check carrier access and the scheduled tracking worker. A failed or missing check is not a delivery outcome. Cancelled labels and labels older than 120 days are excluded.</p>
                 <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-                    <thead><tr><th scope="col">Order</th><th scope="col">Carrier / tracking</th><th scope="col">Needs attention</th><th scope="col">Last checked (UTC)</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+                    <thead><tr><th scope="col">Order</th><th scope="col">Carrier / tracking</th><th scope="col">Needs attention</th><th scope="col">Last checked</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
                     <tbody><?php foreach ($tracking['rows'] as $row): ?>
                         <tr><th scope="row"><?= shipmentQueueHtml($row['order_number'] ?: '#'.$row['order_id']) ?></th>
                             <td><?= shipmentQueueHtml(strtoupper($row['provider'])) ?><span class="d-block small"><?= shipmentQueueHtml($row['tracking_number']) ?></span></td>
                             <td><?= shipmentQueueHtml(['failed'=>'Last check failed','interrupted'=>'Check did not finish','awaiting_first'=>'Awaiting first update','stale'=>'No fresh update for 24 hours'][$row['issue']]) ?></td>
-                            <td><?= $row['checked_at'] ? shipmentQueueHtml(gmdate('M j, Y H:i',(int)$row['checked_at'])) : 'No successful check' ?></td>
+                            <td><?= $row['checked_at'] ? shipmentQueueTime((int)$row['checked_at']) : 'No successful check' ?></td>
                             <td><?php if ($row['order_number']): ?><a class="btn btn-outline-primary btn-sm" href="shipping-label.php?id=<?= (int)$row['order_id'] ?>">View tracking</a><?php else: ?>Order unavailable<?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?></tbody>
@@ -157,11 +163,11 @@ try {
             <?php else: ?>
                 <p class="text-muted small">Check mail transport logs before resolving an uncertain send. Sends still in progress appear here only after 15 minutes. Resolution records the outcome without sending the email again.</p>
                 <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-                    <thead><tr><th scope="col">Order</th><th scope="col">Email reference</th><th scope="col">Status</th><th scope="col">Attempt (UTC)</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+                    <thead><tr><th scope="col">Order</th><th scope="col">Email reference</th><th scope="col">Status</th><th scope="col">Attempt</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
                     <tbody><?php foreach ($notificationRows as $row): ?>
                         <tr><th scope="row"><?= shipmentQueueHtml($row['order_number'] ?: '#'.$row['order_id']) ?></th><td>#<?= (int)$row['id'] ?></td>
                             <td><span class="badge text-bg-warning"><?= $row['state']==='review'?'Transport outcome uncertain':'Send did not finish' ?></span></td>
-                            <td><?= $row['attempted_at'] ? shipmentQueueHtml(gmdate('M j, Y H:i',(int)$row['attempted_at'])) : 'No attempt recorded' ?></td>
+                            <td><?= $row['attempted_at'] ? shipmentQueueTime((int)$row['attempted_at']) : 'No attempt recorded' ?></td>
                             <td><a class="btn btn-outline-primary btn-sm" href="shipping-notification.php?id=<?= (int)$row['id'] ?>">Review email</a></td></tr>
                     <?php endforeach; ?></tbody>
                 </table></div>
@@ -171,7 +177,7 @@ try {
                 <details id="email-review-history" class="mt-3"><summary class="fw-semibold">Recent email reviews</summary>
                     <ul class="list-unstyled mt-3 mb-0"><?php foreach ($resolvedRows as $row): ?>
                         <li class="border-top py-2"><a href="shipping-notification.php?id=<?= (int)$row['id'] ?>">Email #<?= (int)$row['id'] ?> · <?= shipmentQueueHtml($row['order_number'] ?: '#'.$row['order_id']) ?></a>
-                            <span class="d-block small"><?= $row['outcome']==='accepted'?'Mail transport accepted':'Closed without another send' ?> · <?= shipmentQueueHtml(gmdate('M j, Y H:i',(int)$row['resolved_at'])) ?> UTC ·
+                            <span class="d-block small"><?= $row['outcome']==='accepted'?'Mail transport accepted':'Closed without another send' ?> · <?= shipmentQueueTime((int)$row['resolved_at']) ?> ·
                                 <?= $row['source']==='admin'?'Administrator #'.(int)$row['actor_id']:'Server operator' ?></span></li>
                     <?php endforeach; ?></ul>
                 </details>
@@ -192,7 +198,7 @@ try {
                             <td><?php echo shipmentQueueHtml(strtoupper($row['provider'])); ?></td>
                             <td><?php echo $row['provider']==='usps' ? 'Parcel '.((int)$row['package_index']+1) : 'Shipment'; ?></td>
                             <td><span class="badge text-bg-warning"><?php echo $row['state']==='submitted'?'Awaiting outcome':'Review'; ?></span></td>
-                            <td><?php echo shipmentQueueHtml(date('M j, Y g:i A',(int)$row['updated_at'])); ?></td>
+                            <td><?php echo Timezone::timestampElement(new DateTimeImmutable('@'.(int)$row['updated_at'])); ?></td>
                             <td><?php if ($row['order_number']): ?><a class="btn btn-outline-primary btn-sm" href="shipping-label.php?id=<?php echo (int)$row['order_id']; ?>">Review order</a><?php else: ?><span class="text-muted">Order unavailable</span><?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?>
@@ -215,7 +221,7 @@ try {
                             <td><?php echo shipmentQueueHtml(strtoupper($row['provider'])); ?></td>
                             <td><?php echo shipmentQueueHtml($row['tracking_number']); ?></td>
                             <td><span class="badge text-bg-warning"><?php echo shipmentQueueHtml(str_replace('_',' ',$row['state'])); ?></span></td>
-                            <td><?php echo shipmentQueueHtml(date('M j, Y g:i A',(int)$row['updated_at'])); ?></td>
+                            <td><?php echo Timezone::timestampElement(new DateTimeImmutable('@'.(int)$row['updated_at'])); ?></td>
                             <td><?php if ($row['order_number']): ?><a class="btn btn-outline-primary btn-sm" href="shipping-label-cancel.php?id=<?php echo (int)$row['order_id']; ?>&amp;package=<?php echo (int)$row['package_index']; ?>">Review request</a><?php else: ?><span class="text-muted">Order unavailable</span><?php endif; ?></td>
                         </tr>
                     <?php endforeach; ?></tbody>

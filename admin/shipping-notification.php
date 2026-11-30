@@ -6,6 +6,7 @@ require_once __DIR__.'/../src/shipping/ShippingConfig.php';
 require_once __DIR__.'/../src/shipping/ShippingCache.php';
 require_once __DIR__.'/../src/shipping/ShippingNotifications.php';
 use FAS\Config\Database;
+use FAS\Utils\Timezone;
 use FAS\Utils\CSRF;
 use FAS\Shipping\{ShippingConfig,ShippingCache,ShippingNotifications};
 
@@ -13,6 +14,11 @@ $auth=new AdminAuth(); $admin=$auth->requireActiveAdmin();
 header('Cache-Control: private, no-store');
 header('X-Robots-Tag: noindex, nofollow');
 function notificationHtml($value): string { return htmlspecialchars((string)$value,ENT_QUOTES,'UTF-8'); }
+function notificationTime(int $epoch): string
+{
+    return Timezone::timestampElement(new DateTimeImmutable('@'.$epoch))
+        . '<span class="d-block small text-muted text-nowrap">'.gmdate('Y-m-d H:i:s',$epoch).' UTC</span>';
+}
 $id=filter_var($_GET['id'] ?? null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
 if (!$id) { http_response_code(404); exit('Notification not found.'); }
 $db=Database::getInstance()->getConnection();
@@ -88,8 +94,8 @@ $stateLabels=['queued'=>'Queued','submitted'=>'Send in progress or awaiting outc
                 <h2 class="h5" id="email-status">Recorded status</h2>
                 <p class="fw-semibold"><?= notificationHtml($stateLabels[$notification['state']]) ?></p>
                 <dl class="small mb-3">
-                    <dt>Queued (UTC)</dt><dd><?= notificationHtml(gmdate('M j, Y H:i',(int)$notification['created_at'])) ?></dd>
-                    <dt>Transport attempt (UTC)</dt><dd><?= $notification['attempted_at'] ? notificationHtml(gmdate('M j, Y H:i',(int)$notification['attempted_at'])) : 'No attempt recorded' ?></dd>
+                    <dt>Queued</dt><dd><?= notificationTime((int)$notification['created_at']) ?></dd>
+                    <dt>Transport attempt</dt><dd><?= $notification['attempted_at'] ? notificationTime((int)$notification['attempted_at']) : 'No attempt recorded' ?></dd>
                 </dl>
                 <p class="text-muted small">Mail transport acceptance does not confirm inbox delivery. Recording an outcome never sends the original email again.</p>
                 <?php if ($orderNumber): ?><a class="btn btn-outline-primary btn-sm" href="order-details.php?id=<?= (int)$notification['order_id'] ?>">View order</a><?php endif; ?>
@@ -99,7 +105,7 @@ $stateLabels=['queued'=>'Queued','submitted'=>'Send in progress or awaiting outc
                 <?php if ($resolution): ?>
                     <div class="alert alert-success" role="status">Outcome recorded. No email was resent.</div>
                     <p><?= notificationHtml($stateLabels[$resolution['outcome']]) ?></p>
-                    <p class="small text-muted mb-0"><?= notificationHtml(gmdate('M j, Y H:i',(int)$resolution['resolved_at'])) ?> UTC ·
+                    <p class="small text-muted mb-0"><?= notificationTime((int)$resolution['resolved_at']) ?> ·
                         <?= $resolution['source']==='admin'?'Administrator #'.(int)$resolution['actor_id']:'Server operator' ?></p>
                 <?php elseif ($canResolve): ?>
                     <p class="small text-muted">Check the transport logs for this order and attempt time. Stop or confirm completion of any worker still handling the send before recording its outcome.</p>
