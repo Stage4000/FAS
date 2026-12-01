@@ -44,3 +44,21 @@
 .manual-library .manual-catalog-search input::placeholder,.manual-admin .manual-form input::placeholder{color:var(--manual-placeholder);opacity:1}
 
 .manual-library .manual-filter-help{margin:10px 0 18px;font-size:13px;line-height:1.5}
+
+/* Share row heights while letting long model names and titles wrap naturally. */
+.manual-card{display:flex;flex-direction:column}
+.manual-card-cover strong{min-height:2.4em}
+.manual-card-cover small{min-height:1.5em}
+.manual-card-body{display:flex;flex:1;flex-direction:column}
+.manual-card-language{align-self:flex-start}
+.manual-card-body>.manual-read-link{margin-top:auto}
+@supports(grid-template-rows:subgrid){
+ .manual-card{display:grid;grid-template-rows:subgrid;grid-row:span 6;row-gap:0}
+ .manual-card-cover{grid-row:1}
+ .manual-card-body{display:grid;grid-template-rows:subgrid;grid-row:2/span 5;row-gap:0}
+ .manual-card-body>.manual-eyebrow{grid-row:1}
+ .manual-card-body>h3{grid-row:2}
+ .manual-card-body>p:not(.manual-eyebrow){grid-row:3}
+ .manual-card-body>.manual-card-language{grid-row:4;justify-self:start;align-self:start}
+ .manual-card-body>.manual-read-link{grid-row:5;align-self:end;margin-top:22px}
+}

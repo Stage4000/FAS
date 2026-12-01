@@ -11,7 +11,7 @@ try {
 }catch(InvalidArgumentException $e){http_response_code(400);exit('Check your search and try again.');}
 catch(Throwable $e){error_log('Manual catalog unavailable: '.$e->getMessage());http_response_code(503);exit('The manual library is temporarily unavailable. Please try again later.');}
 $pageTitle='Service Manual Library';$pageDescription='Browse workshop and service PDF manuals by manufacturer and model.';
-$extraHeadMeta='<link rel="stylesheet" href="/public/css/manuals.css?v=20261112a">';
+$extraHeadMeta='<link rel="stylesheet" href="/public/css/manuals.css?v=20261201-card-alignment1">';
 $canonicalUrl='/manuals/';if($query!==''||$mfg!==''||$page>1)$robotsMeta='noindex, follow';
 include __DIR__.'/../includes/header.php';
 ?>
