@@ -310,6 +310,13 @@ data-analytics-target-url="<?php echo htmlspecialchars($banner['link_url']); ?>"
                     <li class="nav-item">
                         <a class="nav-link<?php echo ($currentPage ?? '') === 'products' ? ' active' : ''; ?>" href="/products">Products</a>
                     </li>
+                    <?php $manualsNavActive = preg_match('~^/manuals(?:/|\?|$)~', $_SERVER['REQUEST_URI'] ?? '') === 1; ?>
+                    <li class="nav-item">
+                        <a class="nav-link<?php echo $manualsNavActive ? ' active' : ''; ?>" href="/manuals/"<?php echo $manualsNavActive ? ' aria-current="page"' : ''; ?>>Manuals</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link<?php echo ($currentPage ?? '') === 'blog' ? ' active' : ''; ?>" href="/blog">Blog</a>
+                    </li>
                     <li class="nav-item">
                         <a class="nav-link<?php echo ($currentPage ?? '') === 'about' ? ' active' : ''; ?>" href="/about">About</a>
                     </li>

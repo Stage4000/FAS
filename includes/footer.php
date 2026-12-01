@@ -33,6 +33,7 @@ $sellerRatingConfig = fasGetSellerRatingConfig();
                     <h2 class="h6">Quick Links</h2>
                     <ul class="list-unstyled">
                         <li><a href="/products" class="text-white-50 text-decoration-none">Shop All Products</a></li>
+                        <li><a href="/manuals/" class="text-white-50 text-decoration-none">Manuals</a></li>
                         <li><a href="/products/motorcycle" class="text-white-50 text-decoration-none">Motorcycle Parts</a></li>
                         <li><a href="/products/atv" class="text-white-50 text-decoration-none">ATV/UTV Parts</a></li>
                         <li><a href="/products/boat" class="text-white-50 text-decoration-none">Boat Parts</a></li>
