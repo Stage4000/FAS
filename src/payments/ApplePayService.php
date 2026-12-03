@@ -2,20 +2,27 @@
 declare(strict_types=1);
 namespace FAS\Payments;
 
+use FAS\Models\Coupon;
+use FAS\Showcase\ShowcaseRewardCode;
+
+require_once __DIR__.'/../models/Coupon.php';
 require_once __DIR__.'/../shipping/ShippingOrder.php';
+require_once __DIR__.'/CheckoutPricing.php';
 
 /** One immutable FAS order and one idempotent PayPal order per payment attempt. */
 final class ApplePayService
 {
     private \PDO $db;
     private WalletPayPalGateway $paypal;
+    private Coupon $coupons;
     private $priceResolver;
     private $couponResolver;
     private string $environment;
     private $securityGate = null;
     private $shippingConfigResolver;
     private string $wallet;
-    private string $paymentSource;
+    private ?string $paymentSource;
+    private string $paymentLabel;
 
     public function setSecurityGate(callable $gate): void { $this->securityGate = $gate; }
     private function securityGate(string $kind, string $id): void
@@ -27,13 +34,16 @@ final class ApplePayService
         callable $couponResolver, string $environment, ?callable $shippingConfigResolver = null,
         string $wallet = 'applepay')
     {
-        if (!in_array($wallet, ['applepay', 'googlepay'], true)) {
-            throw new \InvalidArgumentException('Unsupported wallet');
-        }
         $this->wallet = $wallet;
-        $this->paymentSource = $wallet === 'googlepay' ? 'google_pay' : 'apple_pay';
+        [$this->paymentSource, $this->paymentLabel] = match ($wallet) {
+            'applepay' => ['apple_pay', 'Apple Pay'],
+            'googlepay' => ['google_pay', 'Google Pay'],
+            'paypal' => [null, 'PayPal'],
+            default => throw new \InvalidArgumentException('Unsupported payment method'),
+        };
         $this->db = $db;
         $this->paypal = $paypal;
+        $this->coupons = new Coupon($db);
         $this->priceResolver = $priceResolver;
         $this->couponResolver = $couponResolver;
         $this->environment = $environment;
@@ -60,10 +70,12 @@ final class ApplePayService
         if ($a['environment'] !== $this->environment) {
             throw new CheckoutProblem('environment_changed', 'Payment environment changed. Contact support.');
         }
-        $method = $this->run('SELECT payment_method FROM orders WHERE id = ?', [$a['order_id']])->fetchColumn();
-        if ($method !== $this->wallet) {
+        $order = $this->run('SELECT payment_method, discount_code FROM orders WHERE id = ?', [$a['order_id']])
+            ->fetch(\PDO::FETCH_ASSOC);
+        if (!$order || $order['payment_method'] !== $this->wallet) {
             throw new CheckoutProblem('wallet_mismatch', 'Use the original payment method to recover this order.', 409);
         }
+        $a['discount_code'] = (string)$order['discount_code'];
         return $a;
     }
     private function transaction(callable $work)
@@ -116,15 +128,13 @@ final class ApplePayService
             throw new CheckoutProblem('invalid_reference', 'Invalid payment reference.', 400);
         }
         $request = $this->request($input);
+        if ($this->wallet === 'paypal' && !ShowcaseRewardCode::matches($request['coupon'])) {
+            throw new CheckoutProblem('invalid_coupon', 'A Showcase reward is required for this payment attempt.');
+        }
         $hash = hash('sha256', json_encode($request, JSON_THROW_ON_ERROR));
         $existing = $this->run('SELECT id FROM applepay_attempts WHERE id = ?', [$id])->fetchColumn();
         if ($existing) {
-            $a = $this->attempt($id, $owner);
-            if (!hash_equals($a['request_hash'], $hash)) {
-                throw new CheckoutProblem('changed_checkout', 'This payment attempt belongs to different checkout details.');
-            }
-            $this->securityGate('recovery', $id);
-            return $this->ensurePayPalOrder($a);
+            return $this->resumeCreate($this->attempt($id, $owner), $hash);
         }
         $this->securityGate('create', $id);
         if (!$quote || ($quote['expires'] ?? 0) < time()
@@ -144,30 +154,22 @@ final class ApplePayService
         }
         \FAS\Shipping\ShippingOrder::assertConfigAllows($rate,$shippingConfig);
         $shipping = ApplePayContext::catalogCents($rate['total_charge'] ?? null);
-        $subtotal = 0;
-        $items = [];
-        foreach ($request['cart'] as $productId => $qty) {
-            $p = $this->run('SELECT * FROM products WHERE id = ?', [$productId])->fetch(\PDO::FETCH_ASSOC);
-            if (!$p || empty($p['is_active']) || empty($p['show_on_website']) || (int)$p['quantity'] < $qty) {
-                throw new CheckoutProblem('unavailable', 'An item is no longer available. Review your cart.');
-            }
-            $unit = ApplePayContext::catalogCents(($this->priceResolver)($p));
-            $items[] = ['product_id' => $productId, 'product_name' => $p['name'],
-                'product_sku' => $p['sku'] ?? '', 'quantity' => $qty, 'unit_cents' => $unit];
-            $subtotal += $unit * $qty;
-        }
-        // FAS currently uses zero tax. This deliberately does not introduce a new tax policy.
-        $discount = $request['coupon'] === '' ? 0 : ($this->couponResolver)($request['coupon'], $subtotal);
-        if (!is_int($discount) || $discount < 0 || $discount > $subtotal) {
-            throw new CheckoutProblem('invalid_coupon', 'The coupon discount is invalid. Remove it and try again.');
-        }
-        $total = $subtotal + $shipping - $discount;
-        if ($total < 1 || $total !== $request['expected_total']) {
-            throw new CheckoutProblem('total_changed', 'The current price or discount changed. Refresh your cart and recalculate shipping before paying.');
-        }
-        ApplePayContext::money($total);
         $now = time();
-        $this->transaction(function () use ($id, $owner, $hash, $request, $items, $subtotal, $shipping, $discount, $total, $rate, $quote, $now) {
+        $replayed = $this->transaction(function () use ($id, $owner, $hash, $request, $shipping, $rate, $quote, $now): bool {
+            // A concurrent create may have persisted this attempt while we checked shipping.
+            if ($this->run('SELECT id FROM applepay_attempts WHERE id = ?', [$id])->fetchColumn() !== false) {
+                return true;
+            }
+            [$items, $subtotal, $regularCents] = CheckoutPricing::catalogCart($this->db, $request['cart'], $this->priceResolver);
+            $discount = $request['coupon'] === '' ? 0 : ($this->couponResolver)($request['coupon'], $subtotal, $regularCents);
+            if (!is_int($discount) || $discount < 0 || $discount > $subtotal) {
+                throw new CheckoutProblem('invalid_coupon', 'The coupon discount is invalid. Remove it and try again.');
+            }
+            $total = $subtotal + $shipping - $discount;
+            if ($total < 1 || $total !== $request['expected_total']) {
+                throw new CheckoutProblem('total_changed', 'The current price or discount changed. Refresh your cart and recalculate shipping before paying.');
+            }
+            ApplePayContext::money($total);
             // Per-session abuse limit; deployment should also rate-limit this endpoint at the proxy.
             $count = $this->run('SELECT COUNT(*) FROM applepay_attempts WHERE owner_hash = ? AND created_at > ?',
                 [$owner, $now - 3600])->fetchColumn();
@@ -175,7 +177,8 @@ final class ApplePayService
                 throw new CheckoutProblem('rate_limited', 'Too many payment attempts. Please contact support.', 429);
             }
             $number = 'FAS-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
-            $notes = $request['notes'] . "\n" . ($this->wallet === 'googlepay' ? 'Google Pay' : 'Apple Pay') . ' via PayPal. Shipping: '
+            $payment = $this->wallet === 'paypal' ? $this->paymentLabel : $this->paymentLabel . ' via PayPal';
+            $notes = $request['notes'] . "\n" . $payment . '. Shipping: '
                 . (string)($rate['courier_name'] ?? '') . ' / ' . (string)($rate['service_name'] ?? '');
             $this->run('INSERT INTO orders (order_number,customer_email,customer_name,customer_phone,shipping_address,
                 subtotal,shipping_cost,tax_amount,discount_code,discount_amount,total_amount,payment_method,payment_status,order_status,notes)
@@ -183,6 +186,9 @@ final class ApplePayService
                 json_encode($request['address'], JSON_THROW_ON_ERROR), $subtotal / 100, $shipping / 100, 0,
                 $request['coupon'] ?: null, $discount / 100, $total / 100, $this->wallet, 'pending', 'pending', $notes]);
             $orderId = (int)$this->db->lastInsertId();
+            if (!$this->coupons->reserveReward($request['coupon'], $orderId)) {
+                throw new CheckoutProblem('invalid_coupon', 'The Showcase reward is no longer available. Reapply the coupon and review your total.');
+            }
             foreach ($items as $item) {
                 $this->run('INSERT INTO order_items (order_id,product_id,product_name,product_sku,quantity,unit_price,total_price) VALUES (?,?,?,?,?,?,?)',
                     [$orderId, $item['product_id'], $item['product_name'], $item['product_sku'], $item['quantity'],
@@ -206,11 +212,39 @@ final class ApplePayService
                 'amount' => $amount($total) + ['breakdown' => $breakdown],
                 'shipping' => ['name' => ['full_name' => $request['name']], 'address' => $address],
             ]]];
+            if ($this->wallet === 'paypal') {
+                $payload['application_context'] = ['shipping_preference' => 'SET_PROVIDED_ADDRESS'];
+            }
             $this->run('INSERT INTO applepay_attempts (id,owner_hash,request_hash,environment,order_id,payload,status,created_at,updated_at)
                 VALUES (?,?,?,?,?,?,?,?,?)', [$id, $owner, $hash, $this->environment, $orderId,
                 json_encode($payload, JSON_THROW_ON_ERROR), 'creating', $now, $now]);
+            return false;
         });
-        return $this->ensurePayPalOrder($this->attempt($id, $owner));
+        $a = $this->attempt($id, $owner);
+        return $replayed ? $this->resumeCreate($a, $hash) : $this->ensurePayPalOrder($a);
+    }
+
+    private function resumeCreate(array $a, string $hash): array
+    {
+        if (!hash_equals($a['request_hash'], $hash)) {
+            throw new CheckoutProblem('changed_checkout', 'This payment attempt belongs to different checkout details.');
+        }
+        $this->securityGate('recovery', $a['id']);
+        return $this->ensurePayPalOrder($a);
+    }
+
+    public function resume(string $id, string $owner): array
+    {
+        if ($this->wallet !== 'paypal') {
+            throw new CheckoutProblem('wallet_mismatch', 'Use the original payment method to recover this order.', 409);
+        }
+        $a = $this->attempt($id, $owner);
+        if (!in_array($a['status'], ['creating', 'created'], true)
+            || (!empty($a['paypal_order_id']) && time() - (int)$a['created_at'] > ApplePayContext::ATTEMPT_TTL)) {
+            return $this->status($id, $owner);
+        }
+        $this->securityGate('recovery', $id);
+        return $this->ensurePayPalOrder($a);
     }
 
     private function ensurePayPalOrder(array $a): array
@@ -225,7 +259,8 @@ final class ApplePayService
             throw new CheckoutProblem('attempt_expired', 'This payment attempt expired. Check its payment status before trying again.');
         }
         $payload = json_decode($a['payload'], true, 512, JSON_THROW_ON_ERROR);
-        if (empty($a['paypal_order_id'])) {
+        $hasProviderOrder = !empty($a['paypal_order_id']);
+        if (!$hasProviderOrder) {
             $data = $this->paypal->create($payload, 'apc-' . $a['id']);
             $id = $data['id'] ?? '';
             if (!is_string($id) || !preg_match('/^[A-Z0-9]{6,32}$/D', $id)) {
@@ -239,13 +274,27 @@ final class ApplePayService
             $data = $this->paypal->get($a['paypal_order_id']);
         }
         // The create response may be minimal; a full order is required before returning to the browser.
-        if (empty($data['purchase_units'][0]['amount'])) {
+        if (empty($data['purchase_units'][0]['amount'])
+            || (!$hasProviderOrder && $this->wallet === 'paypal'
+                && (in_array($data['status'] ?? '', ['APPROVED', 'COMPLETED', 'VOIDED'], true)
+                    || !empty($data['purchase_units'][0]['payments']['captures'])))) {
             $data = $this->paypal->get($a['paypal_order_id']);
         }
         $merchant = $this->verifyOrder($a, $data, false);
         $this->run("UPDATE applepay_attempts SET merchant_id = ?, status = 'created', updated_at = ? WHERE id = ? AND status IN ('creating','created')",
             [$merchant, time(), $a['id']]);
-        return $this->result($this->attempt($a['id']), 'created');
+        $fresh = $this->attempt($a['id']);
+        if ($this->wallet === 'paypal' && $fresh['status'] === 'created') {
+            $providerStatus = $data['status'] ?? '';
+            if (!empty($data['purchase_units'][0]['payments']['captures'])
+                || in_array($providerStatus, ['COMPLETED', 'VOIDED'], true)) {
+                return $this->settle($fresh, $data, true);
+            }
+            if ($providerStatus === 'APPROVED') {
+                return $this->result($fresh, 'approved');
+            }
+        }
+        return $this->result($fresh, $fresh['status'] === 'capturing' ? 'pending' : $fresh['status']);
     }
 
     /** Verify provider-owned order identity, total, currency, invoice, payee and shipping. */
@@ -261,7 +310,7 @@ final class ApplePayService
             || ApplePayContext::cents($u['amount']['value'] ?? null) !== ApplePayContext::cents($p['amount']['value'])
             || !is_string($merchant) || $merchant === ''
             || (!empty($a['merchant_id']) && !hash_equals($a['merchant_id'], $merchant))
-            || ($requireWallet && !isset($data['payment_source'][$this->paymentSource]))) {
+            || ($requireWallet && $this->paymentSource !== null && !isset($data['payment_source'][$this->paymentSource]))) {
             throw new CheckoutProblem('verification_failed', 'Payment verification needs review. Do not pay again; contact support.');
         }
         $clean = static fn($s): string => strtoupper(trim(preg_replace('/\s+/u', ' ', (string)$s)));
@@ -286,7 +335,7 @@ final class ApplePayService
         $data = $this->paypal->get($a['paypal_order_id']);
         $this->verifyOrder($a, $data, ($data['status'] ?? '') === 'APPROVED' || !empty($data['purchase_units'][0]['payments']['captures']));
         if (!empty($data['purchase_units'][0]['payments']['captures']) || ($data['status'] ?? '') !== 'APPROVED') {
-            return $this->settle($a, $data);
+            return $this->settle($a, $data, true);
         }
         if (time() - (int)$a['created_at'] > ApplePayContext::ATTEMPT_TTL) {
             throw new CheckoutProblem('attempt_expired', 'This payment needs manual review. Do not pay again; contact support.');
@@ -325,7 +374,7 @@ final class ApplePayService
         }
         // A timeout leaves 'capturing' persisted. Recovery GETs the same PayPal order first.
         $capture = $this->paypal->capture($a['paypal_order_id'], 'apx-' . $a['id']);
-        return $this->settle($this->attempt($id), $capture);
+        return $this->settle($this->attempt($id), $capture, false);
     }
 
     /** Read-only at PayPal: never creates or captures a payment. Also used by the CLI reconciler. */
@@ -341,7 +390,7 @@ final class ApplePayService
         $this->securityGate('recovery', $id);
         $data = $this->paypal->get($a['paypal_order_id']);
         $this->verifyOrder($a, $data, !empty($data['purchase_units'][0]['payments']['captures']));
-        return $this->settle($a, $data);
+        return $this->settle($a, $data, true);
     }
 
     /** Stop this attempt only when our server has never requested a capture. */
@@ -351,16 +400,20 @@ final class ApplePayService
         $this->securityGate('recovery', $id);
         return $this->transaction(function () use ($id, $owner) {
             $a = $this->attempt($id, $owner);
+            if (in_array($a['status'], ['abandoned', 'rejected'], true)) {
+                return $this->result($a, $a['status']);
+            }
             if ($a['capture_requested_at'] !== null || in_array($a['status'], ['paid', 'review'], true)) {
                 return $this->result($a, 'pending');
             }
+            $this->releaseReward($a);
             $this->run("UPDATE applepay_attempts SET status = 'abandoned', updated_at = ? WHERE id = ?", [time(), $id]);
             $this->run("UPDATE orders SET payment_status = 'failed', order_status = 'cancelled' WHERE id = ? AND payment_status = 'pending'", [$a['order_id']]);
             return $this->result($this->attempt($id), 'abandoned');
         });
     }
 
-    private function settle(array $a, array $data): array
+    private function settle(array $a, array $data, bool $verifiedOrder): array
     {
         if (($data['id'] ?? '') !== $a['paypal_order_id'] || count($data['purchase_units'] ?? []) !== 1) {
             throw new CheckoutProblem('verification_failed', 'Payment verification needs review. Do not pay again.');
@@ -371,13 +424,16 @@ final class ApplePayService
         }
         if (!$captures) {
             if (($data['status'] ?? '') === 'VOIDED') {
-                return $this->reject($a);
+                return $this->reject($a, $data, $verifiedOrder);
+            }
+            if ($this->wallet === 'paypal' && ($data['status'] ?? '') === 'COMPLETED') {
+                throw new CheckoutProblem('verification_failed', 'Captured payment details need review. Do not pay again; contact support.');
             }
             return $this->result($a, $a['capture_requested_at'] !== null ? 'pending' : 'unpaid');
         }
         $c = $captures[0];
         if (in_array($c['status'] ?? '', ['DECLINED', 'DENIED', 'FAILED'], true)) {
-            return $this->reject($a);
+            return $this->reject($a, $data, $verifiedOrder);
         }
         if (($c['status'] ?? '') !== 'COMPLETED') {
             return $this->result($a, 'pending');
@@ -392,17 +448,41 @@ final class ApplePayService
         return $this->finalize($a, (string)$c['id']);
     }
 
-    private function reject(array $a): array
+    private function reject(array $a, array $data, bool $verifiedOrder): array
     {
+        if (ShowcaseRewardCode::matches($a['discount_code'])) {
+            if (!$verifiedOrder) {
+                // A capture response alone cannot release a reward for another order to use.
+                $order = $this->paypal->get($a['paypal_order_id']);
+                $this->verifyOrder($a, $order, !empty($order['purchase_units'][0]['payments']['captures']));
+                return $this->settle($a, $order, true);
+            }
+            $capture = $data['purchase_units'][0]['payments']['captures'][0] ?? null;
+            $expected = json_decode($a['payload'], true, 512, JSON_THROW_ON_ERROR)['purchase_units'][0]['amount'];
+            if ($capture !== null && (!in_array($data['status'] ?? '', ['COMPLETED', 'VOIDED'], true)
+                || empty($capture['id']) || ($capture['amount']['currency_code'] ?? '') !== $expected['currency_code']
+                || ApplePayContext::cents($capture['amount']['value'] ?? null) !== ApplePayContext::cents($expected['value'])
+                || (isset($capture['final_capture']) && $capture['final_capture'] !== true))) {
+                return $this->result($a, 'pending');
+            }
+        }
         return $this->transaction(function () use ($a) {
             $fresh = $this->attempt($a['id']);
-            if (in_array($fresh['status'], ['paid', 'review'], true)) {
+            if (in_array($fresh['status'], ['paid', 'review', 'abandoned', 'rejected'], true)) {
                 return $this->result($fresh, $fresh['status']);
             }
+            $this->releaseReward($fresh);
             $this->run("UPDATE applepay_attempts SET status = 'rejected', updated_at = ? WHERE id = ?", [time(), $a['id']]);
             $this->run("UPDATE orders SET payment_status = 'failed', order_status = 'cancelled' WHERE id = ?", [$a['order_id']]);
             return $this->result($this->attempt($a['id']), 'rejected');
         });
+    }
+
+    private function releaseReward(array $a): void
+    {
+        if (!$this->coupons->releaseReward($a['discount_code'], (int)$a['order_id'])) {
+            throw new CheckoutProblem('verification_failed', 'The Showcase reward needs reconciliation. Contact support before paying again.');
+        }
     }
 
     private function finalize(array $a, string $captureId): array
@@ -423,10 +503,14 @@ final class ApplePayService
             }
             $items = $this->run('SELECT oi.*, p.quantity AS available, p.is_active FROM order_items oi
                 LEFT JOIN products p ON p.id = oi.product_id WHERE oi.order_id = ?', [$order['id']])->fetchAll(\PDO::FETCH_ASSOC);
-            $review = !$items;
+            $inventoryReview = !$items;
             foreach ($items as $item) {
-                $review = $review || empty($item['is_active']) || (int)$item['available'] < (int)$item['quantity'];
+                $inventoryReview = $inventoryReview || empty($item['is_active']) || (int)$item['available'] < (int)$item['quantity'];
             }
+            $code = (string)$order['discount_code'];
+            $isReward = ShowcaseRewardCode::matches($code);
+            $rewardReview = $isReward && !$this->coupons->consumeReward($code, (int)$order['id']);
+            $review = $inventoryReview || $rewardReview;
             if (!$review) {
                 foreach ($items as $item) {
                     $stmt = $this->run("UPDATE products SET quantity = quantity - ?, updated_at = datetime('now') WHERE id = ? AND quantity >= ? AND is_active = 1",
@@ -435,13 +519,17 @@ final class ApplePayService
                         throw new \RuntimeException('Inventory update failed under checkout lock');
                     }
                 }
-                if (!empty($order['discount_code'])) {
-                    $this->run('UPDATE coupons SET times_used = times_used + 1 WHERE code = ?', [$order['discount_code']]);
+                if (!$isReward && $code !== '') {
+                    $this->coupons->incrementUsage($code);
                 }
             }
             $notes = $order['notes'] ?? '';
-            if ($review) {
-                $notes .= "\n[" . ($this->wallet === 'googlepay' ? 'GOOGLE PAY' : 'APPLE PAY') . ' REVIEW REQUIRED] Payment captured; inventory changed. Do not fulfill until reconciled. Capture: ' . $captureId;
+            $reviewLabel = "\n[" . strtoupper($this->paymentLabel) . ' REVIEW REQUIRED] ';
+            if ($inventoryReview) {
+                $notes .= $reviewLabel . 'Payment captured; inventory changed. Do not fulfill until reconciled. Capture: ' . $captureId;
+            }
+            if ($rewardReview) {
+                $notes .= $reviewLabel . 'Payment captured; Showcase reward needs reconciliation. Do not fulfill until reconciled. Capture: ' . $captureId;
             }
             // Even a stock conflict records the captured funds. It never becomes a new payment retry.
             $this->run("UPDATE orders SET payment_status = 'completed', order_status = ?, paypal_order_id = ?, paypal_transaction_id = ?, notes = ?, updated_at = datetime('now') WHERE id = ?",

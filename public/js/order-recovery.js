@@ -2,13 +2,21 @@
 (() => {
     'use strict';
     const key = 'fas_paypal_recovery_v1';
+    const paymentControls = ['checkout-form', 'paypal-button-container', 'applepay-payment', 'googlepay-payment'];
     let reference = null;
     let retryAt = 0;
     let timer;
     let busy = false;
+    const validAttempt = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+    const isReward = () => reference?.kind === 'showcase';
+    const canResumeReward = () => isReward() && reference.stage === 'approval' && !busy && Date.now() >= retryAt;
     try {
         const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
-        if (saved && typeof saved.paypal_order_id === 'string' && typeof saved.paypal_transaction_id === 'string'
+        if (saved?.kind === 'showcase' && validAttempt(saved.attempt_id)
+            && ['checking', 'approval', 'capture', 'review'].includes(saved.stage)) {
+            reference = saved;
+            retryAt = Number(saved.retry_at) || 0;
+        } else if (saved && typeof saved.paypal_order_id === 'string' && typeof saved.paypal_transaction_id === 'string'
             && Number.isInteger(saved.order_id) && saved.order_id > 0) {
             reference = saved;
             retryAt = Number(saved.retry_at) || 0;
@@ -47,18 +55,30 @@
             pendingSummary.style.display = reference ? '' : 'none';
         }
         if (instructions) instructions.style.display = reference ? 'none' : '';
-        if (paymentTitle) paymentTitle.textContent = reference ? 'Payment confirmation' : 'Choose how to pay';
+        if (paymentTitle) paymentTitle.textContent = isReward() ? 'Continue your PayPal payment'
+            : reference ? 'Payment confirmation' : 'Choose how to pay';
         root.hidden = !reference;
         if (!reference) return;
-        ['checkout-form','paypal-button-container','applepay-payment','googlepay-payment'].forEach(id => {
+        paymentControls.forEach(id => {
             const node = document.getElementById(id);
-            if (node) node.inert = true;
+            if (node) node.inert = id !== 'paypal-button-container' || !canResumeReward();
         });
         const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
-        root.querySelector('[data-recovery-message]').textContent =
+        const button = root.querySelector('button');
+        const referenceText = reference.paypal_order_id ? ' Reference: ' + reference.paypal_order_id + '.' : '';
+        const guidanceText = isReward() ? {
+            checking: 'Check this payment before starting another checkout.',
+            approval: 'Use PayPal below to reopen the same order.',
+            capture: 'Finish the approved payment using the same order.',
+            review: 'Payment was captured. Contact support to review this order.'
+        }[reference.stage] + referenceText :
             'Your payment needs order confirmation. Reference: ' + reference.paypal_order_id +
-            '. Do not start another payment.' + (remaining ? ' Try again in ' + remaining + ' seconds.' : '');
-        root.querySelector('button').disabled = busy || remaining > 0;
+            '. Do not start another payment.';
+        root.querySelector('[data-recovery-message]').textContent =
+            guidanceText + (remaining ? ' Try again in ' + remaining + ' seconds.' : '');
+        button.textContent = !isReward() ? 'Retry order confirmation'
+            : reference.stage === 'capture' ? 'Finish this PayPal payment' : 'Check payment status';
+        button.disabled = busy || remaining > 0;
         clearTimeout(timer);
         if (remaining) timer = setTimeout(render, 1000);
     }
@@ -66,11 +86,35 @@
         if (!reference || busy || Date.now() < retryAt) return;
         busy = true; render();
         try {
-            await window.completeOrder(reference.paypal_order_id, reference.paypal_transaction_id, reference.order_id);
-        } finally { busy = false; render(); }
+            if (isReward()) await window.recoverShowcasePayPal(reference.attempt_id, reference.stage);
+            else await window.completeOrder(reference.paypal_order_id, reference.paypal_transaction_id, reference.order_id);
+        } finally {
+            busy = false;
+            render();
+            window.updatePaymentButtonState?.();
+        }
     }
     window.FASOrderRecovery = {
         pending: () => !!reference,
+        reward: () => isReward() ? reference : null,
+        canResumeReward,
+        beginReward(attemptId, restored = false) {
+            if (reference || !validAttempt(attemptId)) return;
+            reference = {kind: 'showcase', attempt_id: attemptId, stage: 'checking',
+                source: restored ? null : source()};
+            persist();
+            render();
+        },
+        setRewardStage(attemptId, stage, paypalId) {
+            if (!isReward() || !validAttempt(attemptId)) return;
+            if (reference.attempt_id !== attemptId) {
+                reference = {kind: 'showcase', attempt_id: attemptId, source: null};
+            }
+            reference.stage = stage;
+            if (paypalId) reference.paypal_order_id = paypalId;
+            persist();
+            render();
+        },
         canStart() {
             if (reference) { render(); return false; }
             if (Date.now() < retryAt) {
@@ -96,7 +140,19 @@
             persist(); render();
         },
         sameSource: () => !reference || reference.source === source(),
-        clear() { reference = null; retryAt = 0; persist(); clearTimeout(timer); render(); },
+        clear() {
+            if (reference) {
+                paymentControls.forEach(id => {
+                    const node = document.getElementById(id);
+                    if (node) node.inert = false;
+                });
+            }
+            reference = null;
+            retryAt = 0;
+            persist();
+            clearTimeout(timer);
+            render();
+        },
         render
     };
     document.addEventListener('DOMContentLoaded', () => {

@@ -21,7 +21,7 @@ try {
             for($part=$path;dirname($part)!==$part;$part=dirname($part)) {
                 if(is_link($part))throw new RuntimeException('Linked bootstrap.');
             }
-            foreach(['Photo','Submission','Repository','Request','Form','Views','SessionForms','IntakeController','PrivateStorage','Concurrency','RateAdmission','IntakeApplication','IntakeRuntime'] as $module) {
+            foreach(['Photo','Submission','Repository','Request','Form','Views','SessionForms','IntakeController','PrivateStorage','Concurrency','RateAdmission','Rewards','RewardOutbox','IntakeApplication','IntakeRuntime'] as $module) {
                 require_once __DIR__.'/src/showcase/Showcase'.$module.'.php';
             }
             $app=require $path;
@@ -36,7 +36,12 @@ try {
                     throw new RuntimeException('Session unavailable.');
                 }
                 $started=true;
-                $response=$app->handle($_SERVER,$_POST,$_FILES,$_SESSION);
+                if (array_key_exists('verify',$_GET)) {
+                    $response = $_GET === ['verify'=>'1'] && !$_FILES ? $app->verifyReward($_SERVER,$_POST,$_SESSION)
+                        : ['status'=>400,'headers'=>[],'body'=>'Invalid verification request.'];
+                } else {
+                    $response=$app->handle($_SERVER,$_POST,$_FILES,$_SESSION);
+                }
                 if(!session_write_close())throw new RuntimeException('Session persistence failed.');
                 $started=false;
             }

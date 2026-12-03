@@ -132,3 +132,19 @@ function getEffectivePrice(float $price, ?float $individualSalePrice): array
         'sale_label'      => $saleLabel,
     ];
 }
+
+/** A website override is the regular website price, independent of the marketplace price. */
+function getProductEffectivePrice(array $product): array
+{
+    if (isset($product['website_override_cents'])) {
+        $cents = $product['website_override_cents'];
+        if (!is_numeric($cents) || (int)$cents < 1 || (int)$cents > 99999999
+            || (string)(int)$cents !== (string)$cents) {
+            throw new RuntimeException('Invalid website override.');
+        }
+        $price = (int)$cents / 100;
+        return ['original_price'=>$price, 'effective_price'=>$price, 'on_sale'=>false, 'sale_label'=>''];
+    }
+    return getEffectivePrice((float)($product['price'] ?? 0),
+        isset($product['sale_price']) ? (float)$product['sale_price'] : null);
+}

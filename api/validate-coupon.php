@@ -20,6 +20,10 @@ require_once __DIR__ . '/../src/models/Coupon.php';
 
 use FAS\Config\Database;
 use FAS\Models\Coupon;
+use FAS\Payments\ApplePayContext;
+use FAS\Payments\CheckoutPricing;
+use FAS\Payments\CheckoutProblem;
+use FAS\Showcase\ShowcaseRewardCode;
 
 // Only accept POST requests
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -56,7 +60,22 @@ try {
     $db = Database::getInstance()->getConnection();
     $couponModel = new Coupon($db);
     
-    $result = $couponModel->validateCoupon($code, $subtotal);
+    $regularCents = null;
+    if (ShowcaseRewardCode::matches(strtoupper(trim($code)))) {
+        require_once __DIR__ . '/../src/payments/CheckoutPricing.php';
+        $items = $input->items ?? null;
+        if (!is_array($items)) {
+            throw new CheckoutProblem('invalid_cart', 'Review your cart and reapply the reward.', 400);
+        }
+        $rows = array_map(static fn($item) => $item instanceof \stdClass ? (array)$item : null, $items);
+        [, $serverSubtotal, $regularCents] = CheckoutPricing::catalogCart($db, ApplePayContext::cart($rows), 'getProductEffectivePrice');
+        if ($serverSubtotal !== ApplePayContext::catalogCents($subtotal)) {
+            throw new CheckoutProblem('total_changed', 'An item price changed. Refresh your cart before applying the reward.');
+        }
+        $subtotal = $serverSubtotal / 100;
+        $code = strtoupper(trim($code));
+    }
+    $result = $couponModel->validateCoupon($code, $subtotal, $regularCents);
     
     if (!$result['valid']) {
         http_response_code(400);
@@ -76,6 +95,9 @@ try {
         'description' => $result['coupon']['description']
     ]);
     
+} catch (CheckoutProblem $e) {
+    http_response_code($e->httpStatus);
+    echo json_encode(['valid' => false, 'message' => $e->getMessage()]);
 } catch (Exception $e) {
     error_log('Coupon validation error: ' . $e->getMessage());
     http_response_code(500);
