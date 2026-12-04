@@ -1,6 +1,6 @@
 """Isolated administrator label checks. Carrier purchase/cancellation stays disabled."""
 from pathlib import Path
-import hashlib, http.cookiejar, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile, time
+import hashlib, html, http.cookiejar, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile, time
 import urllib.request, urllib.error, urllib.parse
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -183,6 +183,7 @@ try:
     check(status==200 and 'no-store' in headers.get('Cache-Control','')
           and 'Shipping Readiness' in readiness and 'Saleable products scanned' in readiness
           and 'Easyship' in readiness and 'separate account tests' in readiness
+          and 'Checkout shipping choices' in readiness and 'Recorded for new orders' in readiness
           and 'Over the USPS 130 in length and girth limit' in readiness
           and 'Manage products' in readiness and 'Manage warehouses' in readiness,
           'Private readiness page reports local mode and catalog state without claiming carrier acceptance')
@@ -190,11 +191,22 @@ try:
           and 'Cancellation review' in readiness and 'Tracking status' in readiness
           and 'Tracking emails' in readiness and readiness.count('Installed')>=5,
           'Readiness distinguishes installed fulfillment records from carrier activation')
+    with sqlite3.connect(DB) as db:
+        db.execute('ALTER TABLE order_shipping RENAME TO hidden_order_shipping')
+    try:
+        missingChoices=request('/admin/shipping-readiness.php')[2]
+        check('Not recorded yet' in missingChoices and 'init-orders' in missingChoices
+              and 'Existing Easyship checkout can still complete' in missingChoices,
+              'Readiness explains the staged Easyship order-choice migration without claiming checkout is blocked')
+    finally:
+        with sqlite3.connect(DB) as db:
+            db.execute('ALTER TABLE hidden_order_shipping RENAME TO order_shipping')
     with sqlite3.connect(BASE/'private/shipping.sqlite') as db:
         db.execute('ALTER TABLE shipping_cache RENAME TO hidden_shipping_cache')
     unavailable=request('/admin/shipping-readiness.php')[2]
-    check('Private shipping storage is unavailable' in unavailable and 'Needs setup' in unavailable,
-          'Readiness reports missing private storage instead of a healthy zero')
+    check('The separate private direct-carrier cache is unavailable' in unavailable
+          and 'Recorded for new orders' in unavailable,
+          'Readiness distinguishes unavailable direct-carrier cache from working checkout choice storage')
     check('Fulfillment storage' in unavailable and 'Installed' not in unavailable,
           'Unavailable private database cannot report installed fulfillment records')
     with sqlite3.connect(BASE/'private/shipping.sqlite') as db:
@@ -552,6 +564,21 @@ try:
           'Completed label review shows immutable evidence without a second form')
     check(upload(labelReview,reviewFields,'original.gif',original)[0]==422,
           'Repeated original-label review cannot overwrite the saved shipment')
+    with sqlite3.connect(DB) as db:
+        db.execute("INSERT INTO orders(id,order_number,customer_email,subtotal,shipping_cost,total_amount,payment_status,order_status,shipped_at) VALUES(9001,'FAS-TRACK-FIXTURE','buyer@example.invalid',20,9,29,'completed','completed','2026-10-01 16:00:00')")
+        before=db.execute("SELECT order_status,payment_status,shipped_at,total_amount FROM orders WHERE id=9001").fetchone()
+    order_path='/admin/order-details.php?id=9001'
+    body=request(order_path)[2]
+    check('No checkout service was saved for this order.' in body,'Missing shipping selection is explicit')
+    csrf_value=html.unescape(re.search(r'name="csrf_token" value="([^"]+)"',body)[1])
+    body=request(order_path,{'action':'update_tracking','tracking_number':'FIXTURE-TRACK','csrf_token':csrf_value})[2]
+    check('Tracking information updated successfully' in body and 'FIXTURE-TRACK' in body,'Manual tracking save updates the field')
+    check('Legacy tracking timestamp:' in body and 'Shipped on:' not in body,'A legacy tracking timestamp does not claim shipment')
+    body=request(order_path,{'action':'update_tracking','tracking_number':'bad<>number','csrf_token':csrf_value})[2]
+    check('Enter a tracking number using' in body,'Tracking rejects malformed input')
+    with sqlite3.connect(DB) as db:
+        after=db.execute("SELECT order_status,payment_status,shipped_at,total_amount,tracking_number FROM orders WHERE id=9001").fetchone()
+        check(after == (*before,'FIXTURE-TRACK'),'Correcting tracking preserves fulfillment, payment, timestamp and amount')
     report={'date':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),
         'scope':'isolated synthetic administrator and paid orders; purchase and cancellation disabled',
         'checks':len(checks),'passed':checks,'live_carrier_calls':0,'label_purchases':0,

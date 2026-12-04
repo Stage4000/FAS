@@ -21,7 +21,8 @@ $error=''; $storageError=false; $health=[]; $readiness=null;
 try {
     $config=ShippingConfig::load();
     $orders=Database::getInstance()->getConnection();
-    $health=['direct_order_storage'=>ShippingOrder::directReady($orders),
+    $health=['order_shipping_storage'=>ShippingOrder::installed($orders),
+        'direct_order_storage'=>ShippingOrder::directReady($orders),
         'catalog'=>ShippingCatalogReadiness::report($orders),
         'cache'=>['healthy'=>false]];
     if ($config['cache_path']!=='') {
@@ -71,7 +72,7 @@ $modeLabel=['easyship'=>'Easyship','direct_with_fallback'=>'Direct with Easyship
 <main class="shipping-review container-fluid px-3 px-lg-4 pb-5" style="max-width:1200px">
     <div class="admin-hero d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3">
         <div><h1 class="mb-1"><i class="fas fa-clipboard-check me-2" aria-hidden="true"></i>Shipping Readiness</h1>
-            <p class="mb-0 opacity-75">USPS and UPS setup, inventory and storage checks</p></div>
+            <p class="mb-0 opacity-75">Checkout selections, carrier setup, inventory and storage checks</p></div>
         <div class="d-flex flex-wrap gap-2">
             <a class="btn btn-light" href="shipping-readiness.php" data-admin-refresh>Refresh checks</a>
             <a class="btn btn-outline-light" href="shipping-settings.php">Shipping Settings</a>
@@ -87,8 +88,10 @@ $modeLabel=['easyship'=>'Easyship','direct_with_fallback'=>'Direct with Easyship
                 <h2 class="h6 text-muted">Selected shipping mode</h2><p class="fs-5 fw-semibold mb-0"><?= shippingReadyHtml($modeLabel) ?></p>
             </div></div></div>
             <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-                <h2 class="h6 text-muted">Direct order storage</h2><p class="fs-5 fw-semibold mb-0"><?= $readiness['storage_configured']?'Available':'Needs setup' ?></p>
-                <?php if ($storageError): ?><p class="small text-danger mb-0">Private shipping storage is unavailable.</p><?php endif; ?>
+                <h2 class="h6 text-muted">Checkout shipping choices</h2><p class="fs-5 fw-semibold mb-0"><?= $health['order_shipping_storage']?'Recorded for new orders':'Not recorded yet' ?></p>
+                <?php if (!$health['order_shipping_storage']): ?><p class="small text-danger mb-0">The additive order-shipping table is missing. Existing Easyship checkout can still complete, but its selected service is not saved. Back up the inventory database, then run <code>php scripts/shipping-maintenance.php init-orders</code> before relying on new order records.</p><?php endif; ?>
+                <p class="small text-muted mb-0 mt-2">Direct USPS/UPS order storage: <?= $readiness['storage_configured'] ? 'Available' : 'Needs setup' ?>.</p>
+                <?php if ($storageError): ?><p class="small text-muted mb-0">The separate private direct-carrier cache is unavailable. This does not prevent Easyship rate checkout.</p><?php endif; ?>
             </div></div></div>
             <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body">
                 <h2 class="h6 text-muted">Saleable products scanned</h2><p class="fs-5 fw-semibold mb-0"><?= !empty($catalog['schema_initialized'])?(int)$catalog['saleable_products']:'Unavailable' ?></p>
