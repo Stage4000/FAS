@@ -32,7 +32,7 @@ if (!$order) {
 
 $items = $orderModel->getItems($orderId);
 $shippingSelection = \FAS\Shipping\ShippingOrder::find($db, (int)$orderId);
-$shippingAddress = json_decode($order['shipping_address'], true);
+$shippingAddress = json_decode($order['shipping_address'] ?? '', true);
 $billingAddress = json_decode($order['billing_address'] ?? '', true);
 
 // Handle status updates
@@ -57,16 +57,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
             break;
         
         case 'update_tracking':
-            $trackingNumber = $_POST['tracking_number'] ?? '';
-            $result = $orderModel->update($orderId, [
-                'tracking_number' => $trackingNumber,
-                'order_status' => 'processing',
-                'shipped_at' => gmdate('Y-m-d H:i:s')
-            ]);
+            $trackingInput = $_POST['tracking_number'] ?? '';
+            $trackingNumber = is_string($trackingInput) ? trim($trackingInput) : '';
+            if (!is_string($trackingInput) || ($trackingNumber !== '' && preg_match('/\A[A-Za-z0-9][A-Za-z0-9 -]{0,99}\z/', $trackingNumber) !== 1)) {
+                $error = 'Enter a tracking number using letters, numbers, spaces or hyphens.';
+                break;
+            }
+            $result = $orderModel->update($orderId, ['tracking_number' => $trackingNumber]);
             if ($result) {
                 $success = 'Tracking information updated successfully';
                 $order['tracking_number'] = $trackingNumber;
-                $order['order_status'] = 'processing';
             } else {
                 $error = 'Failed to update tracking information';
             }
@@ -293,6 +293,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
                         <?php endif; ?>
                     </div>
                 </div>
+            <?php else: ?>
+                <div class="card border-0 shadow-sm mb-4">
+                    <div class="card-body">
+                        <h5 class="mb-2">Selected Shipping</h5>
+                        <p class="text-muted mb-0">No checkout service was saved for this order. The shipping charge and any tracking number do not tell you which service the buyer selected.</p>
+                    </div>
+                </div>
             <?php endif; ?>
             
             <!-- Order Notes -->
@@ -348,12 +355,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
                             <i class="fas fa-shipping-fast me-1"></i>Update Tracking
                         </button>
                     </form>
-                    <?php if ($order['shipped_at']): ?>
-                        <div class="mt-3">
-                            <small class="text-muted">
-                                Shipped on: <?php echo Timezone::timestampElement($order['shipped_at']); ?>
-                            </small>
-                        </div>
+                    <p class="small text-muted mt-3 mb-0">Saving tracking does not buy a label, confirm carrier handoff, or change the order status.</p>
+                    <?php if (!empty($order['shipped_at'])): ?>
+                        <p class="small text-muted mt-2 mb-0">Legacy tracking timestamp: <?php echo Timezone::timestampElement($order['shipped_at']); ?>. This is not proof of shipment.</p>
                     <?php endif; ?>
                 </div>
             </div>
