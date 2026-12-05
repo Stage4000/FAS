@@ -5,18 +5,13 @@ $metaDescription = 'Contact Flip and Strip for questions about motorcycle, ATV/U
 $canonicalUrl = 'https://flipandstrip.com/contact';
 require_once __DIR__ . '/includes/header.php';
 
-// Load configuration for Turnstile
+// Load contact-only bot protection; the live secret is outside the document root.
+require_once __DIR__ . '/includes/contact-turnstile.php';
 $configFile = __DIR__ . '/src/config/config.php';
-if (!file_exists($configFile)) {
-    // If config doesn't exist, disable Turnstile and log the issue
-    error_log("Warning: Config file not found at $configFile - Turnstile disabled on contact form");
-    $turnstileEnabled = false;
-    $turnstileSiteKey = '';
-} else {
-    $config = require $configFile;
-    $turnstileEnabled = !empty($config['turnstile']['enabled']);
-    $turnstileSiteKey = $config['turnstile']['site_key'] ?? '';
-}
+$config = is_file($configFile) ? require $configFile : [];
+$contactProtection = fas_contact_turnstile_settings($config);
+$turnstileEnabled = $contactProtection['enabled'];
+$turnstileSiteKey = $contactProtection['site_key'];
 ?>
 
 <div class="container my-5">
@@ -52,7 +47,7 @@ if (!file_exists($configFile)) {
                     </div>
                     <?php if ($turnstileEnabled && !empty($turnstileSiteKey)): ?>
                     <div class="mb-3">
-                        <div class="cf-turnstile" data-sitekey="<?php echo htmlspecialchars($turnstileSiteKey); ?>" data-theme="auto"></div>
+                        <div class="cf-turnstile" data-sitekey="<?php echo htmlspecialchars($turnstileSiteKey); ?>" data-theme="auto" data-action="contact"></div>
                     </div>
                     <?php endif; ?>
                     <button type="submit" class="btn btn-danger btn-lg w-100" id="submit-btn">
