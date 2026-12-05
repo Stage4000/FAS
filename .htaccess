@@ -140,3 +140,8 @@ ErrorDocument 404 /404.php
     php_value max_execution_time 300
     php_value max_input_time 300
 </IfModule>
+
+# FAS: prevent raw provider diagnostics from being served.
+<Files "log.txt">
+    Require all denied
+</Files>

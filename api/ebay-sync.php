@@ -49,8 +49,8 @@ if ($adminRequest) {
         exit;
     }
 }
-// Initialize comprehensive logging to log.txt
-SyncLogger::init(__DIR__ . '/../log.txt');
+// Use the server logger; never write audit data to the storefront document root.
+SyncLogger::init();
 
 // Set up PHP error handler to log all errors
 set_error_handler(function($errno, $errstr, $errfile, $errline) {
