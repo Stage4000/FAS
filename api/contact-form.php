@@ -57,8 +57,13 @@ $message = preg_replace('/[\r\n\x00-\x08\x0B-\x1F\x7F]/', ' ', $message);
 
 // Verify a fresh token for this exact form before notifying the merchant.
 require_once __DIR__ . '/../includes/contact-turnstile.php';
-$contactStatus = fas_contact_turnstile_status(fas_contact_turnstile_settings($config), $turnstileToken);
+require_once __DIR__ . '/../includes/contact-spam-signals.php';
+$contactProtection = fas_contact_turnstile_settings($config);
+$contactStatus = fas_contact_turnstile_status($contactProtection, $turnstileToken);
 if ($contactStatus !== 200) {
+    if (!empty($contactProtection['enabled']) && in_array($contactStatus, [400, 403], true)) {
+        fas_contact_spam_record(fas_contact_spam_directory(), $_SERVER, 'verification_rejected');
+    }
     http_response_code($contactStatus);
     echo json_encode(['success'=>false,'message'=>$contactStatus === 503
         ? 'Security verification is temporarily unavailable. Please try again or use Direct Support.'
@@ -101,6 +106,10 @@ try {
     $mailSent = mail($to, $emailSubject, $emailBody, $headers, "-f$mailFrom");
 } catch (Throwable $e) {
     $mailSent = false;
+}
+
+if (!empty($contactProtection['enabled'])) {
+    fas_contact_spam_record(fas_contact_spam_directory(), $_SERVER, $mailSent ? 'accepted' : 'mail_unavailable');
 }
 
 // Log email failures to help diagnose delivery issues

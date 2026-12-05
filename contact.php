@@ -50,6 +50,7 @@ $turnstileSiteKey = $contactProtection['site_key'];
                         <div class="cf-turnstile" data-sitekey="<?php echo htmlspecialchars($turnstileSiteKey); ?>" data-theme="auto" data-action="contact"></div>
                     </div>
                     <?php endif; ?>
+                    <p class="small text-body-secondary">To help prevent spam, we may keep your IP address and approximate country for up to 30 days. No device location is requested. <a href="https://db-ip.com">IP Geolocation by DB-IP</a>.</p>
                     <button type="submit" class="btn btn-danger btn-lg w-100" id="submit-btn">
                         <i class="fas fa-paper-plane"></i> Send Message
                     </button>
