@@ -69,7 +69,7 @@ class FooterCreditTest(unittest.TestCase):
     def test_existing_shopping_and_contact_links_remain(self):
         destinations = {link['attrs'].get('href') for link in self.links}
         self.assertTrue({'/products', '/products/motorcycle', '/products/atv', '/products/boat', '/about', '/contact', '/cart'}.issubset(destinations))
-        self.assertIn('mailto:FLIPANDSTRIPCYCLES@GMAIL.COM', destinations)
+        self.assertIn('mailto:support@flipandstrip.com', destinations)
         self.assertIn('sms:+14073085294', destinations)
 
 
