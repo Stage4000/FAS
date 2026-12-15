@@ -219,6 +219,11 @@ require_once __DIR__ . '/includes/header.php';
                             <strong>Complete your details and choose a shipping method to unlock payment options.</strong>
                             <span class="d-block mt-1">Use a two-letter state and ZIP code when calculating shipping.</span>
                         </div>
+                        <div id="paypal-retry-guidance" class="alert alert-warning mb-3" tabindex="-1" hidden>
+                            <strong>PayPal could not finish this attempt.</strong>
+                            <p class="mb-2">If you already approved a payment, check PayPal before trying again. Otherwise, choose another payment option below. If you opened this store in Facebook or another app, open it in your browser and try again.</p>
+                            <a id="paypal-retry-card-link" href="#checkout-paypal-card" class="alert-link" hidden>Go to Debit or Credit Card</a>
+                        </div>
                         <div id="order-recovery" class="alert alert-warning" hidden>
                             <p data-recovery-message role="status" aria-live="polite"></p>
                             <button type="button" class="btn btn-outline-dark">Retry order confirmation</button>
@@ -754,7 +759,11 @@ function setupPayPalButton() {
             borderRadius: 12
         },
 
-        onClick: function() { paymentInProgress = true; },
+        onClick: function() {
+            paymentInProgress = true;
+            const guidance = document.getElementById('paypal-retry-guidance');
+            if (guidance) guidance.hidden = true;
+        },
         
         // Create order on PayPal
         createOrder: async function(data, actions) {
@@ -900,7 +909,16 @@ function setupPayPalButton() {
                 window.FASOrderRecovery.render();
                 alert('This payment needs confirmation. Retry this same order or contact support with your PayPal reference. Do not pay again.');
             } else {
-                alert('PayPal could not complete the payment. Please review your details, try again, or contact support.');
+                const guidance = document.getElementById('paypal-retry-guidance');
+                const cardLink = document.getElementById('paypal-retry-card-link');
+                const cardHost = document.getElementById('checkout-paypal-card');
+                if (cardLink) cardLink.hidden = !cardHost?.querySelector('iframe');
+                if (guidance) {
+                    guidance.hidden = false;
+                    guidance.focus();
+                } else {
+                    alert('PayPal could not complete the payment. Please review your details, try again, or contact support.');
+                }
             }
         },
 
@@ -931,6 +949,10 @@ function setupPayPalButton() {
             if (!button.isEligible()) return;
             const host = document.createElement('div');
             host.className = 'checkout-paypal-option';
+            if (fundingSource === 'card') {
+                host.id = 'checkout-paypal-card';
+                host.tabIndex = -1;
+            }
             container.appendChild(host);
             button.render(host).catch(function (error) {
                 host.remove();

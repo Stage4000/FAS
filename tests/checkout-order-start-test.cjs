@@ -11,11 +11,16 @@ function section(from, to) {
 const orderSource = section('async function createOrder() {', '/**\n * Complete order after payment');
 const paypalSource = section('function setupPayPalButton() {', 'async function calculateShipping()');
 
-function fixture({status = 200, json = {success:true, order_id:42, order_number:'FAS-00042'}, noQuote = false, transport = false, nonJson = false, valid = true} = {}) {
+function fixture({status = 200, json = {success:true, order_id:42, order_number:'FAS-00042'}, noQuote = false, transport = false, nonJson = false, valid = true, alternative = false, card = false} = {}) {
     const seen = {requests:[], alerts:[], logs:[], payments:[], waits:[], invalidated:0, focused:0, validate:0, rendered:0};
     const values = {first_name:'Synthetic', last_name:'Buyer', email:'buyer@example.invalid', phone:'', address1:'1 Test Plaza', address2:'', city:'Example', state:'OR', zip:'97035', notes:''};
     const form = {...Object.fromEntries(Object.entries(values).map(([k,value]) => [k,{value}])), checkValidity:() => valid, reportValidity() { seen.validate++; }};
     const nodes = {'checkout-form':form,'calculate-shipping-btn':{focus(){seen.focused++;}},'paypal-button-container':{replaceChildren(){},appendChild(){}}};
+    if (alternative) {
+        nodes['paypal-retry-guidance'] = {hidden:true,focus(){this.focused=true;}};
+        nodes['paypal-retry-card-link'] = {hidden:true};
+        if (card) nodes['checkout-paypal-card'] = {querySelector:()=>({})};
+    }
     const context = vm.createContext({
         window:{FASOrderRecovery:{canStart:() => true, wait:r=>seen.waits.push(r.status), pending:()=>false,render(){seen.rendered++;}}},
         document:{getElementById:id=>nodes[id],documentElement:{getAttribute:()=>null}, addEventListener(){},createElement:()=>({})},
@@ -32,7 +37,7 @@ function fixture({status = 200, json = {success:true, order_id:42, order_number:
     });
     const run = vm.runInContext(orderSource + paypalSource + '; ({createOrder, setupPayPalButton})',context);
     run.setupPayPalButton();
-    return {seen,...run};
+    return {seen,nodes,...run};
 }
 
 (async () => {
@@ -90,5 +95,18 @@ function fixture({status = 200, json = {success:true, order_id:42, order_number:
     assert.equal(f.seen.logs[0].area,'paypal');
     assert.equal(f.seen.payments[0],'payment_error');
     assert.equal(f.seen.alerts.length,1);
-    console.log('PASS: free shipping, recovery, privacy-safe diagnostics, service cooldown, and standalone PayPal failures');
+    for (const card of [false,true]) {
+        f=fixture({alternative:true,card});
+        const note=f.nodes['paypal-retry-guidance'], link=f.nodes['paypal-retry-card-link'];
+        assert.equal(note.hidden,true);
+        f.seen.button.onError(new Error('Synthetic provider handoff error'));
+        assert.equal(note.hidden,false);
+        assert.equal(note.focused,true);
+        assert.equal(link.hidden,!card);
+        assert.equal(f.seen.alerts.length,0);
+        assert.equal(f.seen.requests.length,0);
+        f.seen.button.onClick();
+        assert.equal(note.hidden,true);
+    }
+    console.log('PASS: free shipping, recovery, privacy-safe diagnostics, service cooldown, and accessible PayPal fallback');
 })().catch(e => { console.error(e); process.exit(1); });
