@@ -736,6 +736,7 @@ function setupPayPalButton() {
     
     let paymentInProgress = false;
     let renderedTheme = null;
+    const handledOrderStartError = 'Checkout already explained why the order could not start';
     const themeColor = () => document.documentElement.getAttribute('data-theme') === 'dark' ? 'black' : 'white';
     const finishPayment = () => {
         paymentInProgress = false;
@@ -776,7 +777,7 @@ function setupPayPalButton() {
             // Create order in our database first
             const orderResult = await createOrder();
             if (!orderResult) {
-                throw new Error('Failed to create order');
+                throw new Error(handledOrderStartError);
             }
             pendingOrderResult = orderResult;
             
@@ -881,6 +882,10 @@ function setupPayPalButton() {
         // Handle errors
         onError: function(err) {
             finishPayment();
+            if (err?.message === handledOrderStartError) {
+                if (window.FASOrderRecovery.pending()) window.FASOrderRecovery.render();
+                return;
+            }
             console.error('PayPal error:', err);
             logCheckoutError('paypal', 'PayPal checkout button reported an error.', {
                 severity: 'error',
@@ -1257,6 +1262,10 @@ async function createOrder() {
         paypal_order_id: 'PENDING-' + Date.now() // Will be updated with actual PayPal order ID
     };
     
+    let failureKind = 'transport';
+    let responseStatus = null;
+    let rejectionCode = null;
+    const knownRejections = ['invalid_shipping', 'shipping_changed', 'invalid_cart', 'invalid_coupon', 'total_changed', 'unavailable'];
     try {
         const response = await fetch('/api/process-order.php', {
             method: 'POST',
@@ -1265,31 +1274,60 @@ async function createOrder() {
             },
             body: JSON.stringify(orderData)
         });
-        
-        const data = await response.json();
-        
+        responseStatus = response.status;
+
+        // A maintenance page or gateway can send non-JSON with a retry status.
         if (response.status === 429 || response.status === 503) {
             window.FASOrderRecovery.wait(response);
-            alert(data.error || 'Please wait before trying again.');
+            const body = await response.json().catch(() => null);
+            alert(body?.error || 'Checkout is temporarily unavailable. Please wait before trying again.');
             return null;
         }
-        if (response.status === 409 && data.code === 'shipping_changed') {
+
+        failureKind = 'invalid_response';
+        const data = await response.json();
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            throw new Error('Order API response was not an object');
+        }
+        rejectionCode = knownRejections.includes(data.code) ? data.code : null;
+        if (!response.ok && (rejectionCode === 'shipping_changed' || rejectionCode === 'invalid_shipping')) {
             invalidateShippingSelection();
-            alert(data.error || 'Shipping options changed. Calculate shipping again.');
+            logCheckoutError('checkout', 'Checkout needs a fresh shipping quote.', {
+                severity: 'warning',
+                stage: 'create_order',
+                failure_kind: 'rejected',
+                http_status: responseStatus,
+                rejection_code: rejectionCode
+            });
+            alert('Your shipping quote could not be used. Check your address and select Calculate Shipping again.');
+            document.getElementById('calculate-shipping-btn')?.focus();
             return null;
         }
         if (!response.ok) {
-            throw new Error(data.error || 'Failed to create order');
+            failureKind = 'rejected';
+            throw new Error('Order API rejected the request');
         }
-        
+        if (data.success !== true || !data.order_id || !data.order_number) {
+            throw new Error('Order API response did not include an order reference');
+        }
+
         return data;
     } catch (error) {
         console.error('Order creation error:', error);
         logCheckoutError('checkout', 'Checkout order creation failed.', {
             severity: 'error',
-            stage: 'create_order'
+            stage: 'create_order',
+            failure_kind: failureKind,
+            http_status: responseStatus,
+            rejection_code: rejectionCode
         }, error);
-        alert('Failed to create order: ' + error.message);
+        if (rejectionCode === 'invalid_coupon') {
+            alert('This coupon could not be used. Remove or reapply it before trying again.');
+        } else if (['total_changed', 'invalid_cart', 'unavailable'].includes(rejectionCode)) {
+            alert('Your cart or total changed. Review your items before trying again.');
+        } else {
+            alert('We could not start your order. Your cart is saved. Try again, or contact support if the problem continues.');
+        }
         return null;
     }
 }
