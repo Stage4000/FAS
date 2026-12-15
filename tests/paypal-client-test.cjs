@@ -25,7 +25,7 @@ async function runCompletion(status, body) {
         getCheckoutSubtotal:()=>100, selectedShippingRate:{cost:9}, appliedCoupon:null,
         trackCheckoutEvent:(name)=>events.push(name),
         clearCheckoutSourceAfterOrder:()=>{state.cleared=true;},
-        logCheckoutError:()=>{}, alert:(message)=>alerts.push(message),console:{error:()=>{}}
+        checkoutPaymentMethod:'paypal',checkoutDiagnostic:()=>{}, alert:(message)=>alerts.push(message),console:{error:()=>{}}
     };
     const complete = vm.runInNewContext(completeSource+'; completeOrder', context);
     const result = await complete('PAYPAL123456','CAPTURE123456',42);
@@ -65,7 +65,7 @@ async function runCompletion(status, body) {
         completeOrder:async()=>{completed=true;return false;},
         window:{location:{set href(_value){throw new Error('Unverified order redirected');}},
             FASOrderRecovery:{begin:()=>{began=true;},render(){},pending:()=>began}},
-        alert:()=>{},console:{error:()=>{},log:()=>{}},logCheckoutError:()=>{failures++;},trackCheckoutEvent:()=>{}
+        alert:()=>{},console:{error:()=>{},log:()=>{}},checkoutPaymentMethod:'paypal',checkoutDiagnostic:(stage)=>{if(stage.endsWith('_failed'))failures++;},trackCheckoutEvent:()=>{}
     };
     const setup = vm.runInNewContext(buttonSource+'; setupPayPalButton',context);
     setup();
@@ -79,7 +79,7 @@ async function runCompletion(status, body) {
     check(failures===0,'A waiting server confirmation is not treated as a fresh PayPal failure');
     const offline={innerHTML:''};
     const fallback=vm.runInNewContext(buttonSource+'; setupPayPalButton',{
-        document:{getElementById:()=>offline},window:{},console:{error:()=>{}}
+        document:{getElementById:()=>offline},window:{},checkoutDiagnostic(){},console:{error:()=>{}}
     });
     fallback();
     check(/temporarily unavailable/.test(offline.innerHTML) && !/Demo Mode|onclick=/.test(offline.innerHTML),

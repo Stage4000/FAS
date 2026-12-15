@@ -27,11 +27,11 @@ function fixture({status = 200, json = {success:true, order_id:42, order_number:
         paypal:{getFundingSources:()=>['paypal'], Buttons(config){ seen.button=config; return {isEligible:()=>true,render:async()=>{}}; }},
         getCheckoutItems:()=>[{id:6504,name:'Synthetic crankshaft kit',sku:'10299 B FAS',price:330.56,quantity:1}],
         getCheckoutSubtotal:()=>330.56, getCheckoutMode:()=>'cart',
-        selectedShippingRate:noQuote?null:{index:0,cost:0}, applePayShippingQuoteId:noQuote?null:'synthetic-free-quote', appliedCoupon:null,
+        pendingOrderResult:null, selectedShippingRate:noQuote?null:{index:0,cost:0}, applePayShippingQuoteId:noQuote?null:'synthetic-free-quote', appliedCoupon:null,
         fetch:async (url,options)=>{seen.requests.push([url,JSON.parse(options.body)]);if(transport)throw new TypeError('Load failed');
             return {status,ok:status===200,json:async()=>{if(nonJson)throw new SyntaxError('Expected JSON');return json;}};
         },
-        console:{error(){},log(){}}, setTimeout(){}, logCheckoutError:(area,message,metadata) => seen.logs.push({area,message,...metadata}),
+        console:{error(){},log(){}}, setTimeout(){}, checkoutPaymentMethod:'paypal', selectCheckoutMethod(){}, checkoutProviderIssue:()=>null, checkoutDiagnostic:(stage,method,metadata)=> { if (stage.endsWith('_failed')) seen.logs.push({stage,method,...metadata}); },
         trackCheckoutEvent:(event)=>seen.payments.push(event), alert:m=>seen.alerts.push(m),
         invalidateShippingSelection:()=>{seen.invalidated++;}
     });
@@ -54,6 +54,10 @@ function fixture({status = 200, json = {success:true, order_id:42, order_number:
     assert.equal(created.purchase_units[0].custom_id,'FAS-CHECKOUT-42');
     assert.equal(f.seen.requests[0][1].total_amount,330.56);
     assert.equal(f.seen.requests[0][1].shipping_cost,0);
+    await assert.rejects(f.seen.button.createOrder({}, {order:{create:async()=>{throw new Error('private@example.invalid')}}}));
+    assert.equal(f.seen.logs[0].stage,'provider_order_failed');
+    assert.equal(f.seen.logs[0].order,42);
+    assert(!JSON.stringify(f.seen.logs).includes('@'));
 
     for (const [status,code] of [[400,'invalid_shipping'],[409,'shipping_changed']]) {
         f=fixture({status,json:{code,error:'internal message'}});
@@ -61,14 +65,14 @@ function fixture({status = 200, json = {success:true, order_id:42, order_number:
         assert.equal(f.seen.invalidated,1);
         assert.equal(f.seen.focused,1);
         assert.match(f.seen.alerts[0],/Calculate Shipping again/);
-        assert.equal(f.seen.logs[0].http_status,status);
-        assert.equal(f.seen.logs[0].rejection_code,code);
+        assert.equal(f.seen.logs[0].status,status);
+        assert.equal(f.seen.logs[0].issue,code);
     }
 
     for (const [config,kind,status] of [
         [{transport:true},'transport',null],
         [{status:502,nonJson:true},'invalid_response',502],
-        [{status:400,json:{code:'unavailable',error:'internal response'}},'rejected',400],
+        [{status:400,json:{code:'unavailable',error:'internal response'}},'unavailable',400],
         [{status:400,json:{code:'private-code@example.invalid',error:'do not expose this'}},'rejected',400],
         [{json:{success:true}},'invalid_response',200],
     ]) {
@@ -79,8 +83,8 @@ function fixture({status = 200, json = {success:true, order_id:42, order_number:
         f.seen.button.onError(error);
         assert.equal(f.seen.alerts.length,1);
         assert.equal(f.seen.logs.length,1);
-        assert.equal(f.seen.logs[0].failure_kind,kind);
-        assert.equal(f.seen.logs[0].http_status,status);
+        assert.equal(f.seen.logs[0].issue,kind);
+        assert.equal(f.seen.logs[0].status,status);
         assert(!JSON.stringify(f.seen.logs).includes('@'));
         assert(!f.seen.alerts[0].includes('do not expose'));
     }
@@ -92,7 +96,7 @@ function fixture({status = 200, json = {success:true, order_id:42, order_number:
 
     f=fixture();
     f.seen.button.onError(new Error('Synthetic provider error'));
-    assert.equal(f.seen.logs[0].area,'paypal');
+    assert.equal(f.seen.logs[0].stage,'provider_button_failed');
     assert.equal(f.seen.payments[0],'payment_error');
     assert.equal(f.seen.alerts.length,1);
     for (const card of [false,true]) {

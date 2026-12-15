@@ -10,6 +10,9 @@
     const checkButton = root.querySelector('[data-applepay-check]');
     const stopButton = root.querySelector('[data-applepay-stop]');
     const finishButton = root.querySelector('[data-applepay-finish]');
+    function diagnostic(stage, fields) {
+        try { options.onDiagnostic?.('apple_pay', stage, fields); } catch (_) {}
+    }
     const storageKey = 'fas_applepay_pending_v1';
     let applepay;
     let appleConfig;
@@ -125,6 +128,9 @@
     }
     async function api(action, fields = {}) {
         if (Date.now() < retryAt) throw new Error('Please wait ' + Math.ceil((retryAt-Date.now())/1000) + ' seconds before checking this payment again.');
+        const started = Date.now();
+        let status;
+        let issue = 'transport';
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 25000);
         try {
@@ -133,6 +139,8 @@
                 headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': options.csrf },
                 body: JSON.stringify({ ...fields, action, attempt_id: pending?.id })
             });
+            status = response.status;
+            issue = 'invalid_response';
             const data = await response.json();
             if (response.status === 429 || response.status === 503) {
                 retryAt = Date.now() + Math.max(1, Math.min(86400, Number(response.headers?.get('Retry-After')) || 30)) * 1000;
@@ -141,9 +149,15 @@
             if (!response.ok || !data.ok) {
                 const error = new Error(data.error || 'Payment status is unavailable.');
                 error.code = data.code;
+                issue = ['invalid_shipping', 'shipping_changed', 'invalid_cart', 'invalid_coupon', 'total_changed'].includes(data.code)
+                    ? data.code : status === 429 ? 'rate_limited' : status === 503 ? 'unavailable' : 'rejected';
                 throw error;
             }
+            diagnostic('wallet_request_returned', { action, status, started, order: data.order_id });
             return data;
+        } catch (error) {
+            diagnostic('wallet_request_failed', { action, status, started, issue });
+            throw error;
         } finally {
             clearTimeout(timer);
         }
@@ -240,6 +254,7 @@
             // Address and shipping remain on FAS; do not solicit another shipping address in the sheet.
             total: { label: options.displayName, type: 'final', amount: fields.expected_total }
         };
+        diagnostic('wallet_open_requested');
         try {
             // No await or network request before constructing/beginning the session: user gesture required.
             session = new ApplePaySession(4, request);
@@ -248,8 +263,12 @@
                     const validated = await timeout(applepay.validateMerchant({
                         validationUrl: event.validationURL, displayName: options.displayName
                     }), 20000);
-                    session?.completeMerchantValidation(validated.merchantSession);
+                    if (session) {
+                        session.completeMerchantValidation(validated.merchantSession);
+                        diagnostic('wallet_merchant_validated');
+                    }
                 } catch (_) {
+                    diagnostic('wallet_merchant_failed');
                     try { session?.abort(); } catch (_) {}
                     session = null;
                     if (!pending) lock(false);
@@ -257,6 +276,7 @@
                 }
             };
             session.oncancel = () => {
+                diagnostic('payment_cancelled');
                 session = null;
                 if (!pending) {
                     lock(false);
@@ -266,6 +286,8 @@
                 }
             };
             session.onpaymentauthorized = async event => {
+                diagnostic('wallet_authorized');
+                let confirming = false;
                 const bytes = new Uint8Array(16);
                 crypto.getRandomValues(bytes);
                 pending = { id: [...bytes].map(n => n.toString(16).padStart(2, '0')).join(''), source: sourceKey(state), session: options.sessionFingerprint };
@@ -280,11 +302,16 @@
                     if (created.amount !== fields.expected_total || created.currency !== 'USD') {
                         throw new Error('The server total changed. Check payment status before trying again.');
                     }
+                    confirming = true;
+                    diagnostic('wallet_confirm_started', { order: created.order_id });
                     await timeout(applepay.confirmOrder({ orderId: created.paypal_order_id,
                         token: event.payment.token, billingContact: event.payment.billingContact }), 20000);
+                    confirming = false;
+                    diagnostic('wallet_confirmed', { order: created.order_id });
                     const captured = await api('capture');
                     handleResult(captured);
                 } catch (error) {
+                    if (confirming) diagnostic('wallet_confirm_failed');
                     completeSheet(false);
                     if (error.code === 'shipping_changed') {
                         clearPending();
@@ -301,6 +328,7 @@
         } catch (_) {
             session = null;
             lock(false);
+            diagnostic('wallet_open_failed');
             say('Apple Pay could not open. Use PayPal or try a compatible browser/device.');
         }
     }
@@ -336,6 +364,7 @@
             if (!appleConfig.isEligible) {
                 if (!pending) {
                     root.hidden = !options.preview;
+                    diagnostic('sdk_unavailable', { issue: 'unavailable' });
                     say('PayPal reports this checkout is not eligible for Apple Pay.');
                 }
                 return;
@@ -356,6 +385,7 @@
         } catch (_) {
             if (!pending) {
                 root.hidden = !options.preview;
+                diagnostic('sdk_unavailable');
                 say('Apple Pay could not initialize. Standard PayPal is still available.');
             }
         }
