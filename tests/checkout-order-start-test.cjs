@@ -31,7 +31,7 @@ function fixture({status = 200, json = {success:true, order_id:42, order_number:
         fetch:async (url,options)=>{seen.requests.push([url,JSON.parse(options.body)]);if(transport)throw new TypeError('Load failed');
             return {status,ok:status===200,json:async()=>{if(nonJson)throw new SyntaxError('Expected JSON');return json;}};
         },
-        console:{error(){},log(){}}, setTimeout(){}, checkoutPaymentMethod:'paypal', selectCheckoutMethod(){}, checkoutProviderIssue:()=>null, checkoutDiagnostic:(stage,method,metadata)=> { if (stage.endsWith('_failed')) seen.logs.push({stage,method,...metadata}); },
+        console:{error(){},log(){}}, setTimeout(){}, checkoutPaymentMethod:'paypal',checkoutRequestTrace:()=>({request:1,header:'synthetictraceref.1'}), selectCheckoutMethod(){}, checkoutProviderIssue:()=>null, checkoutDiagnostic:(stage,method,metadata)=> { if (stage.endsWith('_failed')) seen.logs.push({stage,method,...metadata}); },
         trackCheckoutEvent:(event)=>seen.payments.push(event), alert:m=>seen.alerts.push(m),
         invalidateShippingSelection:()=>{seen.invalidated++;}
     });

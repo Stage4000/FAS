@@ -129,6 +129,7 @@
     async function api(action, fields = {}) {
         if (Date.now() < retryAt) throw new Error('Please wait ' + Math.ceil((retryAt-Date.now())/1000) + ' seconds before checking this payment again.');
         const started = Date.now();
+        const trace = options.requestTrace?.();
         let status;
         let issue = 'transport';
         const controller = new AbortController();
@@ -136,7 +137,8 @@
         try {
             const response = await fetch('/api/applepay.php', {
                 method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': options.csrf },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': options.csrf,
+                    ...(trace ? { 'X-FAS-Checkout-Trace': trace.header } : {}) },
                 body: JSON.stringify({ ...fields, action, attempt_id: pending?.id })
             });
             status = response.status;
@@ -153,10 +155,10 @@
                     ? data.code : status === 429 ? 'rate_limited' : status === 503 ? 'unavailable' : 'rejected';
                 throw error;
             }
-            diagnostic('wallet_request_returned', { action, status, started, order: data.order_id });
+            diagnostic('wallet_request_returned', { action, status, started, order: data.order_id, request: trace?.request });
             return data;
         } catch (error) {
-            diagnostic('wallet_request_failed', { action, status, started, issue });
+            diagnostic('wallet_request_failed', { action, status, started, issue, request: trace?.request });
             throw error;
         } finally {
             clearTimeout(timer);

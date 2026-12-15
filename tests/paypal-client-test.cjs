@@ -25,7 +25,7 @@ async function runCompletion(status, body) {
         getCheckoutSubtotal:()=>100, selectedShippingRate:{cost:9}, appliedCoupon:null,
         trackCheckoutEvent:(name)=>events.push(name),
         clearCheckoutSourceAfterOrder:()=>{state.cleared=true;},
-        checkoutPaymentMethod:'paypal',checkoutDiagnostic:()=>{}, alert:(message)=>alerts.push(message),console:{error:()=>{}}
+        checkoutPaymentMethod:'paypal',checkoutRequestTrace:()=>({request:1,header:'synthetictraceref.1'}),checkoutDiagnostic:()=>{}, alert:(message)=>alerts.push(message),console:{error:()=>{}}
     };
     const complete = vm.runInNewContext(completeSource+'; completeOrder', context);
     const result = await complete('PAYPAL123456','CAPTURE123456',42);
@@ -65,7 +65,7 @@ async function runCompletion(status, body) {
         completeOrder:async()=>{completed=true;return false;},
         window:{location:{set href(_value){throw new Error('Unverified order redirected');}},
             FASOrderRecovery:{begin:()=>{began=true;},render(){},pending:()=>began}},
-        alert:()=>{},console:{error:()=>{},log:()=>{}},checkoutPaymentMethod:'paypal',checkoutDiagnostic:(stage)=>{if(stage.endsWith('_failed'))failures++;},trackCheckoutEvent:()=>{}
+        alert:()=>{},console:{error:()=>{},log:()=>{}},checkoutPaymentMethod:'paypal',checkoutRequestTrace:()=>({request:1,header:'synthetictraceref.1'}),checkoutDiagnostic:(stage)=>{if(stage.endsWith('_failed'))failures++;},trackCheckoutEvent:()=>{}
     };
     const setup = vm.runInNewContext(buttonSource+'; setupPayPalButton',context);
     setup();

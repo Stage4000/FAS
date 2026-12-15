@@ -48,6 +48,8 @@ if (!is_array($input)) {
 $action = $input['action'] ?? '';
 if ($action === 'create_order') fas_security_guard('payment_create');
 elseif ($action === 'complete_order') fas_security_guard('payment_recovery', true);
+require_once __DIR__ . '/../includes/checkout-diagnostics.php';
+if (in_array($action, ['create_order', 'complete_order'], true)) \FAS\CheckoutDiagnostics\Trace::start('process_order', $action);
 
 try {
     $db = Database::getInstance()->getConnection();
@@ -69,10 +71,12 @@ try {
     }
     
 } catch (CheckoutProblem $e) {
+    \FAS\CheckoutDiagnostics\Trace::issue($e->reason);
     http_response_code($e->httpStatus);
     if ($e->reason === 'payment_pending') header('Retry-After: 30');
     echo json_encode(['error' => $e->getMessage(), 'code' => $e->reason]);
 } catch (Exception $e) {
+    \FAS\CheckoutDiagnostics\Trace::issue('exception');
     error_log('Order API Error: ' . $e->getMessage());
     try {
         if (!isset($db)) {
@@ -100,6 +104,7 @@ try {
  */
 function createOrder($input, $orderModel, $productModel)
 {
+    \FAS\CheckoutDiagnostics\Trace::mark('validate_shipping_quote');
     [$shippingKey, $shippingQuote, $selectedRate] = ShippingOrder::selected($input);
     // Validate required fields
     $required = ['customer_email', 'items', 'subtotal', 'total_amount'];
@@ -118,6 +123,7 @@ function createOrder($input, $orderModel, $productModel)
         exit;
     }
     
+    \FAS\CheckoutDiagnostics\Trace::mark('price_cart');
     $priced=CheckoutPricing::calculate($input,$shippingQuote['cart'],$productModel,
         \FAS\Payments\ApplePayContext::catalogCents($selectedRate['total_charge']));
     
@@ -146,6 +152,7 @@ function createOrder($input, $orderModel, $productModel)
     ];
     
     $orderItems = $priced['items'];
+    \FAS\CheckoutDiagnostics\Trace::mark('persist_order');
     
     $db = $productModel->getDb();
     $db->beginTransaction();
@@ -166,6 +173,7 @@ function createOrder($input, $orderModel, $productModel)
         'order_id' => $orderId,
         'order_number' => $orderNumber
     ]);
+    \FAS\CheckoutDiagnostics\Trace::mark('order_created', $orderId);
 }
 
 /**
@@ -176,6 +184,7 @@ function completeOrder($input, $orderModel, $productModel)
     $paypalOrderId = PayPalOrderVerifier::id($input['paypal_order_id'] ?? null);
     $paypalTransactionId = $input['paypal_transaction_id'] ?? '';
     $orderId = $input['order_id'] ?? null;
+    \FAS\CheckoutDiagnostics\Trace::mark('verify_order_binding', $orderId);
     if ($paypalTransactionId !== '' && (!is_string($paypalTransactionId)
         || !preg_match('/^[A-Z0-9]{6,64}$/D', $paypalTransactionId))) {
         throw new CheckoutProblem('invalid_reference', 'Invalid payment reference.', 400);
@@ -229,9 +238,11 @@ function completeOrder($input, $orderModel, $productModel)
 
     // PayPal may have captured a browser payment even when the browser lost its
     // response. A read-only provider lookup makes the same operation recoverable.
+    \FAS\CheckoutDiagnostics\Trace::mark('verify_paypal_capture');
     try {
         $providerResult = (new PayPalAPI())->getOrderDetails($paypalOrderId);
     } catch (Throwable $e) {
+        \FAS\CheckoutDiagnostics\Trace::issue('provider_error');
         error_log('PayPal order verification unavailable: ' . $e->getMessage());
         throw new CheckoutProblem('payment_unavailable', 'Payment confirmation is temporarily unavailable. Retry this same payment.', 503);
     }
@@ -241,6 +252,7 @@ function completeOrder($input, $orderModel, $productModel)
     }
     $verifiedCapture = PayPalOrderVerifier::capture($order, $paypalOrderId, $providerResult['data'], $paypalTransactionId);
     
+    \FAS\CheckoutDiagnostics\Trace::mark('finalize_inventory');
     // Use transaction to prevent race conditions during inventory check and deduction
     // This ensures atomicity: either all inventory is deducted or none is
     $db = $productModel->getDb();
@@ -362,6 +374,7 @@ function completeOrder($input, $orderModel, $productModel)
             'order_number' => $order['order_number'],
             'message' => 'Order completed and inventory updated'
         ]);
+        \FAS\CheckoutDiagnostics\Trace::mark('order_finalized');
         
     } catch (CheckoutProblem $e) {
         if ($db->inTransaction()) $db->rollBack();

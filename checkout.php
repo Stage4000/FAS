@@ -552,6 +552,7 @@ function trackCheckoutEvent(eventType, data = {}) {
 const checkoutTrace = Math.random().toString(36).slice(2) + Date.now().toString(36);
 let checkoutTraceSequence = 0;
 let checkoutTraceProgress = 0;
+let checkoutApiSequence = 0;
 let checkoutPaymentAttempt = 0;
 let checkoutPaymentMethod = 'unknown';
 const checkoutMethods = ['paypal', 'card', 'paylater', 'venmo', 'credit', 'apple_pay', 'google_pay', 'unknown'];
@@ -575,12 +576,16 @@ function checkoutProviderIssue(error) {
     return [error?.details?.[0]?.issue, error?.issue, error?.statusCode, error?.code, error?.name]
         .find(value => checkoutIssues.includes(value)) || null;
 }
+function checkoutRequestTrace() {
+    const request = ++checkoutApiSequence;
+    return { request, header: checkoutTrace + '.' + request };
+}
 function checkoutDiagnostic(stage, method, fields = {}) {
     try {
         if (!checkoutStages.includes(stage) || checkoutTraceSequence >= 24) return;
         if (!checkoutFailures.has(stage) && checkoutTraceProgress++ >= 16) return;
         const sequence = ++checkoutTraceSequence;
-        const { status, issue, order, action, started } = fields;
+        const { status, issue, order, action, started, request, debug } = fields;
         const orderId = /^\d{1,12}$/.test(String(order ?? '')) ? String(order) : undefined;
         const details = {
             trace_id: checkoutTrace,
@@ -591,6 +596,8 @@ function checkoutDiagnostic(stage, method, fields = {}) {
             shipping_ready: Boolean(selectedShippingRate && applePayShippingQuoteId)
         };
         if (checkoutIssues.includes(issue)) details.issue = issue;
+        if (Number.isInteger(request) && request > 0 && request < 10000) details.request = request;
+        if (typeof debug === 'string' && /^[a-f0-9]{12,20}$/i.test(debug)) details.paypal_debug_id = debug;
         if (Number.isInteger(status) && status >= 100 && status <= 599) details.http_status = status;
         if (['create', 'capture', 'status', 'abandon'].includes(action)) details.action = action;
         if (Number.isFinite(started)) details.elapsed_ms = Math.max(0, Math.min(120000, Math.round(Date.now() - started)));
@@ -911,7 +918,7 @@ function setupPayPalButton() {
             checkoutDiagnostic('provider_order_created', checkoutPaymentMethod, diagnostic);
             return providerOrder;
             } catch (error) {
-                checkoutDiagnostic('provider_order_failed', checkoutPaymentMethod, { ...diagnostic, issue: checkoutProviderIssue(error) });
+                checkoutDiagnostic('provider_order_failed', checkoutPaymentMethod, { ...diagnostic, issue: checkoutProviderIssue(error), debug: error?.debug_id ?? error?.debugId });
                 throw error;
             }
         },
@@ -935,7 +942,7 @@ function setupPayPalButton() {
                 const captureId = orderData?.purchase_units?.[0]?.payments?.captures?.[0]?.id || '';
                 await completeOrder(data.orderID, captureId, pendingOrderResult.order_id);
             } catch (error) {
-                checkoutDiagnostic('capture_failed', checkoutPaymentMethod, { order, started, issue: checkoutProviderIssue(error) });
+                checkoutDiagnostic('capture_failed', checkoutPaymentMethod, { order, started, issue: checkoutProviderIssue(error), debug: error?.debug_id ?? error?.debugId });
                 window.FASOrderRecovery.render();
                 alert('Your payment needs confirmation. Retry this same order or contact support with your PayPal reference. Do not pay again.');
             } finally {
@@ -951,7 +958,7 @@ function setupPayPalButton() {
                 return;
             }
             const issue = checkoutProviderIssue(err);
-            checkoutDiagnostic('provider_button_failed', checkoutPaymentMethod, { order: pendingOrderResult?.order_id, issue });
+            checkoutDiagnostic('provider_button_failed', checkoutPaymentMethod, { order: pendingOrderResult?.order_id, issue, debug: err?.debug_id ?? err?.debugId });
             trackCheckoutEvent('payment_error', { provider: checkoutPaymentMethod, reason: issue || 'provider_callback' });
             if (window.FASOrderRecovery.pending()) {
                 window.FASOrderRecovery.render();
@@ -1064,9 +1071,10 @@ async function calculateShipping() {
     const btn = document.getElementById('calculate-shipping-btn');
     const generation = shippingCalculationGeneration;
     const started = Date.now();
+    const { request, header } = checkoutRequestTrace();
     let status;
     let issue = 'transport';
-    checkoutDiagnostic('shipping_started', 'unknown');
+    checkoutDiagnostic('shipping_started', 'unknown', { request });
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Calculating...';
     
@@ -1074,7 +1082,7 @@ async function calculateShipping() {
         const response = await fetch('/api/shipping-rates.php', {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json', 'X-FAS-Checkout-Trace': header
             },
             body: JSON.stringify({ items, address })
         });
@@ -1083,7 +1091,7 @@ async function calculateShipping() {
         issue = 'invalid_response';
         const data = await response.json();
         if (generation !== shippingCalculationGeneration) {
-            checkoutDiagnostic('shipping_superseded', 'unknown', { status, started });
+            checkoutDiagnostic('shipping_superseded', 'unknown', { request, status, started });
             return;
         }
         
@@ -1095,7 +1103,7 @@ async function calculateShipping() {
                     submittedShippingDetails = Object.fromEntries(checkoutShippingFields.map(name => [name, String(address[name] || '').trim().slice(0, 255)]));
                     saveCheckoutDetails();
                 }
-                checkoutDiagnostic('shipping_ready', 'unknown', { status, started });
+                checkoutDiagnostic('shipping_ready', 'unknown', { request, status, started });
                 trackCheckoutEvent('shipping_rates_returned', {
                     rates_count: data.rates.length,
                     lowest_rate: data.rates.length ? Math.min(...data.rates.map(rate => Number(rate.total_charge || 0))) : 0,
@@ -1104,13 +1112,13 @@ async function calculateShipping() {
                     rated_shipping_items: data.free_shipping ? Number(data.free_shipping.rated_item_count || 0) : cart.length
                 });
     } else {
-        checkoutDiagnostic('shipping_failed', 'unknown', { status, issue: 'rejected', started });
+        checkoutDiagnostic('shipping_failed', 'unknown', { request, status, issue: 'rejected', started });
         trackCheckoutEvent('shipping_calculation_failed', { reason: 'rejected' });
         alert('Shipping rates could not be calculated: ' + (data.error || 'Please review the address and try again.'));
     }
 } catch (error) {
     if (generation !== shippingCalculationGeneration) return;
-    checkoutDiagnostic('shipping_failed', 'unknown', { status, issue, started });
+    checkoutDiagnostic('shipping_failed', 'unknown', { request, status, issue, started });
     trackCheckoutEvent('shipping_calculation_failed', { reason: issue });
     alert('Shipping rates could not be calculated. Please review the address and try again.');
     } finally {
@@ -1344,7 +1352,8 @@ async function createOrder() {
     };
     
     const started = Date.now();
-    checkoutDiagnostic('store_order_started', checkoutPaymentMethod);
+    const { request, header } = checkoutRequestTrace();
+    checkoutDiagnostic('store_order_started', checkoutPaymentMethod, { request });
     let failureKind = 'transport';
     let responseStatus = null;
     let rejectionCode = null;
@@ -1353,7 +1362,7 @@ async function createOrder() {
         const response = await fetch('/api/process-order.php', {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json', 'X-FAS-Checkout-Trace': header
             },
             body: JSON.stringify(orderData)
         });
@@ -1362,7 +1371,7 @@ async function createOrder() {
         // A maintenance page or gateway can send non-JSON with a retry status.
         if (response.status === 429 || response.status === 503) {
             window.FASOrderRecovery.wait(response);
-            checkoutDiagnostic('store_order_failed', checkoutPaymentMethod, { status: responseStatus, issue: responseStatus === 429 ? 'rate_limited' : 'unavailable', started });
+            checkoutDiagnostic('store_order_failed', checkoutPaymentMethod, { request, status: responseStatus, issue: responseStatus === 429 ? 'rate_limited' : 'unavailable', started });
             const body = await response.json().catch(() => null);
             alert(body?.error || 'Checkout is temporarily unavailable. Please wait before trying again.');
             return null;
@@ -1376,7 +1385,7 @@ async function createOrder() {
         rejectionCode = knownRejections.includes(data.code) ? data.code : null;
         if (!response.ok && (rejectionCode === 'shipping_changed' || rejectionCode === 'invalid_shipping')) {
             invalidateShippingSelection();
-            checkoutDiagnostic('store_order_failed', checkoutPaymentMethod, { status: responseStatus, issue: rejectionCode, started });
+            checkoutDiagnostic('store_order_failed', checkoutPaymentMethod, { request, status: responseStatus, issue: rejectionCode, started });
             alert('Your shipping quote could not be used. Check your address and select Calculate Shipping again.');
             document.getElementById('calculate-shipping-btn')?.focus();
             return null;
@@ -1389,10 +1398,10 @@ async function createOrder() {
             throw new Error('Order API response did not include an order reference');
         }
 
-        checkoutDiagnostic('store_order_created', checkoutPaymentMethod, { status: responseStatus, order: data.order_id, started });
+        checkoutDiagnostic('store_order_created', checkoutPaymentMethod, { request, status: responseStatus, order: data.order_id, started });
         return data;
     } catch (error) {
-        checkoutDiagnostic('store_order_failed', checkoutPaymentMethod, { status: responseStatus, issue: rejectionCode || failureKind, started });
+        checkoutDiagnostic('store_order_failed', checkoutPaymentMethod, { request, status: responseStatus, issue: rejectionCode || failureKind, started });
         if (rejectionCode === 'invalid_coupon') {
             alert('This coupon could not be used. Remove or reapply it before trying again.');
         } else if (['total_changed', 'invalid_cart', 'unavailable'].includes(rejectionCode)) {
@@ -1409,15 +1418,16 @@ async function createOrder() {
  */
 async function completeOrder(paypalOrderId, paypalTransactionId, orderId) {
     const started = Date.now();
+    const { request, header } = checkoutRequestTrace();
     let status;
     let issue = 'transport';
-    checkoutDiagnostic('finalization_started', checkoutPaymentMethod, { order: orderId });
+    checkoutDiagnostic('finalization_started', checkoutPaymentMethod, { order: orderId, request });
     window.FASOrderRecovery.begin(paypalOrderId, paypalTransactionId, orderId);
     try {
         const response = await fetch('/api/process-order.php', {
             method: 'POST',
             headers: {
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json', 'X-FAS-Checkout-Trace': header
             },
             body: JSON.stringify({
                 action: 'complete_order',
@@ -1434,14 +1444,14 @@ async function completeOrder(paypalOrderId, paypalTransactionId, orderId) {
         if (response.status === 429 || response.status === 503) {
             window.FASOrderRecovery.wait(response);
             checkoutDiagnostic('finalization_failed', checkoutPaymentMethod,
-                { status, issue: status === 429 ? 'rate_limited' : 'unavailable', order: orderId, started });
+                { request, status, issue: status === 429 ? 'rate_limited' : 'unavailable', order: orderId, started });
             return false;
         }
         if (!response.ok) {
             issue = 'rejected';
             throw new Error(data.error || 'Failed to complete order');
         }
-        checkoutDiagnostic('finalization_completed', checkoutPaymentMethod, { status, order: orderId, started });
+        checkoutDiagnostic('finalization_completed', checkoutPaymentMethod, { request, status, order: orderId, started });
 
         const subtotal = getCheckoutSubtotal();
         const shipping = selectedShippingRate ? Number(selectedShippingRate.cost || 0) : 0;
@@ -1468,7 +1478,7 @@ async function completeOrder(paypalOrderId, paypalTransactionId, orderId) {
         return true;
         
     } catch (error) {
-        checkoutDiagnostic('finalization_failed', checkoutPaymentMethod, { status, issue, order: orderId, started });
+        checkoutDiagnostic('finalization_failed', checkoutPaymentMethod, { request, status, issue, order: orderId, started });
         trackCheckoutEvent('order_completion_failed', { order_id: orderId, reason: issue });
         window.FASOrderRecovery.render();
         alert('Your payment needs order confirmation. Use Retry order confirmation for this same payment, or contact support with your PayPal reference. Do not pay again.');
@@ -1633,6 +1643,7 @@ window.FASApplePayOptions = {
             expected_total: (subtotal + shipping - discount).toFixed(2)
         };
     },
+    requestTrace: checkoutRequestTrace,
     onDiagnostic: function (method, stage, fields) {
         if (stage === 'wallet_open_requested') selectCheckoutMethod(method);
         checkoutDiagnostic(stage, method, fields);
