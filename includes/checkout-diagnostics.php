@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-namespace FASCheckoutDiagnostics;
+namespace FAS\CheckoutDiagnostics;
 
 /**
  * Correlate payment/shipping API execution with the browser's best-effort events.
