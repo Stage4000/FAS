@@ -112,7 +112,9 @@ require_once __DIR__ . '/includes/header.php';
                             </div>
                             <div class="col-md-3 mb-3">
                                 <label for="checkout-state" class="form-label">State *</label>
-                                <input type="text" class="form-control" name="state" id="checkout-state" autocomplete="address-level1" required>
+                                <select class="form-select" name="state" id="checkout-state" autocomplete="address-level1" required>
+                                    <?php require __DIR__ . '/includes/us-state-options.php'; ?>
+                                </select>
                             </div>
                             <div class="col-md-3 mb-3">
                                 <label for="checkout-zip" class="form-label">ZIP Code *</label>
@@ -321,7 +323,14 @@ function restoreCheckoutDetails() {
         const field = form.elements[name];
         const value = saved.fields[name];
         if (field && !field.value.trim() && typeof value === 'string') {
-            field.value = value.slice(0, 255);
+            if (name === 'state') {
+                const state = value.trim().toUpperCase();
+                const option = Array.from(field.options || []).find(item =>
+                    item.value === state || item.textContent.trim().toUpperCase() === state);
+                if (option) field.value = option.value;
+            } else {
+                field.value = value.slice(0, 255);
+            }
         }
     });
     showSavedCheckoutDetails(true);
