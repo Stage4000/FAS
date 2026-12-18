@@ -34,7 +34,18 @@ LATER_HEADING_BYTES = {
 }
 
 
+# Exact Manuals navigation addition from e34543c6a124. Remove it only for
+# historical heading comparisons, never from the runtime browser candidate.
+MANUALS_FOOTER_SHA256 = '8e298d1f8dc9aa3662cdf2505b0ebe4eea637b2dd0a6b48760570b9e5d6f36f8'
+MANUALS_FOOTER_LINE = b'                        <li><a href="/manuals/" class="text-white-50 text-decoration-none">Manuals</a></li>\n'
+
 def later_heading_preimage(path, data):
+    if path == 'includes/footer.php' and hashlib.sha256(data).hexdigest() == MANUALS_FOOTER_SHA256:
+        if data.count(MANUALS_FOOTER_LINE) != 1:
+            raise ValueError('Exact Manuals footer anchor required')
+        data = data.replace(MANUALS_FOOTER_LINE, b'', 1)
+        if hashlib.sha256(data).hexdigest() != LATER_HEADING_BYTES[path][1]:
+            raise ValueError('Exact pre-Manuals footer required')
     pins = LATER_HEADING_BYTES.get(path)
     if pins is None or hashlib.sha256(data).hexdigest() != pins[1]:
         return data
