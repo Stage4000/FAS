@@ -109,6 +109,10 @@ COMPATIBILITY = {
 # Exact already-merged main drift and finite large-original changes.
 # Bind preimages and postimages without admitting other repository changes.
 LATER_MAIN = {
+    'tests/stale-inventory-csrf-http-test.py': ('b8026c225f21bd37615fc9ef939c96dfdfc81c63', '101597374abaf14b8c8a5c2622aa84a6caa4a4e8'),
+    'tests/manuals/prepare-fixture.py': ('855b98ba3e76c549bcd18489db8478d24d053d1b', 'b876f82e3de828c77d56f07344682b27a6f9f2ea'),
+    'tests/banner-input-validation-http-test.py': ('6c8e5274bce727af794fdfbf21d7f17afa995139', '49eebfdf3c8e0b4ed3afcd36b59f03efd4e52a5f'),
+    'tests/banner-csrf-http-test.py': ('d7ae700887e1daaf0fc57518f4bdd24606024c33', '8d70e566e3aa971282d3204602438b9bd8779065'),
     'admin/coupons.php': ('d6648193b2b05bf7f1d4affbe3b6160df9d00098', '09d9f00f5203a60b8ed3cb7b08c0bc5c8fd38483'),
     'admin/index.php': ('3fb458f334bbfb4871587d2968af2a8409279ced', '0c2ff5ab648c104ffd94db81af57e7fad72759e5'),
     'admin/manuals-file.php': ('70b402c0330625fe7a250c81bf3b8e5ef2c3a505', 'f8f5485bfd210537c5d8da6836edbf364fa1bc19'),

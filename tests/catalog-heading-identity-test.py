@@ -26,6 +26,16 @@ check(hashlib.sha256(published).hexdigest()=='60885c5aa58f3e343f94528e7d8c4fab06
 check(hashlib.sha256(old).hexdigest()=='70eaceb74c05cf1d73bd4af201653cdc9692cce99daee2e36832fb0820706d23')
 check(next(e for e in manifest['files'] if e['path']=='products.php')['candidate_sha256']==h.CATALOG_PREIMAGE_SHA256)
 h.verify_candidate(manifest,candidate);check(True)
+
+footer_path='includes/footer.php'
+footer=candidate[footer_path]
+check(h.sha256(footer)==h.shipping_identity.MANUALS_FOOTER_SHA256)
+check(footer.count(h.shipping_identity.MANUALS_FOOTER_LINE)==1)
+check(h.sha256(h.shipping_identity.later_heading_preimage(footer_path,footer))==h.GBP_FOOTER_AFTER_SHA256)
+for changed in (footer+b'\nchanged', footer.replace(b'>Manuals</a>', b'>Other</a>', 1)):
+ check(changed!=footer)
+ check(h.shipping_identity.later_heading_preimage(footer_path,changed)==changed)
+ reject(lambda b=changed:h.verify_candidate(manifest,dict(candidate,**{footer_path:b})))
 for bad in [old,new+b'\ninjected',new[:-1],new.replace(b'<h1',b'<h2',1),new.replace(b'if (existing === null)',b'if (false)',1),b'<script>unexpected</script>'+new]:
  check(bad!=new);reject(lambda b=bad:h.verify_candidate(manifest,dict(candidate,**{'products.php':b})))
 missing=dict(candidate);del missing['products.php'];reject(lambda:h.verify_candidate(manifest,missing))

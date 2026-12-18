@@ -16,7 +16,7 @@ for rel in ['src/utils/CSRF.php','src/utils/Timezone.php','src/config/Database.p
 (SITE/'admin/includes/footer.php').write_text('')
 (SITE/'includes/header.php').write_text('<?php ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FAS synthetic manuals</title><link rel="stylesheet" href="/public/css/manuals.css"></head><body style="margin:0"><nav style="background:#242629;color:white;padding:20px;font:700 18px Arial">FLIP <span style="color:#ff6485">&</span> STRIP</nav><main>')
 (SITE/'includes/footer.php').write_text('</main></body></html>')
-config="<?php return ['database'=>['path'=>__DIR__.'/../../fixture.sqlite'],'manuals'=>['storage_path'=>"+repr(str(OUT/'private'))+",'public_enabled'=>true]];"
+config="<?php return ['database'=>['path'=>__DIR__.'/../../fixture.sqlite'],'manuals'=>['storage_path'=>"+repr(str(OUT/'private'))+",'public_enabled'=>true,'view_pages_enabled'=>true]];"
 # Fixture-only observation executes when the real endpoint requires its config.
 # The marker is private scratch, never a web route or uploaded artifact.
 config=config.replace('<?php return ', '<?php $fasFixtureConfig = ', 1)+r"""
