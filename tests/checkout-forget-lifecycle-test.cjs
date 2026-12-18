@@ -12,6 +12,7 @@ const details=section('function showSavedCheckoutDetails(', 'function normalizeC
 const shipping=section('async function calculateShipping()', 'function displayCheckoutItems(');
 function fixture() {
     const stored=new Map(),requests=[],alerts=[],events=[],errors=[];
+    let traceSequence=0;
     const old={first_name:'Synthetic',last_name:'Tester',email:'synthetic@example.invalid',phone:'0000000000',address1:'100 Synthetic Street',address2:'',city:'Testville',state:'NV',zip:'89001'};
     const fields=Object.fromEntries(Object.entries(old).map(([k,value])=>[k,{value,focus(){this.focused=true;}}]));
     const form={...fields,elements:fields};
@@ -26,12 +27,23 @@ function fixture() {
         fetch:(url,options)=>new Promise((resolve,reject)=>requests.push({url,options,resolve,reject})),
         getCheckoutItems:()=>[{id:'SYNTHETIC-1',name:'Synthetic fixture',sku:'TEST',price:1,quantity:1}],
         trackCheckoutEvent:(...args)=>events.push(args),alert:message=>alerts.push(message),
+        checkoutRequestTrace() {
+            const request=++traceSequence;
+            return {request,header:'synthetic-trace-request-'+request};
+        },
+        checkoutDiagnostic:(stage,method,details)=>{
+            events.push([stage,method,details]);
+            if(stage==='shipping_failed') {
+                assert.equal(Object.hasOwn(details,'error'),false);
+                errors.push([stage,method,details]);
+            }
+        },
         logCheckoutError:(...args)=>errors.push(args),console:{error(){}},
         updateCheckoutSummary(){},updatePaymentButtonState(){}
     });
     vm.runInContext(quoteDeclarations+declarations+details+shipping+
         '\nglobalThis.api={calculateShipping,forgetCheckoutDetails,invalidateShippingSelection,state:()=>({submittedShippingDetails,quoteId:applePayShippingQuoteId,quoteSnapshot:applePayShippingQuoteSnapshot,selectedShippingRate})};',context,{timeout:1000});
-    function snapshot() {return JSON.parse(JSON.stringify({stored:Object.fromEntries(stored),fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value])),state:context.api.state(),noticeHidden:node('saved-checkout-details').hidden,quoteDisplay:node('shipping-options-card').style.display,buttonDisabled:node('calculate-shipping-btn').disabled,buttonHtml:node('calculate-shipping-btn').innerHTML,alerts,errors:errors.length}));}
+    function snapshot() {return JSON.parse(JSON.stringify({stored:Object.fromEntries(stored),fields:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value])),state:context.api.state(),noticeHidden:node('saved-checkout-details').hidden,quoteDisplay:node('shipping-options-card').style.display,buttonDisabled:node('calculate-shipping-btn').disabled,buttonHtml:node('calculate-shipping-btn').innerHTML,alerts,errors:errors.length,issue:errors.at(-1)?.[2].issue}));}
     function reply(index,label) {requests[index].resolve({json:async()=>({success:true,shipping_quote:label,rates:[{total_charge:1,courier_id:'synthetic',courier_name:'Synthetic',service_name:'Fixture',delivery_time_text:'Fixture'}]})});}
     return {api:context.api,stored,fields,requests,snapshot,reply};
 }
@@ -94,7 +106,7 @@ function freshResult(f,label) {
         else f.requests[0].resolve({json:async()=>({success:false,error:'Synthetic unavailable'})});
         await pending;const s=f.snapshot();
         check(s.alerts.length===1,'current '+outcome+' still alerts');
-        check(s.errors===(outcome==='error'?1:0),'current '+outcome+' preserves logging');
+        check(s.errors===1&&s.issue===(outcome==='error'?'transport':'rejected'),'current '+outcome+' preserves the right diagnostic');
         check(!s.buttonDisabled,'current '+outcome+' releases button');
         check(s.state.quoteId===null&&s.quoteDisplay==='none','current '+outcome+' leaves no quote');
     }
