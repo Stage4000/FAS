@@ -11,6 +11,7 @@ use FAS\Payments\ApplePayFactory;
 require_once __DIR__ . '/../src/payments/GooglePayContext.php';
 use FAS\Payments\GooglePayContext;
 use FAS\Payments\CheckoutProblem;
+require_once __DIR__ . '/../includes/checkout-diagnostics.php';
 
 $id = '';
 try {
@@ -46,6 +47,7 @@ try {
     if (!in_array($action, ['create', 'capture', 'status', 'abandon'], true)) {
         throw new CheckoutProblem('invalid_action', 'Invalid payment action.', 400);
     }
+    \FAS\CheckoutDiagnostics\Trace::start('google_pay', $action);
     // A kill switch stops new charges, but must not prevent read-only reconciliation.
     if (in_array($action, ['create', 'capture'], true) && !GooglePayContext::allowed()) {
         throw new CheckoutProblem('disabled', 'Google Pay is not available for this checkout.', 403);
@@ -62,6 +64,7 @@ try {
             throw new CheckoutProblem($limit['status']===429?'rate_limited':'temporarily_unavailable', fas_security_message($limit), $limit['status']);
         }
     });
+    \FAS\CheckoutDiagnostics\Trace::mark('wallet_service');
     if ($action === 'create') {
         $quoteKey = is_string($input['shipping_quote'] ?? null) ? $input['shipping_quote'] : '';
         $quote = $_SESSION['fas_applepay_quotes'][$quoteKey] ?? null;
@@ -75,8 +78,11 @@ try {
     } else {
         $result = $service->status($id, $owner);
     }
+    \FAS\CheckoutDiagnostics\Trace::mark('wallet_result', $result['order_id'] ?? null);
+    \FAS\CheckoutDiagnostics\Trace::issue((string)($result['state'] ?? 'other'));
     echo json_encode($result, JSON_THROW_ON_ERROR);
 } catch (CheckoutProblem $e) {
+    \FAS\CheckoutDiagnostics\Trace::issue($e->reason);
     if ($e->httpStatus === 429) {
         $hasRetry = false;
         foreach (headers_list() as $header) if (stripos($header, 'Retry-After:') === 0) $hasRetry = true;
@@ -85,6 +91,7 @@ try {
     http_response_code($e->httpStatus);
     echo json_encode(['ok' => false, 'code' => $e->reason, 'error' => $e->getMessage(), 'attempt_id' => $id]);
 } catch (Throwable $e) {
+    \FAS\CheckoutDiagnostics\Trace::issue($e instanceof \FAS\Payments\PayPalFailure ? 'provider_error' : 'exception');
     // No raw wallet tokens, billing data, credentials or customer details in the error response/log.
     $safeId = preg_replace('/[^a-f0-9]/', '', $id);
     error_log('Google Pay failure attempt=' . $safeId . ' type=' . get_class($e)

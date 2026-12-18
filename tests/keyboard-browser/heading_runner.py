@@ -135,6 +135,47 @@ GALLERY_INDEX_DECLARATION = b'// Select the displayed hero, not the first stored
 GALLERY_FOCUS_SHA256 = '47fb898d2b529eceb109a6b0997d85befc2aac3fc13a2263eeb050ab6e7d07ca'
 
 
+# This is a test-fixture adapter, not a change to the accepted runtime tree.
+# Both full page identities and both checkout-only reverse edits are exact.
+LIVE_CHECKOUT_PRODUCT_SHA256 = 'fb0ce83a48bfe12f98d3eb1929a954dbea2a02c126c2ae1748a8be7af6d06a4a'
+LIVE_CHECKOUT_PRODUCT_DELTAS = (
+    (b'$priceInfo = getProductEffectivePrice($product);\n', b"$priceInfo = getEffectivePrice(\n    (float) $product['price'],\n    !empty($product['sale_price']) ? (float) $product['sale_price'] : null\n);\n"),
+    (b'                            <select class="form-select form-select-sm" name="state" id="product-estimate-state" autocomplete="address-level1" required>\n                                <?php require __DIR__ . \'/includes/us-state-options.php\'; ?>\n                            </select>\n', b'                            <input type="text" class="form-control form-control-sm text-uppercase" id="product-estimate-state" name="state" maxlength="2" placeholder="OR" autocomplete="address-level1">\n'),
+)
+
+
+def restore_pre_live_checkout_product(data):
+    if sha256(data) != LIVE_CHECKOUT_PRODUCT_SHA256:
+        raise ValueError('Exact live checkout product source required')
+    for new, previous in LIVE_CHECKOUT_PRODUCT_DELTAS:
+        if data.count(new) != 1:
+            raise ValueError('Exact checkout-only product edit required')
+        data = data.replace(new, previous, 1)
+    if sha256(data) != GALLERY_FOCUS_SHA256:
+        raise ValueError('Checkout fixture restoration differs from the reviewed gallery source')
+    return data
+
+
+LIVE_CHECKOUT_CART_SHA256 = '70e1ebb8777af67a94377dfc6d5b237b65f409da448f7ce10b32c757a1606b59'
+LIVE_CHECKOUT_CART_PREIMAGE_SHA256 = '3a0582b94aced2bae6000b3de9ca713efda19ab8abc217e6fdd819116211c46f'
+LIVE_CHECKOUT_CART_DELTAS = (
+    (b'<select class="form-select form-select-sm" name="state" id="cart-estimate-state" autocomplete="address-level1" required>\n    <?php require __DIR__ . \'/includes/us-state-options.php\'; ?>\n</select>\n', b'<input type="text" class="form-control form-control-sm text-uppercase" id="cart-estimate-state" name="state" maxlength="2" placeholder="OR" autocomplete="address-level1">\n'),
+    (b'<div id="cart-price-review" class="container alert alert-warning" role="status" hidden></div><script src="/public/js/cart-pricing.js"></script><script>\n', b'<script>\n'),
+)
+
+
+def restore_pre_live_checkout_cart(data):
+    if sha256(data) != LIVE_CHECKOUT_CART_SHA256:
+        raise ValueError('Exact live checkout cart source required')
+    for new, previous in LIVE_CHECKOUT_CART_DELTAS:
+        if data.count(new) != 1:
+            raise ValueError('Exact checkout-only cart edit required')
+        data = data.replace(new, previous, 1)
+    if sha256(data) != LIVE_CHECKOUT_CART_PREIMAGE_SHA256:
+        raise ValueError('Cart fixture restoration differs from its reviewed preimage')
+    return data
+
+
 def restore_pre_gallery_focus(data):
     if sha256(data) != GALLERY_FOCUS_SHA256:
         raise ValueError('Exact reviewed thumbnail focus source required')
@@ -148,6 +189,8 @@ def restore_pre_gallery_focus(data):
 
 
 def restore_pre_gallery_selection(data):
+    if sha256(data) == LIVE_CHECKOUT_PRODUCT_SHA256:
+        data = restore_pre_live_checkout_product(data)
     if sha256(data) == GALLERY_FOCUS_SHA256:
         data = restore_pre_gallery_focus(data)
     data = shipping_identity.restore('product.php', data)
@@ -260,6 +303,10 @@ def restore_pre_responsive_hero(data):
 
 
 def heading_identity_bytes(path, data):
+    if path == 'product.php' and sha256(data) == LIVE_CHECKOUT_PRODUCT_SHA256:
+        data = restore_pre_live_checkout_product(data)
+    if path == 'cart.php' and sha256(data) == LIVE_CHECKOUT_CART_SHA256:
+        data = restore_pre_live_checkout_cart(data)
     if path == 'product.php' and sha256(data) == GALLERY_FOCUS_SHA256:
         data = restore_pre_gallery_focus(data)
     if path == 'public/css/style.css' and sha256(data) == NAVBAR_PALETTE_SHA256:
@@ -459,6 +506,10 @@ def decode_manifest(manifest):
 def verify_candidate(manifest, candidate):
     # Bind actual reviewed sources before historical copy normalization.
     historical = {'product.php': 'e0283b86a81c7c5631f556f7671abe5ae838e7e475772990ea39b437dae8af03', 'cart.php': '31408066a41b8b31820f059059ff07e5647ede30083c3d7bbdec612bcda37b70'}
+    candidate = {p: restore_pre_live_checkout_product(b) if p == 'product.php' and sha256(b) == LIVE_CHECKOUT_PRODUCT_SHA256 else b
+                 for p, b in candidate.items()}
+    candidate = {p: restore_pre_live_checkout_cart(b) if p == 'cart.php' and sha256(b) == LIVE_CHECKOUT_CART_SHA256 else b
+                 for p, b in candidate.items()}
     candidate = {p: shipping_identity.later_heading_preimage(p,b) for p,b in candidate.items()}
     for entry in manifest['files']:
         path = entry['path']
