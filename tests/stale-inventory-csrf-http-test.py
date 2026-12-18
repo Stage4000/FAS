@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory(prefix='fas-coupon-authorization-') as tmp:
                 request('/admin/login.php'); break
             except OSError: time.sleep(.05)
         else: raise RuntimeError('Local PHP server did not start')
-        payload={'action':'create_coupon_campaign','discount':'5','campaign_code':'SYNTHSTOCK5','max_uses':'10','expires_at':'2030-01-01T12:00'}
+        payload={'action':'create_coupon_campaign','discount':'5','campaign_code':'SYNTHSTOCK5','max_uses':'10','expires_at':'2030-01-01T12:00','expires_timezone':'UTC'}
         before=snapshot();status,_,_=request(data=payload)
         check(status==302 and snapshot()==before,'Anonymous mutation remains blocked',status=status)
         admin=client();ok,csrf=login(admin);check(ok,'Real authentication accepts synthetic admin')
