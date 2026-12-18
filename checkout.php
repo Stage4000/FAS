@@ -157,6 +157,7 @@ require_once __DIR__ . '/includes/header.php';
                     <h4 class="mb-4">Order Summary</h4>
                     
                     <!-- Cart Items -->
+                    <p id="checkout-price-updated" class="alert alert-info small" role="status" hidden>One or more item prices changed. This checkout shows the current prices. Review the updated total before paying.</p>
                     <div id="checkout-items" class="mb-4">
                         <!-- Items will be loaded here -->
                     </div>
@@ -615,8 +616,9 @@ async function validateCartItems() {
     if (items.length === 0) return true;
 
     const invalidItems = [];
+    const prices = new Map();
 
-    // Check each checkout item still exists and is active.
+    // Check public catalog availability and current prices before enabling payment.
     for (const item of items) {
         try {
             const response = await fetch(`/api/product-check.php?id=${encodeURIComponent(item.id)}`);
@@ -626,8 +628,14 @@ async function validateCartItems() {
                 return false;
             }
 
-            if (!data.exists || !data.active) {
+            if (!data.exists || !data.active || data.purchasable === false) {
                 invalidItems.push(item);
+            } else {
+                if (!Number.isSafeInteger(data.unit_price_cents) || data.unit_price_cents < 0) {
+                    alert('The current item price could not be checked. Reload checkout before paying.');
+                    return false;
+                }
+                prices.set(item, data.unit_price_cents / 100);
             }
         } catch (error) {
             console.error('Error validating product:', item.id, error);
@@ -663,6 +671,19 @@ async function validateCartItems() {
         displayCheckoutItems();
     }
 
+    let pricesChanged = false;
+    for (const item of getCheckoutItems()) {
+        if (!prices.has(item)) continue;
+        const currentPrice = prices.get(item);
+        if (item.price !== currentPrice) {
+            item.price = currentPrice;
+            pricesChanged = true;
+        }
+    }
+    if (pricesChanged) {
+        const notice = document.getElementById('checkout-price-updated');
+        if (notice) notice.hidden = false;
+    }
     return true;
 }
 

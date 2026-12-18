@@ -10,9 +10,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
 }
 
 header('Content-Type: application/json');
+header('Cache-Control: private, no-store');
 
 require_once __DIR__ . '/../src/config/Database.php';
 require_once __DIR__ . '/../src/models/Product.php';
+require_once __DIR__ . '/../includes/sale-helper.php';
 
 use FAS\Config\Database;
 use FAS\Models\Product;
@@ -48,10 +50,15 @@ try {
         exit;
     }
     
-    echo json_encode([
-        'exists' => true,
-        'active' => (bool)$product['is_active']
-    ]);
+    $result = ['exists' => true, 'active' => (bool)$product['is_active']];
+    $result['purchasable'] = $result['active'] && !empty($product['show_on_website']);
+    if ($result['purchasable']) {
+        $price = function_exists('getProductEffectivePrice')
+            ? getProductEffectivePrice($product)
+            : getEffectivePrice((float)$product['price'], !empty($product['sale_price']) ? (float)$product['sale_price'] : null);
+        $result['unit_price_cents'] = (int) round((float)$price['effective_price'] * 100);
+    }
+    echo json_encode($result);
     
 } catch (Exception $e) {
     error_log('Product check API error: ' . $e->getMessage());
