@@ -29,14 +29,14 @@ if h.sha256(product) == h.LIVE_CHECKOUT_PRODUCT_SHA256:
 cart = (ROOT / 'cart.php').read_bytes()
 if h.sha256(cart) == h.LIVE_CHECKOUT_CART_SHA256:
     prior_cart = h.restore_pre_live_checkout_cart(cart)
-    check(h.sha256(prior_cart) == h.LIVE_CHECKOUT_CART_PREIMAGE_SHA256)
+    check(h.sha256(prior_cart) == h.storage_identity.LIVE_CHECKOUT_CART_PREIMAGE_SHA256)
     check(h.heading_identity_bytes('cart.php', cart) == h.heading_identity_bytes('cart.php', prior_cart))
     rejected(lambda: h.restore_pre_live_checkout_cart(cart + b'changed'))
-    saved_hash = h.LIVE_CHECKOUT_CART_PREIMAGE_SHA256
+    saved_hash = h.storage_identity.LIVE_CHECKOUT_CART_PREIMAGE_SHA256
     try:
-        h.LIVE_CHECKOUT_CART_PREIMAGE_SHA256 = '0' * 64
+        h.storage_identity.LIVE_CHECKOUT_CART_PREIMAGE_SHA256 = '0' * 64
         rejected(lambda: h.restore_pre_live_checkout_cart(cart))
-    finally: h.LIVE_CHECKOUT_CART_PREIMAGE_SHA256 = saved_hash
+    finally: h.storage_identity.LIVE_CHECKOUT_CART_PREIMAGE_SHA256 = saved_hash
 previous = h.restore_pre_gallery_selection(product)
 check(h.sha256(previous) == h.SHARE_FIXED_SHA256 == h.GALLERY_PREIMAGE_SHA256)
 check(h.heading_identity_bytes('product.php', product) == h.heading_identity_bytes('product.php', previous))

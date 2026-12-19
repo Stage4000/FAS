@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "750d24ebb8096003ede39feae1797efc01a63b8a",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "cc6c417530f97eb764eadd9968760c3fc4a180e4",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "4dda739dabeabed7b682939b5b2e29589806b09a",
+    "tests/manuals/browser/reviewed_repository.py": "e9c208eded8f4ae2c293dc86cb2b1decfe415b94",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -508,7 +508,7 @@
     "tests/checkout-sitewide-sale-test.php": "2380022937c713f6b84420c1a8910a4357b9f4a8",
     "tests/free-shipping-destination-api-test.py": "9e45e8336a7b005cf190a1d00412cca5f8b757d0",
     "tests/paypal-client-test.cjs": "a788a8579854495ace7408efb334c84394ce4cbc",
-    "tests/product-gallery-identity-test.py": "7fbea6cbafa6e31a134b5935c1f2fc006c377b9b",
+    "tests/product-gallery-identity-test.py": "389102970734d9df2731442b74ec76ed57b565f5",
     "tests/keyboard-browser/storage_identity.py": "8abc10d55094aa8edf196f7a8217b2c308267b50"
   },
   "allowed_changes": {

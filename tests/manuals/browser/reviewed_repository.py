@@ -419,7 +419,7 @@ CHECKOUT_PARITY = {
     'tests/keyboard-browser/heading_runner.py': ('8abca8a56c4bdaec3a9f25ba8863c9a6fbd34669', '096836b11bc4ceb0c39e0ccca3218ecf6dd2ff92'),
     'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', 'c2f4ebc359ef3eb072ddd4afc68fee26434346e7'),
     'tests/paypal-client-test.cjs': ('cc5b490c022d12ad7ccce94a48e5b35d298b58f9', 'a788a8579854495ace7408efb334c84394ce4cbc'),
-    'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', '7fbea6cbafa6e31a134b5935c1f2fc006c377b9b'),
+    'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', '389102970734d9df2731442b74ec76ed57b565f5'),
 }
 
 
