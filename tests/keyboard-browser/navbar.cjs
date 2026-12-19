@@ -251,6 +251,7 @@ async function main() {
     ];
     const selectors = [
         '.navbar .nav-link[href="/"]', '.navbar .nav-link[href="/products"]',
+        '.navbar .nav-link[href="/manuals/"]', '.navbar .nav-link[href="/blog"]',
         '.navbar .nav-link[href="/about"]', '.navbar .nav-link[href="/contact"]',
         '.navbar .nav-link[href="/cart"]', '.navbar .nav-link[aria-label="Facebook"]',
         '.navbar .nav-link[aria-label="Instagram"]', '.navbar .nav-link[aria-label="TikTok"]', '#navbarThemeToggle',
@@ -341,7 +342,7 @@ async function main() {
             };
             try {
                 assert.equal((await page.goto(origin + '/', {waitUntil: 'networkidle'})).status(), 200);
-                assert.equal(await page.locator('.navbar .nav-link').count(), selectors.length, 'real header has nine controls');
+                assert.equal(await page.locator('.navbar .nav-link').count(), selectors.length, 'real header has the exact expected number of controls');
                 assert.equal(await page.locator('.navbar [data-bs-toggle="dropdown"]').count(), 0, 'fixture does not invent dropdowns');
                 row.initialTheme = await page.locator('html').getAttribute('data-theme') || 'light';
                 assert.equal(row.initialTheme, javaScriptEnabled ? colorScheme : 'light');
@@ -492,7 +493,7 @@ async function main() {
             scope: 'synthetic real-header focus, rendered outline samples, collapse and Products/back navigation',
             limits: ['not production or native Windows high-contrast acceptance',
                 'no eBay categories, social destinations, About/Contact/Cart pages or form submissions',
-                'brand/toggler are traversed; the nine .nav-link controls are the outline acceptance scope',
+                'brand/toggler are traversed; all eleven .nav-link controls are the outline acceptance scope',
                 'no mobile no-JS collapse or theme interaction claim'],
             test_source_sha256: Object.fromEntries(['run.py', 'check.cjs', 'navbar.cjs', 'navbar-unit-test.cjs'].map(name =>
                 [name, digest(fs.readFileSync(path.join(__dirname, name)))])),
