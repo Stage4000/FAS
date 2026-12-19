@@ -1,5 +1,6 @@
 """Synthetic constructor and HTTP regressions with a strict fixture-only open_basedir."""
 from pathlib import Path
+import http.cookiejar
 import json
 import os
 import secrets
@@ -123,13 +124,16 @@ with (OUT / 'server.log').open('w') as log:
             print(result.stdout, end='', flush=True)
             check(result.returncode == 0, name+' passes with display_errors on and unchanged strict open_basedir')
             if name == 'http-test.py':
-                check(not errors.exists() or errors.read_text() == '', 'All 51 baseline HTTP checks leave a completely clean PHP error log')
-        # Six intentional 503s in the range suite must log only the controlled
-        # application integrity error, never a PHP filesystem/header warning.
+                check(not errors.exists() or errors.read_text() == '', 'Baseline HTTP checks leave a completely clean PHP error log')
+        # Three intentional 503s on the authenticated route must log only the
+        # controlled integrity rejection. Anonymous originals never read storage.
         lines = errors.read_text().splitlines() if errors.exists() else []
-        check(len(lines) == 6 and all(line.endswith(('Manual PDF unavailable: The stored PDF failed its integrity check.',
-              'Private PDF unavailable: The stored PDF failed its integrity check.')) for line in lines),
-              'Range suite logs only its six intentional integrity failures, with no PHP warnings')
+        check(len(lines) == 3 and all(line.endswith(
+              'Private PDF unavailable: The stored PDF failed its integrity check.') for line in lines),
+              'Range suite logs exactly three private integrity failures, with no PHP warnings')
+        opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        with opener.open(base+'/fixture-login.php',timeout=10) as login:
+            check(login.status==200,'Synthetic administrator session established for private original probes')
         config = OUT / 'site/src/config/config.php'
         original = config.read_text()
         reload=FixtureConfigReload(OUT,base)
@@ -138,20 +142,20 @@ with (OUT / 'server.log').open('w') as log:
                 reload.apply(original.replace(repr(str(OUT / 'private')), repr(storage)),case)
                 reload.before_request()
                 try:
-                    response = urllib.request.urlopen(urllib.request.Request(base+'/manuals/file.php?id=1', headers={'Range':'bytes=0-7'}), timeout=10)
+                    response = opener.open(urllib.request.Request(base+'/admin/manuals-file.php?id=1', headers={'Range':'bytes=0-7'}), timeout=10)
                 except urllib.error.HTTPError as error:
                     response = error
                 with response:
                     body=response.read()
-                    reload.observe((response.status,dict(response.headers),body),'boolean_true',storage,'file')
+                    reload.observe((response.status,dict(response.headers),body),'boolean_true',storage,'private_file')
                     check(response.status == 503 and body == b'The PDF is temporarily unavailable.'
                           and response.headers.get('Content-Range') is None,
                           'Invalid storage configuration fails cleanly without PDF/warning bytes: '+storage)
         finally:
             reload.apply(original,'storage_restore');reload.before_request()
-            with urllib.request.urlopen(urllib.request.Request(base+'/manuals/file.php?id=1',headers={'Range':'bytes=0-7'}),timeout=10) as response:
-                body=response.read();reload.observe((response.status,dict(response.headers),body),'boolean_true',OUT/'private','file')
-                assert response.status==206 and body==(OUT/'synthetic-workshop.pdf').read_bytes()[:8],'Restored storage must serve exact public range'
+            with opener.open(urllib.request.Request(base+'/admin/manuals-file.php?id=1',headers={'Range':'bytes=0-7'}),timeout=10) as response:
+                body=response.read();reload.observe((response.status,dict(response.headers),body),'boolean_true',OUT/'private','private_file')
+                assert response.status==206 and body==(OUT/'synthetic-workshop.pdf').read_bytes()[:8],'Restored storage must serve exact authenticated range'
         content = errors.read_text() if errors.exists() else ''
         check('Warning:' not in content and 'headers already sent' not in content and 'open_basedir restriction' not in content,
               'Invalid configuration responses contain only controlled application errors in the log')
@@ -166,4 +170,4 @@ with (OUT / 'server.log').open('w') as log:
 (OUT / 'open-basedir-results.json').write_text(json.dumps({'passed':len(checks),'checks':checks,'fixture':str(OUT),
     'restrictions':{'open_basedir':str(OUT),'display_errors':1,'allow_url_fopen':0,'disable_functions':disabled},
     'source':str(source),'scope':'Synthetic CLI and loopback HTTP only; no browser or production changes'}, indent=2))
-print(len(checks), 'strict open_basedir checks passed, including existing 51 + 103 HTTP checks. Evidence:', OUT)
+print(len(checks), 'strict open_basedir checks passed, including both nested HTTP suites. Evidence:', OUT)

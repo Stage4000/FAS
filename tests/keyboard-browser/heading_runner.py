@@ -713,6 +713,23 @@ def browser_form_readiness(variant, source):
     return result
 
 
+def browser_manuals_link(variant, source, runtime_footer):
+    # Compare heading geometry with the same reviewed navigation in every
+    # rendered fixture. Historical identity still verifies the old bytes first.
+    path = 'includes/footer.php'
+    footer = source[path]
+    if sha256(footer) != FORM_COMPARISON_HASHES[variant][path][1]:
+        raise ValueError('Exact form-ready historical footer required: ' + variant)
+    if sha256(runtime_footer) != shipping_identity.MANUALS_FOOTER_SHA256:
+        raise ValueError('Exact current Manuals footer required')
+    link = shipping_identity.MANUALS_FOOTER_LINE
+    before = b'                        <li><a href="/products" class="text-white-50 text-decoration-none">Shop All Products</a></li>\n'
+    after = b'                        <li><a href="/products/motorcycle" class="text-white-50 text-decoration-none">Motorcycle Parts</a></li>\n'
+    if footer.count(before + after) != 1 or link in footer or runtime_footer.count(before + link + after) != 1:
+        raise ValueError('Exact footer link placement required')
+    return dict(source, **{path: footer.replace(before + after, before + link + after, 1)})
+
+
 def run_heading_variants(root, site, origin, assets, output):
     suite = root / 'tests/keyboard-browser'
     manifest = json.loads((suite / 'heading-sources.json').read_text())
@@ -728,6 +745,7 @@ def run_heading_variants(root, site, origin, assets, output):
         'cart-parent-restored': browser_form_readiness('cart-parent-restored', restored),
         'residual-restored': browser_form_readiness('residual-restored', residual_restoration(controls)),
     }
+    visual_controls = {v: browser_manuals_link(v, source, runtime_candidate['includes/footer.php']) for v, source in browser_controls.items()}
     heading_output = output / 'headings'
     heading_output.mkdir()
     reports = {}; failures = []
@@ -748,6 +766,7 @@ def run_heading_variants(root, site, origin, assets, output):
                 'notification_baseline_sha256': {p: sha256(browser_baseline[p]) for p in NOTIFICATION_BASELINE_HASHES},
                 'form_readiness_sha256': {v: {p: sha256(source[p]) for p in FORM_READINESS_ANCHORS}
                                           for v, source in browser_controls.items()},
+                'manuals_link_comparison_sha256': {v: sha256(source['includes/footer.php']) for v, source in visual_controls.items()},
                 'synthetic_seed_sha256': sha256(seed),
                 'checkout':verify_checkout(root),
                 'test_sha256': {str(p.relative_to(root)): sha256(p.read_bytes()) for p in suite.iterdir() if p.is_file()},
@@ -759,7 +778,7 @@ def run_heading_variants(root, site, origin, assets, output):
                 'scope': 'synthetic local PHP rendering only; no deployment/provider acceptance'}
     actual = {p:(runtime_candidate[p] if p in shipping_identity.LATER_HEADING_BYTES else b) for p,b in candidate.items()}
     try:
-        for variant, source in [('candidate', actual), *browser_controls.items()]:
+        for variant, source in [('candidate', actual), *visual_controls.items()]:
             for path, data in source.items():
                 (site / path).write_bytes(data)
             # SQLite backup API handles journal/WAL state; never copy only a live main DB.

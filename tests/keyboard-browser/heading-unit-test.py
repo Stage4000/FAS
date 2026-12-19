@@ -57,6 +57,14 @@ for variant, source in {
     check(b'enableSavedSearchNotifyForms(content);' in rendered['products.php'])
     check(b'20261121-form-ready' in rendered['includes/footer.php'])
     check((h.GBP_FOOTER_LINE in rendered['includes/footer.php']) == (variant == 'cart-parent-restored'))
+    public_link = h.shipping_identity.MANUALS_FOOTER_LINE
+    same_shell = h.browser_manuals_link(variant, rendered, runtime['includes/footer.php'])
+    check({p for p in rendered if same_shell[p] != rendered[p]} == {'includes/footer.php'})
+    check(same_shell['includes/footer.php'].count(public_link) == 1)
+    check(same_shell['includes/footer.php'].replace(public_link, b'', 1) == rendered['includes/footer.php'])
+    for altered in (same_shell,dict(rendered, **{'includes/footer.php':rendered['includes/footer.php']+b'changed'})):
+        rejected(lambda:h.browser_manuals_link(variant,altered,runtime['includes/footer.php']))
+    rejected(lambda:h.browser_manuals_link(variant,rendered,runtime['includes/footer.php'].replace(public_link,public_link.replace(b'Manuals',b'Other'))))
     for path in h.FORM_READINESS_ANCHORS:
         for bad in [source[path]+b'changed', rendered[path]]:
             rejected(lambda: h.browser_form_readiness(variant, dict(source, **{path: bad})))

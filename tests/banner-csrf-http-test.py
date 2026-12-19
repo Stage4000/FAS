@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory(prefix='fas-banner-request-') as tmp:
                 request('/admin/login.php'); break
             except OSError: time.sleep(.05)
         else: raise RuntimeError('Local PHP server did not start')
-        payload={'action':'create','message':'Synthetic new banner','bg_color':'info','text_color':'white','is_active':'1','is_dismissible':'1'}
+        payload={'action':'create','message':'Synthetic new banner','bg_color':'info','text_color':'white','is_active':'1','is_dismissible':'1','schedule_timezone':'UTC'}
         status,_,_=request(data=payload)
         check(status==302,'Anonymous mutation remains blocked',status=status)
         admin=client();ok,csrf=login(admin);check(ok,'Real authentication accepts synthetic admin')
