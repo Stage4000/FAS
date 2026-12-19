@@ -117,7 +117,7 @@ LATER_MAIN = {
     'tests/manuals/open-basedir-test.py': ('d11b25ea2f0910174e03ab979617bf0e7d991657', '9467e4707fb093aad4b75617822ecd02733a2e2b'),
     'tests/manuals/http-test.py': ('6f567d8620ed5539b3695aa0d530d58a5260b3df', '42183f78ac71c7487c0010fa64a32cad6b759368'),
     'tests/manuals/browser/fullsite-check.cjs': ('a25a99400363dbce57c18e534021feac78d6fb31', '00a7683b59282a607981511f4e9b7650e72b346a'),
-    '.github/workflows/manual-reader-browser.yml': ('986e6e55c67549df3308c5487d4fc81674683d4e', 'bb1c824893c139ca26e44bc4bd04aa952411be5b'),
+    '.github/workflows/manual-reader-browser.yml': ('986e6e55c67549df3308c5487d4fc81674683d4e', '29006230c15fec36c3bb13272282c3a57b8d8d69'),
     'tests/stale-inventory-csrf-http-test.py': ('b8026c225f21bd37615fc9ef939c96dfdfc81c63', '101597374abaf14b8c8a5c2622aa84a6caa4a4e8'),
     'tests/manuals/prepare-fixture.py': ('855b98ba3e76c549bcd18489db8478d24d053d1b', '57c0cd9c2e2c3607c4048029df876b727f1b9486'),
     'tests/banner-input-validation-http-test.py': ('6c8e5274bce727af794fdfbf21d7f17afa995139', '49eebfdf3c8e0b4ed3afcd36b59f03efd4e52a5f'),
@@ -391,6 +391,7 @@ def tree_hash(entries):
 
 # Exact FAS deployed checkout parity plus its narrowly reviewed fixtures.
 CHECKOUT_PARITY = {
+    'tests/keyboard-browser/storage_identity.py': ('38da96168a315f18613c3e02e9a48176b879138f', '8abc10d55094aa8edf196f7a8217b2c308267b50'),
     'tests/admin-product-browser/run.py': ('70dd938696cd6ab1b0ea3e83fc1dc3444066a6ac', '1fffde2f57c792adedca0a142b810f94925b2739'),
     'api/applepay.php': ('0d6f1071e86ae6e93e3988bb1bc9317ff4f2f992', 'a21ad42b642a5d1d46951ee85df0507f247a3f8b'),
     'api/googlepay.php': ('1cfd7a11155ada2388e631dfe84aa5ea39b7ed7f', '10fca849b71aaf65220f7ea0929a2ddc171849b6'),
@@ -415,7 +416,7 @@ CHECKOUT_PARITY = {
     'tests/checkout-sitewide-sale-test.php': (None, '2380022937c713f6b84420c1a8910a4357b9f4a8'),
     'tests/free-shipping-destination-api-test.py': ('7461b88e9cf1cf1d04cd16c61e0ec999a0a7ac52', '9e45e8336a7b005cf190a1d00412cca5f8b757d0'),
     'tests/keyboard-browser/heading-unit-test.py': ('70da678b68116b966fc93d9e3cbb62fe3a483fd0', '51daee7cb85f2c022c867ee095eac1dd3ca7c2b9'),
-    'tests/keyboard-browser/heading_runner.py': ('8abca8a56c4bdaec3a9f25ba8863c9a6fbd34669', 'abd94e04c210fb7543d4d4c701e7dbaf90f4f8e8'),
+    'tests/keyboard-browser/heading_runner.py': ('8abca8a56c4bdaec3a9f25ba8863c9a6fbd34669', '096836b11bc4ceb0c39e0ccca3218ecf6dd2ff92'),
     'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', 'c2f4ebc359ef3eb072ddd4afc68fee26434346e7'),
     'tests/paypal-client-test.cjs': ('cc5b490c022d12ad7ccce94a48e5b35d298b58f9', 'a788a8579854495ace7408efb334c84394ce4cbc'),
     'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', '7fbea6cbafa6e31a134b5935c1f2fc006c377b9b'),

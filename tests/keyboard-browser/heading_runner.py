@@ -156,24 +156,8 @@ def restore_pre_live_checkout_product(data):
     return data
 
 
-LIVE_CHECKOUT_CART_SHA256 = '70e1ebb8777af67a94377dfc6d5b237b65f409da448f7ce10b32c757a1606b59'
-LIVE_CHECKOUT_CART_PREIMAGE_SHA256 = '3a0582b94aced2bae6000b3de9ca713efda19ab8abc217e6fdd819116211c46f'
-LIVE_CHECKOUT_CART_DELTAS = (
-    (b'<select class="form-select form-select-sm" name="state" id="cart-estimate-state" autocomplete="address-level1" required>\n    <?php require __DIR__ . \'/includes/us-state-options.php\'; ?>\n</select>\n', b'<input type="text" class="form-control form-control-sm text-uppercase" id="cart-estimate-state" name="state" maxlength="2" placeholder="OR" autocomplete="address-level1">\n'),
-    (b'<div id="cart-price-review" class="container alert alert-warning" role="status" hidden></div><script src="/public/js/cart-pricing.js"></script><script>\n', b'<script>\n'),
-)
-
-
-def restore_pre_live_checkout_cart(data):
-    if sha256(data) != LIVE_CHECKOUT_CART_SHA256:
-        raise ValueError('Exact live checkout cart source required')
-    for new, previous in LIVE_CHECKOUT_CART_DELTAS:
-        if data.count(new) != 1:
-            raise ValueError('Exact checkout-only cart edit required')
-        data = data.replace(new, previous, 1)
-    if sha256(data) != LIVE_CHECKOUT_CART_PREIMAGE_SHA256:
-        raise ValueError('Cart fixture restoration differs from its reviewed preimage')
-    return data
+LIVE_CHECKOUT_CART_SHA256 = storage_identity.LIVE_CHECKOUT_CART_SHA256
+restore_pre_live_checkout_cart = storage_identity.restore_pre_live_checkout_cart
 
 
 def restore_pre_gallery_focus(data):
