@@ -109,8 +109,16 @@ COMPATIBILITY = {
 # Exact already-merged main drift and finite large-original changes.
 # Bind preimages and postimages without admitting other repository changes.
 LATER_MAIN = {
+    'tests/manuals/browser/prepare.py': ('2a739976b909c86d06c7c9dd4f45fbc19af5888a', '6c23414b35dcdc3e17e152bd777848371fca5e9e'),
+    'tests/manuals/browser/fixture-check.py': ('870fd6234b303c64166842aef2a7c0a4640c6a2e', '24911426c4600199c9a4bce82e54d1d1a12aac47'),
+    'tests/manuals/browser/check.cjs': ('41df685d28f55d3a59c6e7fbe18d72f5d1a82f13', 'd204c4cc71a3c4f01c836489d7fa4c14afecd7c8'),
+    'tests/manuals/range-http-test.py': ('47179b700a0b9e849b230943aab11cdd11833820', 'b09429af68a27146758caf145eb4e465d92531c8'),
+    'tests/manuals/open-basedir-test.py': ('d11b25ea2f0910174e03ab979617bf0e7d991657', '9467e4707fb093aad4b75617822ecd02733a2e2b'),
+    'tests/manuals/http-test.py': ('6f567d8620ed5539b3695aa0d530d58a5260b3df', '42183f78ac71c7487c0010fa64a32cad6b759368'),
+    'tests/manuals/browser/fullsite-check.cjs': ('a25a99400363dbce57c18e534021feac78d6fb31', '00a7683b59282a607981511f4e9b7650e72b346a'),
+    '.github/workflows/manual-reader-browser.yml': ('986e6e55c67549df3308c5487d4fc81674683d4e', 'cc1aabd2168e8b832e7aa2adfe41dd6d38db818f'),
     'tests/stale-inventory-csrf-http-test.py': ('b8026c225f21bd37615fc9ef939c96dfdfc81c63', '101597374abaf14b8c8a5c2622aa84a6caa4a4e8'),
-    'tests/manuals/prepare-fixture.py': ('855b98ba3e76c549bcd18489db8478d24d053d1b', 'b876f82e3de828c77d56f07344682b27a6f9f2ea'),
+    'tests/manuals/prepare-fixture.py': ('855b98ba3e76c549bcd18489db8478d24d053d1b', '57c0cd9c2e2c3607c4048029df876b727f1b9486'),
     'tests/banner-input-validation-http-test.py': ('6c8e5274bce727af794fdfbf21d7f17afa995139', '49eebfdf3c8e0b4ed3afcd36b59f03efd4e52a5f'),
     'tests/banner-csrf-http-test.py': ('d7ae700887e1daaf0fc57518f4bdd24606024c33', '8d70e566e3aa971282d3204602438b9bd8779065'),
     'admin/coupons.php': ('d6648193b2b05bf7f1d4affbe3b6160df9d00098', '09d9f00f5203a60b8ed3cb7b08c0bc5c8fd38483'),

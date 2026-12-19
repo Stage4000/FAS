@@ -24,10 +24,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
 
-def client():
-    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect)
+def client(jar):
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), NoRedirect)
 
-admin, anon = client(), client()
+admin_cookies = http.cookiejar.CookieJar()
+admin, anon = client(admin_cookies), client(http.cookiejar.CookieJar())
 checks = []
 def request(path, headers=None, method='GET', who=anon, data=None):
     data = None if data is None else urllib.parse.urlencode(data).encode()
@@ -59,7 +60,7 @@ private = '/admin/manuals-file.php?id=1'
 source = (OUT / 'synthetic-workshop.pdf').read_bytes()
 size = len(source)
 check(request('/fixture-login.php', who=admin)[0] == 200, 'Actual AdminAuth synthetic login')
-for path, who in [(public, anon), (private, admin)]:
+for path, who in [(private, admin)]:
     result = request(path, who=who, headers={'Accept-Encoding': 'gzip'})
     check(result[0] == 200 and result[2] == source and result[1].get('Content-Length') == str(size)
           and 'Content-Range' not in result[1] and safe_headers(result[1]), 'Full response is exact and uncompressed ' + path)
@@ -98,13 +99,18 @@ range_marker = OUT / 'range-normalization-observation.json'
 range_notes = []
 range_probe.write_text("<?php file_put_contents(" + repr(str(range_marker))
     + ",json_encode(['php_version'=>PHP_VERSION,'sapi'=>PHP_SAPI,'case'=>$_GET['probe_case']??null,'range'=>$_SERVER['HTTP_RANGE']??null]));"
-    + "require __DIR__.'/manuals/file.php';")
+    + "require __DIR__.'/admin/manuals-file.php';")
 try:
     for case, fields in PAIRS.items():
         range_marker.unlink(missing_ok=True)
         connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=15)
         try:
-            connection.putrequest('GET', '/fixture-range-normalization.php?id=1&probe_case='+case)
+            endpoint = '/fixture-range-normalization.php?id=1&probe_case='+case
+            authenticated = urllib.request.Request(BASE+endpoint)
+            admin_cookies.add_cookie_header(authenticated)
+            assert authenticated.get_header('Cookie'), 'Synthetic admin fixture session required'
+            connection.putrequest('GET', endpoint)
+            connection.putheader('Cookie', authenticated.get_header('Cookie'))
             for field in fields:
                 connection.putheader('Range', field)
             connection.endheaders()
@@ -137,7 +143,7 @@ finally:
 pieces = []
 for start in range(0, size, 701):
     end = min(start+700, size-1)
-    result = request(public, {'Range': f'bytes={start}-{end}'})
+    result = request(private, {'Range': f'bytes={start}-{end}'}, who=admin)
     assert result[0] == 206 and len(result[2]) == end-start+1
     pieces.append(result[2])
 check(b''.join(pieces) == source, 'Sequential ranges reconstruct the complete synthetic PDF exactly')
@@ -155,29 +161,32 @@ try:
 finally:
     probe.unlink()
 
-def blocked(path, who, status, label, reloaded=False):
+def blocked(path, who, status, label):
     for method, value in [('GET', 'bytes=0-7'), ('GET', 'bytes=999999999999999999-'), ('HEAD', 'bytes=0-7')]:
-        if reloaded:reload.before_request()
         result = request(path, {'Range': value}, method=method, who=who)
-        if reloaded:reload.observe(result,'boolean_false',OUT/'private','file')
         check(result[0] == status and 'Content-Range' not in result[1] and 'Accept-Ranges' not in result[1]
               and not result[2].startswith(b'%PDF-'), label + ' ' + method + ' ' + value)
 
 blocked(private, anon, 302, 'Anonymous range cannot read private bytes or disclose file length')
+blocked(public, anon, 404, 'Anonymous original never exposes range metadata or PDF bytes')
 config = OUT / 'site/src/config/config.php'
 original_config = config.read_text()
 reload=FixtureConfigReload(OUT,BASE)
 try:
     reload.apply(original_config.replace("'public_enabled'=>true", "'public_enabled'=>false"),'boolean_release')
-    blocked(public, anon, 404, 'Release hold blocks all public range requests',reloaded=True)
+    reload.before_request();catalog=request('/manuals/')
+    reload.observe(catalog,'boolean_false',OUT/'private','catalog')
+    check(catalog[0]==404,'Boolean release hold blocks the public catalog')
+    blocked(public, anon, 404, 'Release hold still denies anonymous original range requests')
     reload.before_request();result=request(private, {'Range':'bytes=0-7'},who=admin)
     reload.observe(result,'boolean_false',OUT/'private','private_file')
     check(result[0] == 206, 'Private authorized range remains available during public release hold')
 finally:
     reload.apply(original_config,'boolean_restore');reload.before_request()
-    result=request(public, {'Range':'bytes=0-7'})
-    reload.observe(result,'boolean_true',OUT/'private','file')
-    assert result[0]==206 and result[2]==source[:8],'Restored release config must serve exact public range'
+    catalog=request('/manuals/')
+    reload.observe(catalog,'boolean_true',OUT/'private','catalog')
+    check(catalog[0]==200,'Boolean release restore restores the public catalog')
+    blocked(public, anon, 404, 'Restored catalog never enables anonymous original range requests')
 
 db_path = OUT / 'site/fixture.sqlite'
 with sqlite3.connect(db_path) as db:
@@ -194,11 +203,11 @@ def save(action, **changes):
 try:
     for rights in ['restricted', 'unverified']:
         save('draft', rights=rights)
-        blocked(public, anon, 404, rights + ' rights block later ranges after an earlier successful range')
+        blocked(public, anon, 404, rights + ' rights do not allow anonymous originals')
         check(request(private, {'Range': 'bytes=0-7'}, who=admin)[0] == 206, 'Administrator retains private preview of ' + rights + ' original')
         save('publish')
     save('withdraw', confirm_withdraw='1')
-    blocked(public, anon, 404, 'Explicit withdrawal blocks subsequent range requests')
+    blocked(public, anon, 404, 'Explicit withdrawal keeps anonymous original ranges denied')
 finally:
     save('publish')
 
@@ -223,14 +232,15 @@ original = stored.read_bytes()
 try:
     # Corrupt only the last byte, outside the requested prefix, without changing length.
     stored.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
-    for path, who in [(public, anon), (private, admin)]:
+    for path, who in [(private, admin)]:
         for method, value in [('GET', 'bytes=0-7'), ('GET', 'bytes=999999999999999999-'), ('HEAD', 'bytes=0-7')]:
             result = request(path, {'Range': value}, method=method, who=who)
             check(result[0] == 503 and 'Content-Range' not in result[1] and not result[2].startswith(b'%PDF-'),
                   'Whole-file integrity precedes range metadata and bytes ' + path + ' ' + method + ' ' + value)
 finally:
     stored.write_bytes(original)
-check(request(public, {'Range': 'bytes=0-7'})[2] == original[:8], 'Untampered original remains readable after integrity test')
+check(request(private, {'Range': 'bytes=0-7'}, who=admin)[2] == original[:8], 'Untampered original remains readable by the administrator after integrity test')
+blocked(public, anon, 404, 'Anonymous originals remain inaccessible after integrity rehearsal')
 
 (OUT / 'range-http-results.json').write_text(json.dumps({'passed': len(checks), 'checks': checks,
     'range_normalization':range_notes,

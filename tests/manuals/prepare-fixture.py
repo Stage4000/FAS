@@ -9,7 +9,7 @@ PHP=os.environ.get('FAS_TEST_PHP','php')
 for folder in ['private','sessions','evidence']:(OUT/folder).mkdir(exist_ok=True)
 for rel in ['src/manuals','manuals','public/vendor/pdfjs-6.5.438']:
     shutil.copytree(ROOT/rel,SITE/rel,dirs_exist_ok=True)
-for rel in ['src/utils/CSRF.php','src/utils/Timezone.php','src/config/Database.php','src/security/ClientIp.php','src/security/SecurityStore.php','admin/auth.php','includes/admin-accounts.php','includes/security.php','includes/manual-reader.php','public/css/manuals.css','public/js/manual-editor.js','public/js/manual-reader.mjs','public/js/manual-reader-loader.mjs']+[str(p.relative_to(ROOT)) for p in (ROOT/'admin').glob('manuals*.php')]:
+for rel in ['src/utils/CSRF.php','src/utils/Timezone.php','src/config/Database.php','src/security/ClientIp.php','src/security/SecurityStore.php','admin/auth.php','includes/admin-accounts.php','includes/security.php','includes/manual-reader.php','public/css/manuals.css','public/js/manual-editor.js','public/js/manual-reader.mjs','public/js/manual-reader-loader.mjs','public/js/manual-view-source.mjs']+[str(p.relative_to(ROOT)) for p in (ROOT/'admin').glob('manuals*.php')]:
     p=SITE/rel;p.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(ROOT/rel,p)
 (SITE/'admin/includes').mkdir(exist_ok=True)
 (SITE/'admin/includes/nav.php').write_text('<nav><a href="/admin/manuals.php">Flip and Strip Admin</a></nav>')

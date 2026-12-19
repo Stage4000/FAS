@@ -12,6 +12,7 @@ on:
       - 'admin/manuals*.php'
       - 'includes/manual-reader.php'
       - 'public/js/manual-reader*.mjs'
+      - 'public/js/manual-view-source.mjs'
       - 'public/css/manuals.css'
       - 'public/vendor/pdfjs-6.5.438/**'
       - 'tests/manuals/**'
@@ -203,6 +204,7 @@ jobs:
             /public/css/manuals.css
             /public/js/manual-editor.js
             /public/js/manual-reader*.mjs
+            /public/js/manual-view-source.mjs
             /public/vendor/pdfjs-6.5.438/
             /scripts/manuals-maintenance.php
             /scripts/manuals-intake-inventory.py
