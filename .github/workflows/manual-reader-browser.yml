@@ -35,6 +35,27 @@ jobs:
           fetch-depth: 60
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /api/applepay.php
+            /api/googlepay.php
+            /api/process-order.php
+            /api/product-check.php
+            /api/shipping-rates.php
+            /cart.php
+            /includes/checkout-diagnostics.php
+            /includes/sale-helper.php
+            /includes/us-state-options.php
+            /public/js/applepay-checkout.js
+            /public/js/cart-pricing.js
+            /public/js/googlepay-checkout.js
+            /src/payments/CheckoutPricing.php
+            /tests/checkout-current-prices-test.cjs
+            /tests/checkout-diagnostics.cjs
+            /tests/checkout-forget-lifecycle-test.cjs
+            /tests/checkout-order-start-test.cjs
+            /tests/checkout-sitewide-sale-test.php
+            /tests/free-shipping-destination-api-test.py
+            /tests/paypal-client-test.cjs
+            /tests/product-gallery-identity-test.py
             /product.php
             /tests/keyboard-browser/heading-unit-test.py
             /index.php
