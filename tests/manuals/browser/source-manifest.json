@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "750d24ebb8096003ede39feae1797efc01a63b8a",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "cc6c417530f97eb764eadd9968760c3fc4a180e4",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "9eb7108009775bbb2a47aad958070e683031b2fc",
+    "tests/manuals/browser/reviewed_repository.py": "18f7043e82f969e3021d03807886219e7bd17cf1",
     "tests/manuals/browser/repository-compatibility-test.py": "87aca10fc24297cd877ec11ad1c692a4ea82f12d",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -487,7 +487,7 @@
     "tests/keyboard-browser/malformed-hydration.cjs": "5802c9e4aded1dd267f9a9daa8fe545a00cec0f1",
     "tests/keyboard-browser/storage-unavailable.cjs": "a7a8d948c2576793e763495209d023aae2b3212f",
     "tests/manuals/large-original-browser-test.cjs": "983e50b52b2983a5dba038a1cd1a079173d92716",
-    "tests/manuals/large-original-test.py": "545799f6b8dcc66ac0ea585f4b58e40f8d0b01a3"
+    "tests/manuals/large-original-test.py": "b1bac6b6825a9e300397b99c7e18e34ddd7f6618"
   },
   "allowed_changes": {
     "admin/index.php": "M",

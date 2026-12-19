@@ -211,7 +211,7 @@ LATER_MAIN = {
     'tests/growth-test.php': ('eb5a5e7adb9a882b8e3e65a502932cff6e565739', '3837bf9f975079a2e138fa5e40d46f60dad6b1bb'),
     'tests/manuals/browser/run.py': ('237538ca151de6aa4c5a15e13e87a440cc7f3d39', 'f9db72a28833273077e4bb834a93a311621c79c4'),
     'tests/manuals/large-original-browser-test.cjs': (None, '983e50b52b2983a5dba038a1cd1a079173d92716'),
-    'tests/manuals/large-original-test.py': (None, '545799f6b8dcc66ac0ea585f4b58e40f8d0b01a3'),
+    'tests/manuals/large-original-test.py': (None, 'b1bac6b6825a9e300397b99c7e18e34ddd7f6618'),
     'tests/manuals/range-test.php': ('3c00defd330a8182c2aad84de2d60eba89826111', 'f43aef715ad3427bd89fafc3b33f87a518c2b85a'),
     'tests/manuals/upload-storage-test.php': ('27cecd0cba20de878b2aff7cae45959131c863e0', 'b7972750034798783f49cc7e65bfda5af133e23a'),
 }
