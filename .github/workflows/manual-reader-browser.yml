@@ -35,6 +35,10 @@ jobs:
           fetch-depth: 60
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /tests/keyboard-browser/heading-policy-test.cjs
+            /tests/keyboard-browser/heading-policy.cjs
+            /tests/keyboard-browser/heading.cjs
+            /tests/keyboard-browser/quantity.cjs
             /api/applepay.php
             /api/googlepay.php
             /api/process-order.php

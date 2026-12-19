@@ -19,4 +19,15 @@ function allowedLocalAsset(url,origin,method,type) {
     return !!patterns[type]?.test(url.pathname);
 }
 function allowedCachedType(type) {return ['script','stylesheet','image','font'].includes(type);}
-module.exports = {SEARCH_EMPTY, SEARCH_FULL, allowedCatalogFetch, allowedDocument, allowedLocalAsset, allowedCachedType};
+// Synthetic historical browser lanes receive only their own known product IDs.
+function knownPriceResponse(url, origin, method, type, prices) {
+    if (method !== 'GET' || type !== 'fetch' || url.origin !== origin ||
+        url.pathname !== '/api/product-check.php' || url.hash || url.username || url.password) return null;
+    const match = /^\?id=([1-9][0-9]*)$/.exec(url.search);
+    if (!match || !Object.hasOwn(prices, match[1])) return null;
+    const cents = prices[match[1]];
+    if (!Number.isSafeInteger(cents) || cents < 1) throw new Error('Invalid synthetic price fixture');
+    return {exists: true, active: true, unit_price_cents: cents};
+}
+
+module.exports = {knownPriceResponse, SEARCH_EMPTY, SEARCH_FULL, allowedCatalogFetch, allowedDocument, allowedLocalAsset, allowedCachedType};

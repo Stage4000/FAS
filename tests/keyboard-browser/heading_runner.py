@@ -769,6 +769,25 @@ def browser_manuals_link(variant, source, runtime_footer):
     return dict(source, **{path: footer.replace(before + after, before + link + after, 1)})
 
 
+# Forward only the two reviewed Cart presentation edits into disposable
+# heading controls, retaining their historical headings and invalid-cart warning.
+BROWSER_CART_COMPARISON_HASHES = {'baseline': ('30092f1fe14f4025ca95d119b7f86e468691aa8f38154b326c753d968bc6fc40', '42f0538bf514418445f4edaa8fb3578c9784fbbb3a35eebfb740f290a1c589b7'), 'cart-parent-restored': ('1aa702c9ee4b0ae0c67ad6f3b4cdc0b4a27fb703278aeaea80dec3110fc45db5', '7b042c10e1aba4dd23fb1c6af439bb641a04afae4e4067b984bbcc40b9ce0540'), 'residual-restored': ('968e5ad7eab609ba94ab10c79a7175bd021c71b4c6fb59a5550ad997350e63b0', '42aba7f0005f451499068770b0bb6c45b9341d0221b2caa85422495f93aebb2b')}
+
+
+def browser_checkout_cart(variant, source, runtime_cart):
+    old, expected = BROWSER_CART_COMPARISON_HASHES[variant]
+    cart = source['cart.php']
+    if sha256(cart) != old or sha256(runtime_cart) != LIVE_CHECKOUT_CART_SHA256:
+        raise ValueError('Exact historical and current Cart sources required')
+    for current, prior in storage_identity.LIVE_CHECKOUT_CART_DELTAS:
+        if cart.count(prior) != 1 or runtime_cart.count(current) != 1:
+            raise ValueError('Exact Cart presentation anchors required')
+        cart = cart.replace(prior, current, 1)
+    if sha256(cart) != expected:
+        raise ValueError('Exact Cart comparison postimage required')
+    return dict(source, **{'cart.php': cart})
+
+
 def run_heading_variants(root, site, origin, assets, output):
     suite = root / 'tests/keyboard-browser'
     manifest = json.loads((suite / 'heading-sources.json').read_text())
@@ -785,6 +804,8 @@ def run_heading_variants(root, site, origin, assets, output):
         'residual-restored': browser_form_readiness('residual-restored', residual_restoration(controls)),
     }
     visual_controls = {v: browser_manuals_link(v, source, runtime_candidate['includes/footer.php']) for v, source in browser_controls.items()}
+    visual_controls = {v: browser_checkout_cart(v, source, runtime_candidate['cart.php'])
+                       for v, source in visual_controls.items()}
     heading_output = output / 'headings'
     heading_output.mkdir()
     reports = {}; failures = []
@@ -805,6 +826,7 @@ def run_heading_variants(root, site, origin, assets, output):
                 'notification_baseline_sha256': {p: sha256(browser_baseline[p]) for p in NOTIFICATION_BASELINE_HASHES},
                 'form_readiness_sha256': {v: {p: sha256(source[p]) for p in FORM_READINESS_ANCHORS}
                                           for v, source in browser_controls.items()},
+                'cart_price_comparison_sha256': {v: sha256(source['cart.php']) for v, source in visual_controls.items()},
                 'manuals_link_comparison_sha256': {v: sha256(source['includes/footer.php']) for v, source in visual_controls.items()},
                 'synthetic_seed_sha256': sha256(seed),
                 'checkout':verify_checkout(root),

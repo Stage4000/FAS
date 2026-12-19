@@ -1,7 +1,7 @@
 /* Existing isolated actual-PHP fixture only. Growth API is inert fulfillment, never served/continued. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib'),assert=require('node:assert/strict');
-const {allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
+const {knownPriceResponse,allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const BASE='3904db526c5c5cd61d7e63c8ff1d1fb0bbefe23c7a98971c9944b41011d9a76c',FIX='deb4f3c54961ae84ae2fcb37f714ef1369a08b8de802ed045c31a4a38da031b3';
 const MAIN='d4ed1e5bc6e6eef56b50bac94065609602773788e04868bdbf18173fbfb2046e',PAGE='504211428c76a33e01570b9b5aabf1b1a24e2f20e71a1b7546b5e42dfb1d544e';
@@ -53,7 +53,7 @@ async function main(){
     if(req.method()==='POST'){row.api.push({method:'POST',action:'restore',tokenKind:body.token===A?'fake-a':'fake-b'});let release;const waiting=new Promise(resolve=>release=resolve);posts.push({token:body.token,answer:data=>release(data)});const data=await waiting;return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({success:true,...data})})}
     row.blocked.push(url.href+' '+req.method());return route.abort('blockedbyclient');
    }
-   if(allowedCatalogFetch(url,origin,req.method(),type))return route.continue();if(req.method()!=='GET'||['fetch','xhr','websocket','eventsource'].includes(type)){row.blocked.push(url.href);return route.abort('blockedbyclient')}
+   const known=knownPriceResponse(url,origin,req.method(),type,{1:1000,99:700,100:700,101:700});if(known){(row.priceReads ||= []).push(url.search);return route.fulfill({status:200,json:known});}if(allowedCatalogFetch(url,origin,req.method(),type))return route.continue();if(req.method()!=='GET'||['fetch','xhr','websocket','eventsource'].includes(type)){row.blocked.push(url.href);return route.abort('blockedbyclient')}
    const cached=manifest[url.href];if(cached&&allowedCachedType(type))return route.fulfill({path:path.join(assets,cached.file),contentType:cached.content_type,headers:{'access-control-allow-origin':'*'}});
    const recoverDocument=allowRecoverDocument(url,origin,req.method(),type);
    if(url.origin===origin){if(type==='script'&&['/public/js/analytics.js','/public/js/address-autofill.js'].includes(url.pathname))return route.fulfill({contentType:'application/javascript',body:'/* existing synthetic fixture exclusion */'});

@@ -61,6 +61,13 @@ for variant, source in {
     same_shell = h.browser_manuals_link(variant, rendered, runtime['includes/footer.php'])
     check({p for p in rendered if same_shell[p] != rendered[p]} == {'includes/footer.php'})
     check(same_shell['includes/footer.php'].count(public_link) == 1)
+    cart_shell = h.browser_checkout_cart(variant, same_shell, runtime['cart.php'])
+    check({p for p in same_shell if same_shell[p] != cart_shell[p]} == {'cart.php'})
+    check(h.sha256(cart_shell['cart.php']) == h.BROWSER_CART_COMPARISON_HASHES[variant][1])
+    rejected(lambda:h.browser_checkout_cart(variant, cart_shell, runtime['cart.php']))
+    rejected(lambda:h.browser_checkout_cart(variant, same_shell, runtime['cart.php']+b'changed'))
+    rejected(lambda:h.browser_checkout_cart(variant, dict(same_shell, **{'cart.php':same_shell['cart.php']+b'changed'}), runtime['cart.php']))
+
     check(same_shell['includes/footer.php'].replace(public_link, b'', 1) == rendered['includes/footer.php'])
     for altered in (same_shell,dict(rendered, **{'includes/footer.php':rendered['includes/footer.php']+b'changed'})):
         rejected(lambda:h.browser_manuals_link(variant,altered,runtime['includes/footer.php']))
