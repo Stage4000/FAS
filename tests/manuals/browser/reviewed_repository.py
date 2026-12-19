@@ -109,6 +109,73 @@ COMPATIBILITY = {
 # Exact already-merged main drift and finite large-original changes.
 # Bind preimages and postimages without admitting other repository changes.
 LATER_MAIN = {
+    'tests/manuals/browser/stage-diagnostics-test.py': ('20ab86f15ab6cee09e61d5c473b01022a1faf325', 'ad234b84b078b9d042872aaf2a4d9a462b9ab0e2'),
+    'tests/manuals/browser/prepare.py': ('2a739976b909c86d06c7c9dd4f45fbc19af5888a', '6c23414b35dcdc3e17e152bd777848371fca5e9e'),
+    'tests/manuals/browser/fixture-check.py': ('870fd6234b303c64166842aef2a7c0a4640c6a2e', '24911426c4600199c9a4bce82e54d1d1a12aac47'),
+    'tests/manuals/browser/check.cjs': ('41df685d28f55d3a59c6e7fbe18d72f5d1a82f13', 'd204c4cc71a3c4f01c836489d7fa4c14afecd7c8'),
+    'tests/manuals/range-http-test.py': ('47179b700a0b9e849b230943aab11cdd11833820', 'b09429af68a27146758caf145eb4e465d92531c8'),
+    'tests/manuals/open-basedir-test.py': ('d11b25ea2f0910174e03ab979617bf0e7d991657', '9467e4707fb093aad4b75617822ecd02733a2e2b'),
+    'tests/manuals/http-test.py': ('6f567d8620ed5539b3695aa0d530d58a5260b3df', '42183f78ac71c7487c0010fa64a32cad6b759368'),
+    'tests/manuals/browser/fullsite-check.cjs': ('a25a99400363dbce57c18e534021feac78d6fb31', '00a7683b59282a607981511f4e9b7650e72b346a'),
+    '.github/workflows/manual-reader-browser.yml': ('986e6e55c67549df3308c5487d4fc81674683d4e', 'cc1aabd2168e8b832e7aa2adfe41dd6d38db818f'),
+    'tests/stale-inventory-csrf-http-test.py': ('b8026c225f21bd37615fc9ef939c96dfdfc81c63', '101597374abaf14b8c8a5c2622aa84a6caa4a4e8'),
+    'tests/manuals/prepare-fixture.py': ('855b98ba3e76c549bcd18489db8478d24d053d1b', '57c0cd9c2e2c3607c4048029df876b727f1b9486'),
+    'tests/banner-input-validation-http-test.py': ('6c8e5274bce727af794fdfbf21d7f17afa995139', '49eebfdf3c8e0b4ed3afcd36b59f03efd4e52a5f'),
+    'tests/banner-csrf-http-test.py': ('d7ae700887e1daaf0fc57518f4bdd24606024c33', '8d70e566e3aa971282d3204602438b9bd8779065'),
+    'admin/coupons.php': ('d6648193b2b05bf7f1d4affbe3b6160df9d00098', '09d9f00f5203a60b8ed3cb7b08c0bc5c8fd38483'),
+    'admin/index.php': ('3fb458f334bbfb4871587d2968af2a8409279ced', '0c2ff5ab648c104ffd94db81af57e7fad72759e5'),
+    'admin/manuals-file.php': ('70b402c0330625fe7a250c81bf3b8e5ef2c3a505', 'f8f5485bfd210537c5d8da6836edbf364fa1bc19'),
+    'admin/shipping-label-cancel.php': ('2185ae5fb6438bf9b4d3863633f013f560ded8b2', '47f2679973c8ac1976bbae6c9eee18f493d9f7a5'),
+    'admin/shipping-label.php': ('81cfb0124df67a7c7c767dc46ea985cf3a9f8943', '546b8c1dda80385617bb641110bd86e9da2b5c4a'),
+    'admin/shipping-notification.php': ('b8273e62e924979798939f4248557877b763ae00', '305a986ec67434518d20b4f7c457ed421dd67c5f'),
+    'admin/shipping-operations.php': ('cc47b79f87f8890c1c86f45ada5d33fa06ff5989', 'c3d4cf7a7abb3c1957d4a4bd18371da8050cfc93'),
+    'admin/stale-inventory.php': ('484b9a5c65d167b342e7eecc81591adadba43b01', 'b5d10aebb52ea79866b2a5ba1b6b03e41887d90a'),
+    'build_manual.py': (None, 'c607af7906dbe73703d34c4df6a2f456438bbc9f'),
+    'docs/manuals-prepared-preview.md': (None, '87c658503b5f2c7465e038a432d51cf9d63c09c7'),
+    'docs/manuals-view-text.md': (None, 'e0fdc99a6b476084eda3822886ae1e40917ce919'),
+    'extend_manual.py': (None, '459c8f3d7458ea28cb2e1e45df7b40b0ca581055'),
+    'manuals/file.php': ('a90a4cf12ea4183483dc71c39ffae1aedba37de4', '766ebe64c57645e7606d612abebb5bc860e96231'),
+    'manuals/index.php': ('f61c4f09d7ad325785c9e7ca5eb7ab8f16fb6cf1', '8d183d3340c04184f4d54d2903306d6c4d16fdce'),
+    'manuals/page.php': (None, 'f9f4cf18af453e189620f9cc8bcdb413a36cbeb6'),
+    'manuals/text.php': (None, '212011566bcaa01a517cff88734ed9d3b1c82b11'),
+    'manuals/view-manifest.php': (None, '8d850264d7b7da750885f60a20995cd8352da0dc'),
+    'ohiolink-finding-aid.html': (None, '39358586a65e8c5ac25ec84176b4bf75162cf002'),
+    'public/css/manuals.css': ('48919a7182e948cf104f4c0566b1bbcb24c9905a', 'f7cb8a55dab027bb654d0bde5326aa02e50a232a'),
+    'public/js/manual-view-source.mjs': (None, 'b8ade9f278b3d89642dda4e124d25763a50d4da8'),
+    'public/js/timezone.js': ('789840c70d84c0486a86ebe4a03a4684184d42bc', 'ccf0ea478775f5949c148aa7a9bec69e646238d3'),
+    'scripts/manuals-index-preview.py': (None, '8636fdaf1db003770c23a1d8c1a4902f10728c8a'),
+    'scripts/manuals-prepared-preview.php': (None, '8378d746563121fba318af6bea4657d9f11ecde8'),
+    'scripts/manuals-reviewed-text.php': (None, '0d3be658130738f24903f9f90168ff47039a53f7'),
+    'scripts/manuals-view-pages-requirements.txt': (None, '584de38393ade642ea71b01aadc4baf728bf0bde'),
+    'scripts/manuals-view-pages.py': (None, '1f64828c39370369a6452661bfd38cd98c0a032d'),
+    'src/manuals/ManualPreparedPreview.php': (None, 'aa96b2bb380fc202a9f3ca6924ab20feb8b6badc'),
+    'src/manuals/ReviewedViewText.php': (None, '8823e90b4a7abf3fc766616d136f5fe3ac350bac'),
+    'src/manuals/ViewPages.php': (None, '459403c02e89bb11a58e2ade6554104145410013'),
+    'src/manuals/bootstrap.php': ('8d973edd1906d3b3cd9182311ebf506db68510b8', 'f73bd9c1a2b41a7eeefc99539a91bf56dd2385d5'),
+    'src/manuals/view-http.php': (None, 'd39e8e8bcd743476e5e16e1bcdd78d3891929858'),
+    'src/models/Coupon.php': ('bb899ad8a612b4c38fd0d18c72339123d57105d8', 'bcc251c5527695e0bd6ab2c3723e2c12be8f6778'),
+    'tests/manuals/prepared-preview-http-test.py': (None, '1d688b72ec28ab195ad71febdf877f2fd18f0cec'),
+    'tests/manuals/prepared-preview-test.php': (None, '0b71a94fc3b4e56d4889140fafe0069702be7beb'),
+    'tests/manuals/reader-failure-test.cjs': ('a613eddca43df4163c6d446b39bac2c9d8eb1948', 'd75e11c08224a3c129b64fa99dee4608139970d8'),
+    'tests/manuals/reader-input-race-test.cjs': ('c68e8c1e0f9a8dfbb98eaed1905e522318ee8b33', 'ae11016fcaf5bd621a7572006525a5499b30a14f'),
+    'tests/manuals/reader-lazy-text-race-test.cjs': ('12b186c08cefb00cd32e9c3780c6a0c40a3004a7', 'aa5269b0662828c821f8835c90f2f3f6d88d531e'),
+    'tests/manuals/reader-lazy-text-test.cjs': ('24e854c0ddbcd562a3188f9ac5943ff4332638c0', '550e3a333312a757832c13e7afe2ecf75f411ad6'),
+    'tests/manuals/reader-lifecycle-test.cjs': ('12403bacd9d2f7f27696a6abeec058af68f0dad6', 'efd4543d90291a4577ffb3a677967a17f760e5ed'),
+    'tests/manuals/reader-load-control-test.cjs': ('0ca1ed4c61a38e1418c6e84b865105cebef6c397', 'dbf0c3baf6d62ad5f82efa5f0d9d07928461fe81'),
+    'tests/manuals/reader-outline-integration.cjs': ('e1bdc85e185e961657eefbd93d58dc53a8491319', '5275319048f045ea8bfdc101d083d84922aab5b6'),
+    'tests/manuals/reader-page-resources-integration.cjs': ('f9f920b57ceab8d7efcaede9d2c9f7341a031763', '8971a535efec772e427a6e3733815feb199684b6'),
+    'tests/manuals/reader-pending-load-test.cjs': ('ffc531ae3de71bcc7d068d69bc5be9d35f3cc6f7', '61c404f7c0dbd6567a41052e76950c65ef780312'),
+    'tests/manuals/reader-search-focus-test.cjs': ('64fc71e2a23a3d1848a6852c4b00e11518c65c60', 'f2182c97697dc37a116f5ffa08205ac612d3017b'),
+    'tests/manuals/reader-search-test.cjs': ('96a2edb5f3f46e39a88a3e6e0d57c819a42f56a2', '906e6472b6f829992f5736c2134ea9f7ee237ac9'),
+    'tests/manuals/reader-search-yield-test.cjs': ('64a37f21864a4897b508134f26ac35134ea82d3b', '8ca67467908ff7939906c08b15e36c7e1369dbba'),
+    'tests/manuals/reader-text-dedup-test.cjs': ('3670f669ffad652e02680647c7b3c8201414ef84', '2557b52da307d78a0a2e2f50154c979b0ad46267'),
+    'tests/manuals/swipe-ownership-test.cjs': ('e6fa1bbdf9ad431a5cd0f5bf246a91ba5b8b147d', '386c3da7680273c4acb8ca30ded7c933d0c3dd08'),
+    'tests/manuals/view-pages-storage-test.php': (None, '75fcbdad9e5c72a52d1fee829688703366713355'),
+    'tests/manuals/view-pages-writer-test.py': (None, '550e6c53ebd86c78ac78c0d5b288bd4f6a475f41'),
+    'tests/manuals/view-text-http-test.py': (None, '34ff0b5af1b85b849f878a46f3a7e7120a4badee'),
+    'tests/manuals/view-text-reader-test.cjs': (None, '661680efa3bb94b887a344a4e8e68547f9caa17f'),
+    'tests/manuals/view-text-source-test.mjs': (None, '413b77b33a7dbc3e69e27709ed79ac70d1833c85'),
+    'tests/manuals/view-text-test.php': (None, 'fe618667ee78882fbb84b5a025948d7842f5618c'),
     'admin/growth.php': ('8f88313f57559cf42dd9d7d24f97add0a96f4266', '4012d5ca71266c99012dceaa97f3aa2e92275c2c'),
     'admin/merchant-feed-health.php': ('e3e6ec6ac3b9fb9f5945c65b3c69744ffa4e4bc8', 'acf76cfa8c3f77b18b9a1188bd15238129e0572d'),
     'admin/product-content.php': ('c162e2c4d39e9b04ec0a9876e15006a3ff341e22', 'ff517418713a330c9ff72db3c8094e4d645f16ff'),
@@ -117,7 +184,7 @@ LATER_MAIN = {
     'cart.php': ('badbd6ca9a53fef9672b0cf8b0ec6a2122c46aac', 'd78ea31930a80ba5ca0550615455b36a6ebeb5b7'),
     'docs/responsive-images.md': ('545e71d7f86cfbae1c8782f029fa4432c36d2924', 'f70d4da75f076c9ffd158dc088ac7f5701414f66'),
     'docs/showcase-admin-entry.md': ('2865f31d095f572767209c97361afc8f4e5518a1', 'c806bb09e6d44d7895032e7cbba020eaa3ef4b44'),
-    'includes/footer.php': ('2ad0d3cb8581fc09e71d307650606149c6dc7009', '06466de2889887556465ac5cf97b269bb11b645e'),
+    'includes/footer.php': ('2ad0d3cb8581fc09e71d307650606149c6dc7009', 'b7411913d6ab4c9b52879a9dd7d3b56f2f534f41'),
     'includes/saved-search-notify-form.php': ('75a773af8dc82988be07246c5da2e30f98d49cdf', 'a36c9668efb799afc58ac17a2788ab8132dec522'),
     'products.php': ('655e3bca25ad5e8ef5b28a357c1c40dabef68ca6', '8e66e1bbfd33ebb7de23566de02de128c9bdb2d8'),
     'public/js/growth.js': ('1c84708e8cc8cf021f943f8c6f17b537d2eb2692', '4d9012c4bb69c23c370f29ffc6f4b3a737ec0882'),
@@ -130,13 +197,13 @@ LATER_MAIN = {
     'tests/remote-image-http-test.py': ('9cab467c5e8a0967a68f18a1c34bd097a5ec9ac3', '29064df9d14db377e54f62f0b547d6041f5f7b5c'),
     'tests/saved-search-rendering-test.cjs': ('afb8575f7ed86101a96f510526863c210622941d', 'a8e6b7b54e07400dae94cbba56c82eb35108d3c0'),
     # Large-original work and already-merged #201/#202 paths.
-    'admin/manuals-preview.php': ('ba32474c66f5eb089b10d01db6a49a7af5ed8f22', 'b1d65c5660da729469fb04b6f0c092a5e3326185'),
+    'admin/manuals-preview.php': ('ba32474c66f5eb089b10d01db6a49a7af5ed8f22', '436e330b4451a7dd71afc0054d63733dfcfb056a'),
     'docs/manuals-range-delivery.md': ('649d61ac090e1b6da026bc08e5952d2309875c21', '100741ab90d3fb409577619da86fadf5e27a347a'),
     'docs/manuals-system.md': ('c5803c876228c960da9c86211ec5271982f28bfc', 'e326599281796ed1d182ed8abf07291f50def790'),
-    'includes/manual-reader.php': ('b95a0f122c019bc55ad0f1cf0eb428c21a914dc4', 'fcbf4341cd72a986830ce96a6c518d249d9b748d'),
-    'manuals/view.php': ('b83035ef391273a900307a866b6dc565a5615922', 'c0f0790aff779f92b2abbb76ecb439cc9f5d6012'),
-    'public/js/manual-reader-loader.mjs': ('ea718a243941705dc65021b03e9c3474fd33593d', '3dca18151aedc829c568b90f91479cfc8e763749'),
-    'public/js/manual-reader.mjs': ('fbc1c8c880c2d999304995cdcdf86f885eb91be0', '40435f11d0f7fbd4c19a347c3b4c641171f1d32a'),
+    'includes/manual-reader.php': ('b95a0f122c019bc55ad0f1cf0eb428c21a914dc4', '5e1c348451e4d14890c10b8d98fdb11eaa301d66'),
+    'manuals/view.php': ('b83035ef391273a900307a866b6dc565a5615922', '89082fa506c81d5288d03ed4e02013c4366f1ee3'),
+    'public/js/manual-reader-loader.mjs': ('ea718a243941705dc65021b03e9c3474fd33593d', 'a80d98730896389c9f05952d7d80c434254a8c28'),
+    'public/js/manual-reader.mjs': ('fbc1c8c880c2d999304995cdcdf86f885eb91be0', '1067977b6293b805d4cde1790e266fa0198fd1b3'),
     'scripts/confirmation-scheduler.php': (None, '0772696f4f1e75d5201e9c089dfb60663e9b07cb'),
     'src/manuals/.htaccess': (None, '187c2bd4dbefc0582fe860cd45a0756c6965adf7'),
     'src/manuals/ManualLibrary.php': ('165487299dd7d6b5685897bc3ca9e26b6d124556', '088bcaba868d4de83f3cfe7ce790e32974bb4e3e'),
@@ -144,7 +211,7 @@ LATER_MAIN = {
     'tests/growth-test.php': ('eb5a5e7adb9a882b8e3e65a502932cff6e565739', '3837bf9f975079a2e138fa5e40d46f60dad6b1bb'),
     'tests/manuals/browser/run.py': ('237538ca151de6aa4c5a15e13e87a440cc7f3d39', 'f9db72a28833273077e4bb834a93a311621c79c4'),
     'tests/manuals/large-original-browser-test.cjs': (None, '983e50b52b2983a5dba038a1cd1a079173d92716'),
-    'tests/manuals/large-original-test.py': (None, '545799f6b8dcc66ac0ea585f4b58e40f8d0b01a3'),
+    'tests/manuals/large-original-test.py': (None, 'b1bac6b6825a9e300397b99c7e18e34ddd7f6618'),
     'tests/manuals/range-test.php': ('3c00defd330a8182c2aad84de2d60eba89826111', 'f43aef715ad3427bd89fafc3b33f87a518c2b85a'),
     'tests/manuals/upload-storage-test.php': ('27cecd0cba20de878b2aff7cae45959131c863e0', 'b7972750034798783f49cc7e65bfda5af133e23a'),
 }
@@ -322,6 +389,39 @@ def tree_hash(entries):
     return digest(root)
 
 
+# Exact FAS deployed checkout parity plus its narrowly reviewed fixtures.
+CHECKOUT_PARITY = {
+    'tests/admin-product-browser/run.py': ('70dd938696cd6ab1b0ea3e83fc1dc3444066a6ac', '1fffde2f57c792adedca0a142b810f94925b2739'),
+    'api/applepay.php': ('0d6f1071e86ae6e93e3988bb1bc9317ff4f2f992', 'a21ad42b642a5d1d46951ee85df0507f247a3f8b'),
+    'api/googlepay.php': ('1cfd7a11155ada2388e631dfe84aa5ea39b7ed7f', '10fca849b71aaf65220f7ea0929a2ddc171849b6'),
+    'api/process-order.php': ('eccb0b3a4f4d6d41d87b7ee3be6f8ac57a75b7f4', '53266eb67f1775795ba9c7dbdc078b33fddbdfd6'),
+    'api/product-check.php': ('00eee4a45e092137044ca858919213cdc8fd403e', '0ada0f612822d81dab30acb94083f7ca2ebb5550'),
+    'api/shipping-rates.php': ('f2a560c4e9afd180c65c909191f26ffc7bc09fa3', 'f8f3087e0df83ffc5a933ba2c343a7a15991acaf'),
+    'cart.php': ('d78ea31930a80ba5ca0550615455b36a6ebeb5b7', '1e3081e4aed0d637f62922354538d1901a51c94f'),
+    'checkout.php': ('55fbb9cd5d9da429d5b7314d3de41de1bd995ad4', 'bd15580e62e174b7bfd0e567ba34078605b88ebf'),
+    'includes/checkout-diagnostics.php': (None, '1becabf9bd0007c12020dd0f4b4c8970d51db766'),
+    'includes/sale-helper.php': ('5a5eeb5dfbb652d4e975b38eaa70b8a0e212fbb7', '1fe194007d10d865231271d844c2dceafc40f2bd'),
+    'includes/us-state-options.php': (None, 'e4b2b6eee1ffc4c6172f4b9ef9319ffe3121cf1c'),
+    'product.php': ('f0261fb7c43544d14881b7cc952e28d7176267f3', '9f4d809247247d8c306f1e5e42d06b39efac5a4d'),
+    'public/js/applepay-checkout.js': ('7007e743128502c174a4148caa4629829bdc733c', 'a874b1597e586aa9a6d12318e83882481bda5300'),
+    'public/js/cart-pricing.js': (None, '50d4dc76d7b44fa36e58b3b71fc34000e87074fb'),
+    'public/js/googlepay-checkout.js': ('e1c919e2761621d274e177de9ef9fab93435e529', '21276f44c225df867a11bf45df10b15e88e4676c'),
+    'src/payments/CheckoutPricing.php': ('dfc35b41b498e30a89860287fd79ddfc22aac9e0', '47351113f5a1fc289d54f76a7e1da71d1de3e40f'),
+    'tests/cart-malformed-hydration-test.cjs': ('c8134ae1b797f5234fb6d851adfdab7817473b35', '28c6bc9930c3f0344f52f0d536324a8b3fe81e5e'),
+    'tests/checkout-current-prices-test.cjs': (None, '9ab81c6eb3d2673e92eaf1d69abe76b2ea6d8d83'),
+    'tests/checkout-diagnostics.cjs': (None, '20eda54b3bf8178e27bd0e60aacf085dbcab62f5'),
+    'tests/checkout-forget-lifecycle-test.cjs': ('ccb28207adf8ea378b07d42e66eb274534101fc7', 'e6eb439c6cfafe12344813a1ed4636f7814d59d5'),
+    'tests/checkout-order-start-test.cjs': (None, '6ba85607d6a56d75c74cc84127bbd15754a0ce33'),
+    'tests/checkout-sitewide-sale-test.php': (None, '2380022937c713f6b84420c1a8910a4357b9f4a8'),
+    'tests/free-shipping-destination-api-test.py': ('7461b88e9cf1cf1d04cd16c61e0ec999a0a7ac52', '9e45e8336a7b005cf190a1d00412cca5f8b757d0'),
+    'tests/keyboard-browser/heading-unit-test.py': ('70da678b68116b966fc93d9e3cbb62fe3a483fd0', '51daee7cb85f2c022c867ee095eac1dd3ca7c2b9'),
+    'tests/keyboard-browser/heading_runner.py': ('8abca8a56c4bdaec3a9f25ba8863c9a6fbd34669', 'abd94e04c210fb7543d4d4c701e7dbaf90f4f8e8'),
+    'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', 'c2f4ebc359ef3eb072ddd4afc68fee26434346e7'),
+    'tests/paypal-client-test.cjs': ('cc5b490c022d12ad7ccce94a48e5b35d298b58f9', 'a788a8579854495ace7408efb334c84394ce4cbc'),
+    'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', '7fbea6cbafa6e31a134b5935c1f2fc006c377b9b'),
+}
+
+
 def load_policy(root):
     root = Path(root).resolve()
     inventory = decode(read_regular(root, INVENTORY))
@@ -382,13 +482,21 @@ def load_policy(root):
             historical = SHOWCASE_ADDITIONS.get(path, reviewed.get(path, {}).get('sha'))
             require(historical == before, 'Later main preimage mismatch: ' + path)
         changes[path] = 'M' if path in main else 'A'
+    for path, (before, after) in CHECKOUT_PARITY.items():
+        prior = LATER_MAIN.get(path, (None, reviewed.get(path, {}).get('sha')))[1]
+        if path in COMPATIBILITY and path not in LATER_MAIN:
+            prior = before
+        require(prior == before and re.fullmatch(r'[0-9a-f]{40}', after), 'Exact checkout parity pin mismatch: ' + path)
+        changes[path] = 'M' if path in main else 'A'
     require(manifest['allowed_changes'] == changes, 'Exact changed path/status map required')
     sources = manifest['source_blobs']
-    require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES) - {MANIFEST},
+    require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES | set(CHECKOUT_PARITY)) - {MANIFEST},
             'Exact source pin keys required')
     for path, oid in sources.items():
         require(isinstance(oid, str) and re.fullmatch('[0-9a-f]{40}', oid), 'Invalid source pin')
-        if path in LATER_MAIN:
+        if path in CHECKOUT_PARITY:
+            require(oid == CHECKOUT_PARITY[path][1], 'Exact checkout parity source pin mismatch: ' + path)
+        elif path in LATER_MAIN:
             require(oid == LATER_MAIN[path][1], 'Exact later main source pin mismatch: ' + path)
         elif path in SHOWCASE_ADDITIONS:
             require(oid == SHOWCASE_ADDITIONS[path], 'Exact showcase source pin mismatch: ' + path)
@@ -398,7 +506,7 @@ def load_policy(root):
                     'Immutable source pin changed: ' + path)
     require(sources['tests/analytics-link-classification-test.cjs'] == ANALYTICS_TEST_BLOB, 'Exact analytics regression pin mismatch')
     require(sources['public/js/analytics.js'] == ANALYTICS_BLOB, 'Exact analytics source pin mismatch')
-    require(sources['product.php'] == GALLERY_FOCUS_BLOB, 'Exact thumbnail focus source required')
+    require(CHECKOUT_PARITY['product.php'][0] == GALLERY_FOCUS_BLOB, 'Exact thumbnail focus source required')
     for path in COMPATIBILITY:
         data = read_regular(root, path)
         oid = blob(data)
@@ -408,10 +516,12 @@ def load_policy(root):
                      for p, oid in SHOWCASE_ADDITIONS.items()})
     reviewed.update({p: {'mode': '100644', 'type': 'blob', 'sha': after}
                      for p, (_, after) in LATER_MAIN.items()})
+    reviewed.update({p: {'mode': '100644', 'type': 'blob', 'sha': after}
+                     for p, (_, after) in CHECKOUT_PARITY.items()})
     return {'expected': reviewed, 'changes': changes, 'main': main,
             'historical_main': {p: {'before': before, 'after': main[p]['sha']}
                                 for p, before in HISTORICAL_MAIN.items()},
-            'overlay': {p: reviewed[p] for p in set(additions) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | set(HISTORICAL_MAIN) | set(main_delta) | set(LATER_MAIN)}}
+            'overlay': {p: reviewed[p] for p in set(additions) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | set(HISTORICAL_MAIN) | set(main_delta) | set(LATER_MAIN) | set(CHECKOUT_PARITY)}}
 
 
 def git(root, *args):

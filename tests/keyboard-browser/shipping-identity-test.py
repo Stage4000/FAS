@@ -24,6 +24,15 @@ raw = {p:(ROOT/p).read_bytes() for p in h.EXPECTED_PATHS}
 check(set(s.HASHES) == set(s.COPIES) == {'product.php', 'cart.php'})
 check([len(s.COPIES[p]) for p in ['product.php','cart.php']] == [3,1])
 h.verify_candidate(manifest,raw); check(True)
+checkout_input = dict(raw)
+for path, restore in [('product.php', h.restore_pre_live_checkout_product), ('cart.php', h.restore_pre_live_checkout_cart)]:
+    pristine = raw[path]
+    check(restore(pristine) != pristine)
+    for altered in (pristine + b'\n', pristine[:-1]):
+        reject(lambda b=altered: restore(b))
+        reject(lambda p=path,b=altered: h.verify_candidate(manifest, dict(raw, **{p:b})))
+    checkout_input[path] = restore(pristine)
+raw = checkout_input
 product_before_focus = h.restore_pre_gallery_focus(raw['product.php'])
 for mutation in [product_before_focus, raw['product.php'].replace(b'gap-2 p-2"', b'gap-2"'),
                  raw['product.php'].replace(b".product-thumbnail:focus-visible", b".product-thumbnail")]:

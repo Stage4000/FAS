@@ -16,7 +16,7 @@ const summary={browser:'not_started',cases:[],unexpected:[],measurements:[],limi
   'Only synthetic PDFs. Nontext fixture is vector-only, not a scanned-image compatibility pass.',
   'Heap measurements, when exposed by Chromium, exclude total worker/native/GPU memory.',
   'Canvas fault is deliberately injected at browser API boundary; PDF.js stays real.',
-  'Cached PDF bytes cannot be withdrawn after download; revocation is checked on later requests.',
+  'Already rendered or downloaded bytes cannot be withdrawn; revocation is checked on later requests.',
   'Pointer dispatch checks the DOM swipe handler; real touch hardware/gesture acceptance remains separate.',
   'Motion interruption pauses genuine Web Animations at midpoint; natural-duration/performance acceptance is separate.'
 ]};
@@ -47,7 +47,7 @@ async function ready(p,pages,count=7){
   } finally { await handle.dispose(); }
 }
 async function open(p,id=ids.book,hash=''){
-  const response=await p.goto(`${base}/manuals/view.php?id=${id}${hash}`);
+  const response=await p.goto(`${base}/admin/manuals-preview.php?id=${id}${hash}`);
   assert.equal(response.status(),200);
   assert.match(response.headers()['cache-control'],/no-store/);
 }
@@ -67,7 +67,7 @@ async function measure(p,label){
     jsHeap:performance.memory?{used:performance.memory.usedJSHeapSize,total:performance.memory.totalJSHeapSize,limit:performance.memory.jsHeapSizeLimit}:null,
     canvasCount:document.querySelectorAll('[data-paper]:not([hidden]) canvas').length,
     canvasPixels:[...document.querySelectorAll('[data-paper]:not([hidden]) canvas')].reduce((s,c)=>s+c.width*c.height,0),
-    resources:performance.getEntriesByType('resource').filter(e=>e.name.includes('/manuals/file.php')).map(e=>({encodedBytes:e.encodedBodySize,decodedBytes:e.decodedBodySize,durationMs:e.duration})),
+    resources:performance.getEntriesByType('resource').filter(e=>e.name.includes('/admin/manuals-file.php')).map(e=>({encodedBytes:e.encodedBodySize,decodedBytes:e.decodedBodySize,durationMs:e.duration})),
   }));
   summary.measurements.push({label,...value});
 }
@@ -492,29 +492,45 @@ test('11-no-javascript-download-fallback',async p=>{
   await open(p);assert(await p.locator('noscript').isVisible());
   assert.match(await p.locator('noscript').textContent(),/Download the PDF/);
   assert(await p.locator('[data-next]').isDisabled());
-  const response=await p.request.get(`${base}/manuals/file.php?id=${ids.book}`);
+  const response=await p.request.get(`${base}/admin/manuals-file.php?id=${ids.book}`);
   assert.equal(response.status(),200);assert.match(response.headers()['content-disposition'],/^attachment/);
   assert.match(response.headers()['cache-control'],/no-store/);assert.equal(response.headers()['x-content-type-options'],'nosniff');
 },{javaScriptEnabled:false});
 
+test('public-no-javascript-never-offers-original',async p=>{
+  const response=await p.goto(base+'/manuals/view.php?id=1');assert.equal(response.status(),200);
+  assert(await p.locator('noscript').isVisible());assert.match(await p.locator('noscript').textContent(),/needs JavaScript/);
+  assert.equal(await p.locator('.manual-download, noscript a, [data-pdf-url]').count(),0);
+  assert(await p.locator('[data-next]').isDisabled());
+  assert.equal((await p.request.get(base+'/manuals/file.php?id=1')).status(),404);
+},{publicRoute:true,javaScriptEnabled:false});
+
 test('12-rights-loss-before-load-and-after-cache',async (p,ctx)=>{
-  await open(p);await ready(p,[1]);control('withdraw-rights');
-  try{
-    await p.locator('[data-next]').click();await ready(p,[2,3]); // Downloaded bytes are already readable.
-    assert.equal((await p.request.get(`${base}/manuals/file.php?id=1`)).status(),404);
+  const view=base+'/manuals/view.php?id=1';
+  const second=base+'/manuals/page.php?id=1&page=2&size=1800';
+  const response=await p.goto(view);assert.equal(response.status(),200);
+  await ready(p,[1]);
+  assert.equal(await p.locator('.manual-download, [data-pdf-url]').count(),0);
+  assert((await pixels(p)).every(canvas=>canvas.colors>2),'approved page paints actual synthetic pixels');
+  assert.deepEqual(await ctx.cookies(),[],'Public browser never receives a login cookie');
+  let release;const held=new Promise(resolve=>release=resolve);let requested;
+  const seen=new Promise(resolve=>requested=resolve);
+  await ctx.route(second,async route=>{requested();await held;await route.continue();});
+  try {
+    const denied=p.waitForResponse(result=>result.url()===second&&result.status()===404);
+    await p.locator('[data-next]').click();await bounded(seen,'approved WebP request interception');
+    control('withdraw-rights');release();assert.equal((await denied).status(),404);
+    await p.waitForFunction(()=>document.querySelector('[data-status]').textContent.includes('Still showing 1')&&
+      !document.querySelector('[data-stage]').hasAttribute('aria-busy'));
+    assert.deepEqual(await labels(p).allTextContents(),['1']);
+    await ctx.unroute(second);
+    assert.equal((await p.request.get(second)).status(),404);
+    assert.equal((await p.request.get(base+'/manuals/file.php?id=1')).status(),404);
     assert.equal((await p.reload()).status(),404);assert.equal(await p.locator('[data-manual-reader]').count(),0);
     control('restore-rights');
-    let release;const held=new Promise(resolve=>release=resolve);let requested;
-    const seen=new Promise(resolve=>requested=resolve);
-    await ctx.route('**/manuals/file.php?*',async route=>{requested();await held;await route.continue();});
-    try {
-      await p.goto(`${base}/manuals/view.php?id=1`,{waitUntil:'domcontentloaded'});await bounded(seen,'PDF request interception');
-      control('withdraw-rights');release();
-      await p.waitForFunction(()=>document.querySelector('[data-status]').textContent.includes('could not open this PDF'));
-      assert(await p.locator('[data-next]').isDisabled());
-    } finally {release();}
-  }finally{control('restore-rights');}
-},{expectedHttp:[{path:'/manuals/file.php',status:404},{path:'/manuals/view.php',status:404}]});
+    assert.equal((await p.goto(view)).status(),200);await ready(p,[1]);await p.locator('[data-next]').click();await ready(p,[2,3]);
+  } finally {release();control('restore-rights');}
+},{publicRoute:true,expectedHttp:[{path:'/manuals/file.php',status:404},{path:'/manuals/view.php',status:404},{path:'/manuals/page.php',status:404}]});
 
 test('13-session-loss-before-private-bytes',async (p,ctx)=>{
   const login=await ctx.request.post(`${base}/fixture-login.php`);assert.equal(login.status(),200);
@@ -784,7 +800,7 @@ test('image-heavy-large-file-canvas-release',async(p,ctx)=>{
   await ctx.addInitScript(()=>{const original=Document.prototype.createElement;const canvases=[];window.__fasCanvases=canvases;Document.prototype.createElement=function(name,...rest){const e=original.call(this,name,...rest);if(String(name).toLowerCase()==='canvas')canvases.push(e);return e;};});
   // Observe shipped PDF.js worker protocol; no page methods or render results stubbed.
   await ctx.addInitScript(()=>{const send=Worker.prototype.postMessage,ids=new Map();window.__fasPageResourceEvents=[];Worker.prototype.postMessage=function(message,...args){if(message?.action==='GetOperatorList'){ids.set(message.data.pageProxyId,message.data.pageIndex);window.__fasPageResourceEvents.push({action:'render',page:message.data.pageIndex});}else if(message?.action==='CleanupPage'){window.__fasPageResourceEvents.push({action:'cleanup',page:ids.get(message.data.pageProxyId)});}return send.call(this,message,...args);};});
-  const started=Date.now();const responsePromise=p.waitForResponse(r=>new URL(r.url()).pathname==='/manuals/file.php');
+  const started=Date.now();const responsePromise=p.waitForResponse(r=>new URL(r.url()).pathname==='/admin/manuals-file.php');
   await open(p,ids.raster);const response=await responsePromise;assert.equal(response.status(),200);assert.equal(Number(response.headers()['content-length']),info.bytes);
   await ready(p,[1],49);
   const snapshots=[];
@@ -861,7 +877,7 @@ for(const mode of ['success','malformed','encrypted']) test(`load-completion-foc
   let release,observed;
   const heldRequest=new Promise(resolve=>{observed=resolve;});
   const gate=new Promise(resolve=>{release=resolve;});
-  await p.route('**/manuals/file.php*',async route=>{
+  await p.route('**/admin/manuals-file.php*',async route=>{
     assert.equal(new URL(route.request().url()).origin,base);
     observed();await gate;
     try{await route.continue();}catch(error){if(!/closed|interception|handled|Invalid/i.test(String(error.message)))throw error;}
@@ -896,7 +912,7 @@ test('pending-load-keyboard-stop',async p=>{
       return worker;
     }});
   });
-  await p.route('**/manuals/file.php*',async route=>{
+  await p.route('**/admin/manuals-file.php*',async route=>{
     assert.equal(new URL(route.request().url()).origin,base);
     held=true;observed();await gate;
     // The cancellation may already have removed this browser interception.
@@ -939,7 +955,7 @@ test('pending-load-permanent-departure',async p=>{
       return worker;
     }});
   });
-  await p.route('**/manuals/file.php*',async route=>{
+  await p.route('**/admin/manuals-file.php*',async route=>{
     assert.equal(new URL(route.request().url()).origin,base);
     held=true;observed();await gate;
     // The cancellation may already have removed this browser interception.
@@ -1160,10 +1176,15 @@ for(const {viewport,start,label} of [{viewport:{width:1440,height:1000},start:4,
   fs.mkdirSync(output,{recursive:true});
   browser=await chromium.launch({headless:true});summary.browser=browser.version();
   for(const {name,fn,options} of cases){
-    const {expectedHttp=[],...contextOptions}=options;
+    const {expectedHttp=[],publicRoute=false,...contextOptions}=options;
     const record={name,status:'running',network:[]};summary.cases.push(record);write();
     const ctx=await browser.newContext({viewport:{width:1440,height:1000},serviceWorkers:'block',reducedMotion:'reduce',...contextOptions});
     const errors=[];const requests=[];const canceled=[];
+    // The image adapter cancels superseded draws. Scope that accounting to
+    // the explicit rights/recovery case and exact fixture pages it exercises.
+    const recoverablePages=new Set();
+    const tracksPublicPage=url=>name==='12-rights-loss-before-load-and-after-cache'&&
+      url.origin===base&&url.pathname==='/manuals/page.php'&&/^\?id=1&page=[123]&size=1800$/.test(url.search);
     await ctx.route('**/*',async route=>{
       const url=new URL(route.request().url());
       if(url.origin!==base){errors.push('Unexpected external request: '+url.origin);return route.abort();}
@@ -1172,15 +1193,20 @@ for(const {viewport,start,label} of [{viewport:{width:1440,height:1000},start:4,
     });
     const p=await ctx.newPage();p.setDefaultTimeout(12000);p.setDefaultNavigationTimeout(15000);
     p.on('pageerror',e=>errors.push('Uncaught page error: '+e.name));
-    p.on('response',response=>{const pathname=new URL(response.url()).pathname;if(unexpectedHttpResponse(pathname,response.status(),expectedHttp))errors.push('Unexpected HTTP '+response.status()+' '+pathname);});
+    p.on('response',response=>{
+      const url=new URL(response.url()), status=response.status();
+      if(tracksPublicPage(url)&&(status===200||status===404))recoverablePages.add(url.search);
+      if(unexpectedHttpResponse(url.pathname,status,expectedHttp))errors.push('Unexpected HTTP '+status+' '+url.pathname);
+    });
     p.on('requestfailed',request=>{
       const reason=request.failure()?.errorText||'unknown';
-      const pathname=new URL(request.url()).pathname;
+      const url=new URL(request.url()), pathname=url.pathname;
+      if(reason==='net::ERR_ABORTED'&&tracksPublicPage(url)){canceled.push({path:pathname,reason,page:url.search});return;}
       if(reason==='net::ERR_ABORTED'&&(/\/manuals\/(?:file|view)\.php$/.test(pathname)||/\/admin\/manuals-(?:file|preview)\.php$/.test(pathname))){canceled.push({path:pathname,reason});return;}
       errors.push('Request failed: '+reason+' '+pathname);
     });
     const start=Date.now();
-    try{await fn(p,ctx);assert.deepEqual(errors,[]);record.status='passed';}
+    try{if(!publicRoute && name!=='13-session-loss-before-private-bytes')assert.equal((await ctx.request.post(base+'/fixture-login.php')).status(),200);await fn(p,ctx);for(const event of canceled)if(event.page)assert(recoverablePages.has(event.page),'Canceled public draw requires a verified terminal response for the same page');if(publicRoute)assert(!requests.some(({path})=>path.startsWith('/admin/')||path.startsWith('/public/vendor/pdfjs-')),'Public viewer uses no authenticated route or PDF renderer');assert.deepEqual(errors,[]);record.status='passed';}
     catch(error){record.status='failed';record.failure=String(error.message).slice(0,1500);await screenshot(p,name+'-failure').catch(()=>{});}
     finally{record.elapsedMs=Date.now()-start;record.network=requests;record.canceledDocumentRequests=canceled;record.errors=errors;await ctx.close();write();}
   }

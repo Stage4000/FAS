@@ -138,7 +138,7 @@ check('malformed_release_config_receipt' in result['events'] and secret not in j
 # synthetic files/responses. This is not a PHP or browser integration substitute.
 with tempfile.TemporaryDirectory(prefix='fas-config-diagnostic-') as temp:
     root=Path(temp);config=root/'config.php';original="<?php return ['public_enabled'=>true];";expected=original.replace("'public_enabled'=>true","'public_enabled'=>'true'");config.write_text(expected)
-    source=Path(__file__).resolve().parents[1]/'http-test.py';tree=ast.parse(source.read_text());helpers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='release_probe'];assert len(helpers)==1
+    source=Path(__file__).resolve().parents[1]/'http-test.py';tree=ast.parse(source.read_text());helper_names={'release_probe','page_route','public_original_denied'};helpers=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in helper_names];assert {n.name for n in helpers}==helper_names
     namespace={'OUT':root,'config':config,'json':json,'hashlib':hashlib,'anon':object()}
     exec(compile(ast.Module(body=helpers,type_ignores=[]),str(source),'exec'),namespace)
     def response_with(flag,status,body):
@@ -159,13 +159,26 @@ with tempfile.TemporaryDirectory(prefix='fas-config-diagnostic-') as temp:
         def apply(self,value,case):config.write_text(value)
         def before_request(self):(root/'config-observation.json').unlink(missing_ok=True)
         def observe(self,*args):pass
-    namespace.update(original=original,reload=MockReload(),req=response_with('boolean_true',200,secret.encode()),check=must);stream=io.StringIO();failed=False
+    restored_image=b'Synthetic restored WebP bytes'
+    probes=[]
+    def mutation_request(path,who,method=None):
+        if path==namespace['page_route'](1):
+            assert config.read_text()==original
+            probes.append('approved page restored')
+            return 200,{'Content-Type':'image/webp'},restored_image
+        if path=='/manuals/file.php?id=1':
+            assert config.read_text()==original
+            probes.append('original remains private')
+            return 404,{'Cache-Control':'no-store'},b'Manual not found.'
+        return response_with('boolean_true',200,secret.encode())(path,who)
+    namespace.update(original=original,reload=MockReload(),req=mutation_request,check=must,image=restored_image);stream=io.StringIO();failed=False
     try:
         with contextlib.redirect_stdout(stream):exec(compile(ast.Module(body=mutation,type_ignores=[]),str(source),'exec'),namespace)
     except AssertionError as error:failed=str(error).startswith('String release flag fails closed')
     safe=summarize(stream.getvalue(),'',known)
     check(failed and safe['release_config'][0]['http_status']==200,'Unexpected HTTP200 remains a failed unchanged404 assertion after safe receipt')
     check(config.read_text()==original and secret not in json.dumps(safe),'Mutation failure restores original fixture config without leaking response data')
+    check(probes==['approved page restored','original remains private'],'Failure cleanup verifies current publication contract without silencing the injected failure')
 reload_note={'case':'storage_alias','route':'file','method':'forced_invalidation','http_status':503,'disk_matches':True,'flag_matches':True,'storage_matches':True,'same_server_process':True,'token':secret,'path':secret,'hash':secret}
 result=summarize('FAS_CONFIG_RELOAD_RECEIPT '+json.dumps(reload_note),'',known)
 check(result['fixture_config_reload']['all_verified'] and result['fixture_config_reload']['methods']==['forced_invalidation'],'Verified same-process reload retains bounded per-case proof')
