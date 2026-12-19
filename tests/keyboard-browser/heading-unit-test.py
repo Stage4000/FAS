@@ -61,6 +61,13 @@ for variant, source in {
     same_shell = h.browser_manuals_link(variant, rendered, runtime['includes/footer.php'])
     check({p for p in rendered if same_shell[p] != rendered[p]} == {'includes/footer.php'})
     check(same_shell['includes/footer.php'].count(public_link) == 1)
+    cart_shell = h.browser_checkout_cart(variant, same_shell, runtime['cart.php'])
+    check({p for p in same_shell if same_shell[p] != cart_shell[p]} == {'cart.php'})
+    check(h.sha256(cart_shell['cart.php']) == h.BROWSER_CART_COMPARISON_HASHES[variant][1])
+    rejected(lambda:h.browser_checkout_cart(variant, cart_shell, runtime['cart.php']))
+    rejected(lambda:h.browser_checkout_cart(variant, same_shell, runtime['cart.php']+b'changed'))
+    rejected(lambda:h.browser_checkout_cart(variant, dict(same_shell, **{'cart.php':same_shell['cart.php']+b'changed'}), runtime['cart.php']))
+
     check(same_shell['includes/footer.php'].replace(public_link, b'', 1) == rendered['includes/footer.php'])
     for altered in (same_shell,dict(rendered, **{'includes/footer.php':rendered['includes/footer.php']+b'changed'})):
         rejected(lambda:h.browser_manuals_link(variant,altered,runtime['includes/footer.php']))
@@ -119,7 +126,7 @@ bad=dict(cart_candidate);bad['cart.php']+=b'changed';rejected(lambda:h.cart_rest
 
 # Exact clipboard delta is normalized for historical heading identity only.
 product=(suite.parents[1]/'product.php').read_bytes()
-previous_product=h.restore_pre_gallery_focus(product)
+previous_product=h.restore_pre_gallery_focus(h.restore_pre_live_checkout_product(product))
 check(h.sha256(previous_product)==h.shipping_identity.HASHES['product.php'][0])
 check(h.sha256(h.shipping_identity.restore('product.php',previous_product))==h.GALLERY_FIXED_SHA256)
 check(h.sha256(h.restore_pre_gallery_selection(product))==h.SHARE_FIXED_SHA256)

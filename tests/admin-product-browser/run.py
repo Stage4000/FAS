@@ -158,7 +158,7 @@ def verify_candidate(*, compatibility=None) -> dict:
                 "Reviewed runtime preimage mismatch")
         expected_after = pins["after"]
         if compatibility is not None:
-            if path in {"contact.php", "product.php"}:
+            if path in {"contact.php", "product.php", "checkout.php", "includes/sale-helper.php"}:
                 expected_after = compatibility["overlay"][path]["sha"]
             elif path in {'admin/purgestore.php','cart.php','products.php','public/js/growth.js','src/integrations/EbayAPI.php'}:
                 expected_after = compatibility["overlay"][path]["sha"]

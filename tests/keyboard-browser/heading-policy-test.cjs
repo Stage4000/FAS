@@ -89,6 +89,19 @@ for(const code of codes) for(const name of ['role','aria-level','tabindex']) {
 for(const clause of ['#empty-cart-message > .card-body > p.h3','.order-summary-mobile .mt-4.pt-3.border-top > p.h6','main [data-theme-card] .text-uppercase + p.h6']) {
  assert.equal(run('cart-populated',[],null,null,clause).visual.length,run('cart-populated').visual.length-1);checks++;
 }
+const {knownPriceResponse}=require('./heading-policy.cjs');
+{
+ const origin='http://127.0.0.1:9001',prices={1:1000,2:700};
+ const url=(suffix)=>new URL('/api/product-check.php'+suffix,origin);
+ assert.deepEqual(knownPriceResponse(url('?id=1'),origin,'GET','fetch',prices),{exists:true,active:true,unit_price_cents:1000});checks++;
+ for(const u of [url('?id=3'),url('?id=01'),url('?id=1&id=2'),url('?id=1&extra=1'),url('?id=%31'),url('?id=1#hash'),new URL('https://example.invalid/api/product-check.php?id=1'),new URL('/api/anything.php?id=1',origin)]){
+  assert.equal(knownPriceResponse(u,origin,'GET','fetch',prices),null);checks++;
+ }
+ for(const [method,type] of [['POST','fetch'],['GET','xhr'],['GET','document']]){
+  assert.equal(knownPriceResponse(url('?id=1'),origin,method,type,prices),null);checks++;
+ }
+ assert.throws(()=>knownPriceResponse(url('?id=1'),origin,'GET','fetch',{1:0}));checks++;
+}
 console.log(JSON.stringify({checks,passed:true,scope:'pure actual observe function with synthetic DOM objects; not browser acceptance'}));
 
 }
