@@ -88,7 +88,7 @@ $modeLabel=['easyship'=>'Easyship','direct_with_fallback'=>'Direct with Easyship
                 <h2 class="h6 text-muted">Selected shipping mode</h2><p class="fs-5 fw-semibold mb-0"><?= shippingReadyHtml($modeLabel) ?></p>
             </div></div></div>
             <div class="col-md-4"><div class="card border-0 shadow-sm h-100"><div class="card-body">
-                <h2 class="h6 text-muted">Checkout shipping choices</h2><p class="fs-5 fw-semibold mb-0"><?= $health['order_shipping_storage']?'Recorded for new orders':'Not recorded yet' ?></p>
+                <h2 class="h6 text-muted">Checkout shipping choices</h2><p class="fs-5 fw-semibold mb-0"><?= $health['order_shipping_storage']?'Storage is present':'Storage not initialized' ?></p>
                 <?php if (!$health['order_shipping_storage']): ?><p class="small text-danger mb-0">The additive order-shipping table is missing. Existing Easyship checkout can still complete, but its selected service is not saved. Back up the inventory database, then run <code>php scripts/shipping-maintenance.php init-orders</code> before relying on new order records.</p><?php endif; ?>
                 <p class="small text-muted mb-0 mt-2">Direct USPS/UPS order storage: <?= $readiness['storage_configured'] ? 'Available' : 'Needs setup' ?>.</p>
                 <?php if ($storageError): ?><p class="small text-muted mb-0">The separate private direct-carrier cache is unavailable. This does not prevent Easyship rate checkout.</p><?php endif; ?>

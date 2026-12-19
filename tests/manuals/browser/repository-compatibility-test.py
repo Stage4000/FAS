@@ -130,7 +130,7 @@ def main():
     b99 = dict(policy['main'], **g.entries_map(inventory['additions']))
     check('legacy keyboard rejects exact 309 manuals additions', lambda: h['verify_tree'](base, b99, candidate), False)
     check('keyboard accepts only verified exact overlay', lambda: h['verify_tree'](base, policy['expected'], candidate, policy['overlay']))
-    for rel in [e['path'] for e in inventory['additions']] + list(g.SHOWCASE_ADDITIONS) + list(g.HISTORICAL_MAIN) + list(g.LATER_MAIN) + ['admin/products.php', 'includes/header.php']:
+    for rel in [e['path'] for e in inventory['additions']] + list(g.SHOWCASE_ADDITIONS) + list(g.HISTORICAL_MAIN) + list(g.LATER_MAIN) + list(g.CHECKOUT_PARITY) + ['admin/products.php', 'includes/header.php']:
         for kind in ['modified', 'missing', 'mode', 'type']:
             tree = copy.deepcopy(policy['expected'])
             if kind == 'modified': tree[rel]['sha'] = '1'*40

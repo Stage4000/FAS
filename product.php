@@ -132,10 +132,7 @@ if (!empty($product['description'])) {
 }
 
 // Compute effective price (applies site-wide sale or individual sale_price)
-$priceInfo = getEffectivePrice(
-    (float) $product['price'],
-    !empty($product['sale_price']) ? (float) $product['sale_price'] : null
-);
+$priceInfo = getProductEffectivePrice($product);
 
 // Add price
 $descriptionParts[] = 'Price: $' . number_format($priceInfo['effective_price'], 2);
@@ -378,7 +375,9 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
                         </div>
                         <div class="col-5">
                             <label class="form-label small fw-semibold" for="product-estimate-state">State</label>
-                            <input type="text" class="form-control form-control-sm text-uppercase" id="product-estimate-state" name="state" maxlength="2" placeholder="OR" autocomplete="address-level1">
+                            <select class="form-select form-select-sm" name="state" id="product-estimate-state" autocomplete="address-level1" required>
+                                <?php require __DIR__ . '/includes/us-state-options.php'; ?>
+                            </select>
                         </div>
                         <div class="col-7">
                             <label class="form-label small fw-semibold" for="product-estimate-zip">ZIP Code</label>

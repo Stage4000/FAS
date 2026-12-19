@@ -12,6 +12,7 @@ on:
       - 'admin/manuals*.php'
       - 'includes/manual-reader.php'
       - 'public/js/manual-reader*.mjs'
+      - 'public/js/manual-view-source.mjs'
       - 'public/css/manuals.css'
       - 'public/vendor/pdfjs-6.5.438/**'
       - 'tests/manuals/**'
@@ -34,6 +35,34 @@ jobs:
           fetch-depth: 60
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /admin/order-details.php
+            /admin/shipping-readiness.php
+            /tests/shipping-label-http-test.py
+            /tests/keyboard-browser/heading-policy-test.cjs
+            /tests/keyboard-browser/heading-policy.cjs
+            /tests/keyboard-browser/heading.cjs
+            /tests/keyboard-browser/quantity.cjs
+            /api/applepay.php
+            /api/googlepay.php
+            /api/process-order.php
+            /api/product-check.php
+            /api/shipping-rates.php
+            /cart.php
+            /includes/checkout-diagnostics.php
+            /includes/sale-helper.php
+            /includes/us-state-options.php
+            /public/js/applepay-checkout.js
+            /public/js/cart-pricing.js
+            /public/js/googlepay-checkout.js
+            /src/payments/CheckoutPricing.php
+            /tests/checkout-current-prices-test.cjs
+            /tests/checkout-diagnostics.cjs
+            /tests/checkout-forget-lifecycle-test.cjs
+            /tests/checkout-order-start-test.cjs
+            /tests/checkout-sitewide-sale-test.php
+            /tests/free-shipping-destination-api-test.py
+            /tests/paypal-client-test.cjs
+            /tests/product-gallery-identity-test.py
             /product.php
             /tests/keyboard-browser/heading-unit-test.py
             /index.php
@@ -62,6 +91,7 @@ jobs:
             /tests/keyboard-browser/storage-unavailable.cjs
             /tests/keyboard-browser/malformed-hydration.cjs
             /tests/keyboard-browser/shipping_identity.py
+            /tests/keyboard-browser/storage_identity.py
             /.github/workflows/showcase-browser-acceptance.yml
             /admin/showcase-detail.php
             /admin/showcase-moderate.php
@@ -203,6 +233,7 @@ jobs:
             /public/css/manuals.css
             /public/js/manual-editor.js
             /public/js/manual-reader*.mjs
+            /public/js/manual-view-source.mjs
             /public/vendor/pdfjs-6.5.438/
             /scripts/manuals-maintenance.php
             /scripts/manuals-intake-inventory.py

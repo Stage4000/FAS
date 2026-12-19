@@ -65,7 +65,7 @@ with tempfile.TemporaryDirectory(prefix='fas-large-original-') as tmp:
     site = out/'site'
     (site/'src/config/config.php').write_text(
         "<?php return ['database'=>['path'=>__DIR__.'/../../fixture.sqlite'],"
-        "'manuals'=>['storage_path'=>" + repr(str(out/'private')) + ",'public_enabled'=>false]];")
+        "'manuals'=>['storage_path'=>" + repr(str(out/'private')) + ",'public_enabled'=>false,'view_pages_enabled'=>true]];")
     original = out/'large.pdf'
     size = build_pdf(original)
     with (out/'over-limit.pdf').open('wb') as f:
@@ -108,7 +108,7 @@ echo $m['id'].' '.$file['key'].' '.$file['bytes'].' '.$file['sha256'];
             for _ in range(100):
                 try:
                     conn, r = request(port, '/manuals/')
-                    assert r.status == 404 and r.getheader('Cache-Control') == 'no-store'
+                    assert r.status == 404 and r.getheader('Cache-Control') == 'private, no-store, max-age=0'
                     conn.close()
                     break
                 except ConnectionRefusedError:

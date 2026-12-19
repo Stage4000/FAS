@@ -183,7 +183,7 @@ try:
     check(status==200 and 'no-store' in headers.get('Cache-Control','')
           and 'Shipping Readiness' in readiness and 'Saleable products scanned' in readiness
           and 'Easyship' in readiness and 'separate account tests' in readiness
-          and 'Checkout shipping choices' in readiness and 'Recorded for new orders' in readiness
+          and 'Checkout shipping choices' in readiness and 'Storage is present' in readiness
           and 'Over the USPS 130 in length and girth limit' in readiness
           and 'Manage products' in readiness and 'Manage warehouses' in readiness,
           'Private readiness page reports local mode and catalog state without claiming carrier acceptance')
@@ -195,7 +195,7 @@ try:
         db.execute('ALTER TABLE order_shipping RENAME TO hidden_order_shipping')
     try:
         missingChoices=request('/admin/shipping-readiness.php')[2]
-        check('Not recorded yet' in missingChoices and 'init-orders' in missingChoices
+        check('Storage not initialized' in missingChoices and 'init-orders' in missingChoices
               and 'Existing Easyship checkout can still complete' in missingChoices,
               'Readiness explains the staged Easyship order-choice migration without claiming checkout is blocked')
     finally:
@@ -205,7 +205,7 @@ try:
         db.execute('ALTER TABLE shipping_cache RENAME TO hidden_shipping_cache')
     unavailable=request('/admin/shipping-readiness.php')[2]
     check('The separate private direct-carrier cache is unavailable' in unavailable
-          and 'Recorded for new orders' in unavailable,
+          and 'Storage is present' in unavailable,
           'Readiness distinguishes unavailable direct-carrier cache from working checkout choice storage')
     check('Fulfillment storage' in unavailable and 'Installed' not in unavailable,
           'Unavailable private database cannot report installed fulfillment records')
@@ -570,6 +570,14 @@ try:
     order_path='/admin/order-details.php?id=9001'
     body=request(order_path)[2]
     check('No checkout service was saved for this order.' in body,'Missing shipping selection is explicit')
+    with sqlite3.connect(DB) as db:
+        db.execute("INSERT INTO order_shipping(order_id,provider,courier_id,service_code,courier_name,service_name,quoted_cents,currency,quote_hash,quote_expires_at) "
+                   "VALUES(9001,'easyship','fixture-shipping','fixture-expedited','Synthetic Carrier','Expedited Parcel',785,'USD','fixture-tracked-choice',?)",
+                   [int(time.time())+600])
+    recorded=request(order_path)[2]
+    check('Synthetic Carrier — Expedited Parcel' in recorded and '<strong>$7.85</strong>' in recorded
+          and 'No checkout service was saved' not in recorded,
+          'Orders displays the exact Easyship carrier, service and quote rather than inferring from the charged $9')
     csrf_value=html.unescape(re.search(r'name="csrf_token" value="([^"]+)"',body)[1])
     body=request(order_path,{'action':'update_tracking','tracking_number':'FIXTURE-TRACK','csrf_token':csrf_value})[2]
     check('Tracking information updated successfully' in body and 'FIXTURE-TRACK' in body,'Manual tracking save updates the field')
@@ -579,6 +587,8 @@ try:
     with sqlite3.connect(DB) as db:
         after=db.execute("SELECT order_status,payment_status,shipped_at,total_amount,tracking_number FROM orders WHERE id=9001").fetchone()
         check(after == (*before,'FIXTURE-TRACK'),'Correcting tracking preserves fulfillment, payment, timestamp and amount')
+        check(db.execute('SELECT courier_name,service_name,quoted_cents FROM order_shipping WHERE order_id=9001').fetchone()
+              == ('Synthetic Carrier','Expedited Parcel',785),'Correcting tracking does not alter the saved checkout evidence')
     report={'date':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),
         'scope':'isolated synthetic administrator and paid orders; purchase and cancellation disabled',
         'checks':len(checks),'passed':checks,'live_carrier_calls':0,'label_purchases':0,

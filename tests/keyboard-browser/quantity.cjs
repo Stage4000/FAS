@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const zlib=require('node:zlib');
 const {restoreMain}=require('./malformed-identity.cjs');
-const {allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
+const {knownPriceResponse,allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
 const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
 const BASELINE_SHA='da8fca43f1e10c9876b3aa6dcb6ae1ff68d927c76c719f3462629f1c62f142a8';
 const CANDIDATE_SHA='cc932f5f15e3dc0e0825ba326bae26273a404091a3d81a90249ccc78f4d06167';
@@ -56,6 +56,8 @@ async function main(){
    // The only response substitution is the exact pinned main.js negative control.
    await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url()),type=request.resourceType();
+    const known = knownPriceResponse(url,origin,request.method(),type,{1:1000,2:700});
+    if(known){(row.priceReads ||= []).push(url.search);return route.fulfill({status:200,json:known});}
     if(allowedCatalogFetch(url,origin,request.method(),type))return route.continue();
     if(request.method()!=='GET'||['fetch','xhr','websocket','eventsource'].includes(type)){blocked.push(url.href);return route.abort('blockedbyclient');}
     const cached=manifest[url.href];
@@ -79,6 +81,12 @@ async function main(){
     assert(!/(?:Fatal error|Warning|Notice|Deprecated):/.test(await page.locator('body').innerText()),'no PHP diagnostics');
     const quantity=()=>page.locator('#cart-items-container input[aria-label="Quantity"]').first();
     await quantity().waitFor({state:'visible'});assertState(await page.evaluate(observe),2);
+    assert.deepEqual(row.priceReads,['?id=1','?id=2'],'both known prices reviewed');
+    const priceReview=page.locator('#cart-price-review');
+    assert.equal(await priceReview.count(),1);
+    assert.equal(await priceReview.isVisible(),false,'same-price check clears the actual banner');
+    assert.equal(await priceReview.textContent(),'');
+
     // Native keys clear the real number input; Tab commits onchange and runs redraw.
     await quantity().click();await quantity().press('ControlOrMeta+A');await quantity().press('Backspace');
     assert.equal(await quantity().inputValue(),'','input is visibly empty before blur');

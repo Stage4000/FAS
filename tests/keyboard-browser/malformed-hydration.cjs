@@ -1,11 +1,11 @@
 /* Future existing isolated actual-PHP fixture only; no standalone server/network setup. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib'),assert=require('node:assert/strict');
-const {allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
+const {knownPriceResponse,allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const BASE='3a38e022e228f573c06f5272fe80f56754a438fb40e2ed699f59990d2817abf2';
 const FIX='d4ed1e5bc6e6eef56b50bac94065609602773788e04868bdbf18173fbfb2046e';
-const CART='3a0582b94aced2bae6000b3de9ca713efda19ab8abc217e6fdd819116211c46f';
+const CART='70e1ebb8777af67a94377dfc6d5b237b65f409da448f7ce10b32c757a1606b59';
 const good={id:'2',name:'Usable saved neighbor',price:7,quantity:1,stock:8,custom:{retain:['all',1]}};
 const seeds={mixed:' \n'+JSON.stringify([null,good])+'\n ',json:' \n[{broken JSON with saved cart evidence\n ',legacy:' '+JSON.stringify([{id:'1',price:10,quantity:1,stock:'2'}, {...good,id:2}])+'\n',normal:' '+JSON.stringify([{id:'1',name:'Normal synthetic part',price:10,quantity:2,stock:5},good])+'\n'};
 function install({raw,theme,malformed}){
@@ -50,7 +50,7 @@ async function main(){
  try{for(const variant of ['candidate','baseline'])for(const width of [1440,390])for(const theme of ['light','dark'])for(const mode of ['mixed','json','legacy','normal']){
   const malformed=mode==='mixed'||mode==='json',raw=seeds[mode];
   const context=await browser.newContext({viewport:{width,height:width===390?844:1000},colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'});await context.addInitScript(install,{raw,theme,malformed});const page=await context.newPage(),row={variant,width,theme,mode,blocked:[],errors:[],failed:[],steps:[]};rows.push(row);page.setDefaultTimeout(10000);page.on('pageerror',e=>row.errors.push(e.message));page.on('requestfailed',r=>row.failed.push({url:r.url(),error:r.failure()}));page.on('response',r=>{if(r.status()>=400)row.failed.push({url:r.url(),status:r.status()})});
-  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url()),type=req.resourceType();if(allowedCatalogFetch(url,origin,req.method(),type))return route.continue();if(req.method()!=='GET'||['fetch','xhr','websocket','eventsource'].includes(type)){row.blocked.push(url.href);return route.abort('blockedbyclient')}
+  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url()),type=req.resourceType();const known=knownPriceResponse(url,origin,req.method(),type,{1:1000,2:700});if(known){(row.priceReads ||= []).push(url.search);return route.fulfill({status:200,json:known});}if(allowedCatalogFetch(url,origin,req.method(),type))return route.continue();if(req.method()!=='GET'||['fetch','xhr','websocket','eventsource'].includes(type)){row.blocked.push(url.href);return route.abort('blockedbyclient')}
    const cache=manifest[url.href];if(cache&&allowedCachedType(type))return route.fulfill({path:path.join(assets,cache.file),contentType:cache.content_type,headers:{'access-control-allow-origin':'*'}});
    if(url.origin===origin){if(type==='script'&&['/public/js/analytics.js','/public/js/address-autofill.js'].includes(url.pathname))return route.fulfill({contentType:'application/javascript',body:'/* existing synthetic fixture exclusion */'});
     if(allowedDocument(url,origin,req.method(),type)||allowedLocalAsset(url,origin,req.method(),type)){

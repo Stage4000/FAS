@@ -83,7 +83,7 @@ case_zip['ZIP-provider-unavailable'] = '99501'
 cases.append(('ZIP-provider-unavailable', 'OR', 'US', False, automatic, True, True))
 with tempfile.TemporaryDirectory(prefix='fas-destination-api-') as tmp:
     site=Path(tmp)
-    for rel in ['api/shipping-rates.php','api/shipping-estimate.php']:
+    for rel in ['api/shipping-rates.php','api/shipping-estimate.php','includes/checkout-diagnostics.php']:
         target=site/rel; target.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(ROOT/rel,target)
     for rel, content in stubs.items():
         target=site/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_text(content)

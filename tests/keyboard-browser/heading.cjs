@@ -222,7 +222,12 @@ function observe(surface) {
                     assert.equal(response.status(),200);
                     await setSiteTheme(page,theme,width);
                     if(surface==='cart') await page.locator('#empty-cart-message .text-start.mt-4 .card-title').first().waitFor({state:'visible'});
-                    if(surface==='cart-populated') await page.locator('#cart-items-container .cart-item-details').nth(1).waitFor({state:'visible'});
+                    if(surface==='cart-populated') {
+                        await page.locator('#cart-items-container .cart-item-details').nth(1).waitFor({state:'visible'});
+                        const warning=page.locator('#cart-price-review');
+                        assert(await warning.isVisible(),'nonnumeric fixture item keeps the real warning visible');
+                        assert.match(await warning.textContent(),/Review the invalid saved cart/);
+                    }
                     await collect(surface);
                     if(surface==='catalog') {
                         // Real native form event, actual app fetch and actual DOM replacement.
