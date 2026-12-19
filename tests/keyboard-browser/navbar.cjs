@@ -436,7 +436,8 @@ async function main() {
                     && reducedMotion === 'no-preference') {
                     row.shortViewports = [];
                     const shortCases = [
-                        {width: 390, height: 340, scrolls: false},
+                        {width: 390, height: 480, scrolls: false},
+                        {width: 390, height: 340, scrolls: true},
                         {width: 390, height: 260, scrolls: true},
                         {width: 320, height: 200, scrolls: true},
                     ];
