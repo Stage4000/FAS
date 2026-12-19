@@ -109,6 +109,7 @@ COMPATIBILITY = {
 # Exact already-merged main drift and finite large-original changes.
 # Bind preimages and postimages without admitting other repository changes.
 LATER_MAIN = {
+    'tests/manuals/browser/stage-diagnostics-test.py': ('20ab86f15ab6cee09e61d5c473b01022a1faf325', 'ad234b84b078b9d042872aaf2a4d9a462b9ab0e2'),
     'tests/manuals/browser/prepare.py': ('2a739976b909c86d06c7c9dd4f45fbc19af5888a', '6c23414b35dcdc3e17e152bd777848371fca5e9e'),
     'tests/manuals/browser/fixture-check.py': ('870fd6234b303c64166842aef2a7c0a4640c6a2e', '24911426c4600199c9a4bce82e54d1d1a12aac47'),
     'tests/manuals/browser/check.cjs': ('41df685d28f55d3a59c6e7fbe18d72f5d1a82f13', 'd204c4cc71a3c4f01c836489d7fa4c14afecd7c8'),
