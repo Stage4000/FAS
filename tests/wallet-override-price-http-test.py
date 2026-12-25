@@ -52,6 +52,7 @@ final class WalletPayPalClient implements WalletPayPalGateway {
  public function __construct(array $config){}
  public function create(array $payload,string $id):array {
   file_put_contents(__DIR__.'/../../../calls.jsonl',json_encode($payload)."\n",FILE_APPEND);
+  if(is_file(__DIR__.'/../../../indeterminate-create'))throw new \RuntimeException('Synthetic provider indeterminate');
   $payload['id']='ORDER'.strtoupper(substr(hash('sha256',$id),0,12));
   $payload['status']='CREATED';
   $payload['purchase_units'][0]['payee']=['merchant_id'=>'FIXTURE'];
@@ -175,6 +176,58 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
                 check(len(calls())==before and db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count
                       and db.execute("SELECT times_used FROM coupons WHERE code='GENERIC5'").fetchone()[0]==0,
                       wallet+' rejected amount has no provider call, order, redemption or capture')
+        # Invalid explicit stored price cannot start a payment or create an
+        # order using the stale base/individual-sale value, in any transport.
+        flag.unlink(missing_ok=True)
+        with sqlite3.connect(dbfile) as db:
+            db.execute("UPDATE products SET website_override_cents='invalid-price-do-not-display' WHERE id=1")
+            count=db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]
+        before=len(calls())
+        for channel in ['applepay','googlepay','classic']:
+            seq+=1
+            status,seed,headers=request('/seed.php?id=1')
+            check(status==200,channel+' valid synthetic quote before invalid-price rejection')
+            auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
+            address={'address1':'100 Test Road','address2':'','city':'Test City','state':'CA','zip':'90001','country':'US'}
+            if channel=='classic':
+                data={'action':'create_order','items':[{'product_id':'1','quantity':1,'unit_price':10}],
+                      'customer_email':'test@example.invalid','shipping_address':address,
+                      'shipping_quote':'c'*32,'shipping_index':0,'shipping_cost':5,'subtotal':10,'tax_amount':0,'total_amount':15}
+                reply=request('/api/process-order.php',data,auth)
+                check(reply[0]==409 and reply[1].get('code')=='price_unavailable','Classic price validation did not reject invalid stored override: '+repr(reply[:2]))
+            else:
+                data={'action':'create','attempt_id':f'{seq:032x}','items':[{'product_id':'1','quantity':1}],
+                      'email':'test@example.invalid','first_name':'Test','last_name':'Buyer','address':address,
+                      'shipping_quote':'c'*32,'shipping_index':0,'expected_total':'15.00'}
+                reply=request('/api/'+channel+'.php',data,auth)
+                check(reply[0]==409 and reply[1].get('code')=='price_unavailable',channel+' invalid stored price was not rejected: '+repr(reply[:2]))
+            check('invalid-price-do-not-display' not in json.dumps(reply[1]),channel+' exposed raw invalid value')
+            with sqlite3.connect(dbfile) as db:
+                check(len(calls())==before and db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count,
+                      channel+' invalid price reached provider or created order')
+        # A real transport failure occurs after valid pricing/preparation:
+        # it must still report payment uncertainty rather than price unavailable.
+        marker=base/'indeterminate-create';marker.touch()
+        for channel in ['applepay','googlepay']:
+            seq+=1
+            status,seed,headers=request('/seed.php?id=4')
+            check(status==200,channel+' valid quote for uncertain transport control')
+            auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
+            data={'action':'create','attempt_id':f'{seq:032x}','items':[{'product_id':'4','quantity':1}],
+                  'email':'test@example.invalid','first_name':'Test','last_name':'Buyer','address':address,
+                  'shipping_quote':'c'*32,'shipping_index':0,'expected_total':'15.00'}
+            before=len(calls())
+            with sqlite3.connect(dbfile) as db: count=db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]
+            reply=request('/api/'+channel+'.php',data,auth)
+            check(reply[0]==502 and reply[1].get('code')=='payment_uncertain',
+                  channel+' true synthetic provider uncertainty was misclassified')
+            check(len(calls())==before+1 and calls()[-1]['purchase_units'][0]['amount']['value']=='15.00',
+                  channel+' valid canonical amount reached only the synthetic failing provider')
+            with sqlite3.connect(dbfile) as db:
+                check(db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count+1 and
+                      db.execute("SELECT status FROM applepay_attempts WHERE id=?",(data['attempt_id'],)).fetchone()==('creating',),
+                      channel+' uncertain transport recovery attempt must stay persisted')
+        marker.unlink()
         log.flush();server_log=(base/'server.log').read_text()
         check(not any(marker in server_log for marker in ['PHP Warning:','PHP Fatal error:','PHP Notice:']),'Synthetic pricing routes remain warning-free')
         print(f'PASS {checks} actual wallet factory HTTP checks; isolated provider transport only, no capture.')

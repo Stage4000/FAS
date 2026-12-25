@@ -8,6 +8,21 @@ require_once __DIR__.'/../../includes/sale-helper.php';
 /** Reprices the classic checkout from inventory and coupon records. */
 final class CheckoutPricing
 {
+    /** Resolve the authoritative unit price before any order or payment attempt. */
+    public static function effectiveUnitPrice(array $product): float
+    {
+        try {
+            return (float)\getProductEffectivePrice($product)['effective_price'];
+        } catch (\RuntimeException $error) {
+            // The explicit override branch only validates stored cents. This
+            // failure occurs before a provider call, not an uncertain charge.
+            if (!isset($product['website_override_cents'])) {
+                throw $error;
+            }
+            throw new CheckoutProblem('price_unavailable', 'An item price is unavailable. Remove it or refresh your cart before paying.', 409);
+        }
+    }
+
     public static function calculate(array $input, array $cart, \FAS\Models\Product $products, int $shippingCents): array
     {
         if (!is_array($input['items'] ?? null) || !$input['items'] || count($input['items']) > 100) {
@@ -42,7 +57,7 @@ final class CheckoutPricing
                 || (int)$product['quantity']<$item['quantity']) {
                 throw new CheckoutProblem('unavailable', 'An item is no longer available. Review your cart.');
             }
-            $price=\getProductEffectivePrice($product)['effective_price'];
+            $price=self::effectiveUnitPrice($product);
             $unit=ApplePayContext::catalogCents($price);
             if ($unit!==ApplePayContext::catalogCents($item['unit_price'])) {
                 throw new CheckoutProblem('total_changed', 'An item price changed. Refresh your cart before paying.');
