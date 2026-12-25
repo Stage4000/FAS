@@ -49,6 +49,7 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
         (7,'FIX-COMPLETE','completed','completed','Fixture completed'),
         (8,'FIX-SHIPPED','completed','shipped','Fixture shipped'),
         (9,'FIX-DELIVERED','completed','delivered','Fixture delivered'),
+        (10,'FIX-LEGACYPAID','completed','paid','Fixture legacy paid'),
     ]
     with sqlite3.connect(dbfile) as db:
         db.executescript((ROOT/'database/schema.sqlite.sql').read_text())
@@ -56,10 +57,20 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
         for id,number,payment,fulfill,name in orders:
             db.execute("""INSERT INTO orders(id,order_number,customer_email,customer_name,subtotal,total_amount,payment_method,payment_status,order_status)
                 VALUES(?,?,?,?,10,10,'paypal',?,?)""",(id,number,f'fixture-{id}@example.invalid',name,payment,fulfill))
+        db.execute("UPDATE orders SET tracking_number='SYNTHETIC-TRACK' WHERE id=8")
+        db.execute("UPDATE orders SET tracking_number=? WHERE id=3",(' \t\n ',))
+        for oid,provider,courier,service,charge in [(3,'easyship','Fixture carrier','Ground',700),(6,'free','Free shipping','Free',0)]:
+            db.execute("""INSERT INTO order_shipping(order_id,provider,courier_id,courier_name,service_name,
+                quoted_cents,currency,quote_hash,quote_expires_at) VALUES(?,?,?, ?,?,?,'USD',?,?)""",
+                (oid,provider,'fixture-courier',courier,service,charge,'fixture-quote-hash',1234567890))
+    def service_snapshot():
+        with sqlite3.connect(dbfile) as db:
+            return db.execute('SELECT * FROM order_shipping ORDER BY order_id').fetchall()
     def snapshot():
         with sqlite3.connect(dbfile) as db:
             return db.execute('SELECT * FROM orders ORDER BY id').fetchall()
     original=snapshot()
+    original_services=service_snapshot()
     env={k:v for k,v in os.environ.items() if not k.startswith('FAS_')}
     env['FAS_SECURITY_DB_PATH']=str(base/'security.sqlite')
     subprocess.check_call(['php',str(site/'scripts/security-maintenance.php'),'init'],env=env,stdout=subprocess.DEVNULL)
@@ -114,6 +125,7 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
             check(rows(request(href+'?status=completed')[1])=={'FIX-COMPLETE'},'Completed filter unchanged')
             check(rows(request(href+'?status=cancelled')[1])=={'FIX-REFUNDED','FIX-CANCELLED'},'Cancellation filter unchanged')
             check(rows(request(href+'?status=shipped')[1])=={'FIX-SHIPPED'},'Legacy shipped scalar filter remains exact')
+            check(rows(request(href+'?status=paid')[1])=={'FIX-LEGACYPAID'},'Legacy paid scalar filter remains exact')
             check(rows(request(href+'?status=delivered')[1])=={'FIX-DELIVERED'},'Legacy delivered scalar filter remains exact')
             check(not rows(request(href+'?status=unrecognized')[1]),'Unknown scalar filter returns no orders, not All')
             check(rows(request(href+'?status=paid_pending&search='+urllib.parse.quote('fixture-6@example.invalid'))[1])=={'FIX-PAIDPENDING2'},'Payment filter combines with search')
@@ -122,6 +134,56 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
             check(request(href+'?status%5B%5D=paid_pending&search%5B%5D=x')[0]==200,'Malformed filter does not crash')
             check('for="order-status-filter"' in body and 'id="order-status-filter"' in body and 'for="order-search"' in body,'Accessible labels associated with controls')
             check(snapshot()==original,'All list reads and filters leave every order field unchanged')
+            status,body=request(href+'?review=missing_service')
+            check(status==200 and rows(body)=={'FIX-PAIDPENDING','FIX-SHIPPED','FIX-LEGACYPAID'},'Paid active orders missing a saved service are independently filterable')
+            check(body.count('No saved checkout service</small>')==3 and 'value="missing_service" selected' in body,
+                  'Missing service flags and selected review filter, precise wording')
+            check(rows(request(href+'?status=pending&review=missing_service')[1])=={'FIX-PAIDPENDING'},
+                  'Review filter combines with existing status')
+            check(rows(request(href+'?review=missing_service&search=FIX-SHIPPED')[1])=={'FIX-SHIPPED'},
+                  'Review filter combines with existing search')
+            status,body=request(href+'?review=no_order_tracking')
+            check(status==200 and rows(body)=={'FIX-PROCESSING'} and
+                  'No order tracking number recorded</small>' in body,
+                  'Only paid processing/shipped records without order tracking number get the precise flag')
+            check('href="shipping-operations.php"' in body and 'not proof of carrier handoff' in body,
+                  'Existing carrier operations link and explicit evidence boundary')
+            check(rows(request(href+'?status=shipped&review=no_order_tracking')[1])==set(),
+                  'Legacy shipped record with tracking remains excluded from missing-number review')
+            detail=request('/admin/order-details.php?id=2')[1]
+            check('No checkout service was saved for this order' in detail and 'No order tracking number recorded' not in detail,
+                  'Pending detail preserves existing missing-service wording, no false shipment flag')
+            detail=request('/admin/order-details.php?id=3')[1]
+            check('Fixture carrier — Ground' in detail and 'No order tracking number recorded' in detail,
+                  'Processing detail matches saved service and missing order tracking flag')
+            check('No order tracking number recorded' not in request('/admin/order-details.php?id=8')[1],
+                  'Shipped detail with saved tracking does not show absence')
+            check(request(href+'?review%5B%5D=missing_service')[0]==200 and rows(request(href+'?review=unexpected')[1])=={o[1] for o in orders},
+                  'Malformed/unknown review filter does not change existing list behavior')
+            check(request(href+'?review=missing_service',who=client())[0]==302,
+                  'Review routes retain authenticated order access')
+            check(snapshot()==original and service_snapshot()==original_services,'All review reads preserve order and saved quote data')
+            # Simulate a pre-migration storage state only in this disposable DB.
+            with sqlite3.connect(dbfile) as db:
+                db.execute('ALTER TABLE order_shipping RENAME TO fixture_saved_services')
+            try:
+                status,body=request(href+'?review=missing_service')
+                check(status==200 and not rows(body) and 'Checkout service storage is unavailable' in body
+                      and 'No saved checkout service</small>' not in body,
+                      'Unavailable storage cannot pretend that all paid orders are missing a service')
+                detail=request('/admin/order-details.php?id=2')[1]
+                check('Checkout service storage is unavailable' in detail and 'No checkout service was saved for this order' not in detail,
+                      'Detail distinguishes pre-migration storage from a missing saved service')
+                check(rows(request(href+'?status=paid_pending')[1])=={'FIX-PAIDPENDING','FIX-PAIDPENDING2'},
+                      'Legacy status filters still function without shipping storage')
+                with sqlite3.connect(dbfile) as db:
+                    check(db.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='order_shipping'").fetchone()[0]==0,
+                          'List/detail never initialize missing storage')
+            finally:
+                with sqlite3.connect(dbfile) as db:
+                    db.execute('ALTER TABLE fixture_saved_services RENAME TO order_shipping')
+            check(snapshot()==original and service_snapshot()==original_services,'Disposable storage rename restored exact rows')
+
             # Authorized status changes use an enumerated transition value. Both
             # rendered text and persisted state remain safe for historical values.
             detail_path='/admin/order-details.php?id=2'

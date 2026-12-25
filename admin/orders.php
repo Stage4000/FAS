@@ -3,6 +3,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../src/config/Database.php';
 require_once __DIR__ . '/../src/utils/Timezone.php';
 require_once __DIR__ . '/../src/models/Order.php';
+require_once __DIR__ . '/../src/shipping/ShippingOrder.php';
 
 $auth = new AdminAuth();
 $auth->requireLogin();
@@ -27,10 +28,24 @@ $status = $_GET['status'] ?? 'all';
 if (!is_string($status)) $status = 'all';
 $search = $_GET['search'] ?? '';
 if (!is_string($search)) $search = '';
+$review = $_GET['review'] ?? 'all';
+if (!is_string($review) || !in_array($review, ['all','missing_service','no_order_tracking'], true)) $review = 'all';
+
+// These read-only flags report only stored evidence, never carrier handoff or email delivery.
+$serviceStorageAvailable = \FAS\Shipping\ShippingOrder::installed($db);
+$missingService = $serviceStorageAvailable
+    ? "payment_status = 'completed' AND order_status IN ('pending','paid','processing','shipped')
+        AND NOT EXISTS (SELECT 1 FROM order_shipping WHERE order_id = orders.id)"
+    : "1 = 0";
+$missingTracking = "payment_status = 'completed' AND order_status IN ('processing','shipped')
+    AND COALESCE(TRIM(tracking_number, ' ' || char(9) || char(10) || char(11) || char(13)), '') = ''";
+
 
 // Build query - only select columns needed for list view
 $sql = "SELECT id, order_number, customer_name, customer_email, created_at, 
-        total_amount, payment_status, order_status 
+        total_amount, payment_status, order_status,
+        CASE WHEN {$missingService} THEN 1 ELSE 0 END AS missing_saved_service,
+        CASE WHEN {$missingTracking} THEN 1 ELSE 0 END AS no_order_tracking
         FROM orders WHERE 1=1";
 $params = [];
 
@@ -39,6 +54,12 @@ if ($status === 'paid_pending') {
 } elseif ($status !== 'all') {
     $sql .= " AND order_status = ?";
     $params[] = $status;
+}
+
+if ($review === 'missing_service') {
+    $sql .= " AND ({$missingService})";
+} elseif ($review === 'no_order_tracking') {
+    $sql .= " AND ({$missingTracking})";
 }
 
 if (!empty($search)) {
@@ -149,7 +170,7 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
             <form method="GET" class="row g-3">
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label" for="order-status-filter">Filter by Status</label>
                     <select id="order-status-filter" name="status" class="form-select" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                         <option value="all" <?php echo $status === 'all' ? 'selected' : ''; ?>>All Orders</option>
@@ -160,7 +181,15 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                         <option value="cancelled" <?php echo $status === 'cancelled' ? 'selected' : ''; ?>>Cancelled</option>
                     </select>
                 </div>
-                <div class="col-md-6">
+                <div class="col-md-3">
+                    <label class="form-label" for="order-review-filter">Review flags</label>
+                    <select id="order-review-filter" name="review" class="form-select" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
+                        <option value="all" <?php echo $review === 'all' ? 'selected' : ''; ?>>All review flags</option>
+                        <option value="missing_service" <?php echo $review === 'missing_service' ? 'selected' : ''; ?> <?php echo !$serviceStorageAvailable ? 'disabled' : ''; ?>>No saved checkout service</option>
+                        <option value="no_order_tracking" <?php echo $review === 'no_order_tracking' ? 'selected' : ''; ?>>No order tracking number recorded</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
                     <label class="form-label" for="order-search">Search</label>
                     <input id="order-search" type="text" name="search" class="form-control" placeholder="Order number, email, or customer name" value="<?php echo htmlspecialchars($search); ?>">
                 </div>
@@ -180,6 +209,11 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
             These orders have a recorded completed payment and pending fulfillment. Review the order details before shipping.
         </div>
     <?php endif; ?>
+
+    <?php if (!$serviceStorageAvailable): ?>
+        <div class="alert alert-secondary" role="status">Checkout service storage is unavailable. Missing saved services cannot be determined or filtered until storage is initialized.</div>
+    <?php endif; ?>
+    <p class="small text-muted mb-3">Review flags describe stored order records. An order tracking number is not proof of carrier handoff, and an empty number does not establish that no label or shipment exists. <a href="shipping-operations.php">Review carrier tracking and shipping notifications.</a></p>
 
     <!-- Orders Table -->
     <div class="card border-0 shadow-sm">
@@ -202,7 +236,7 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                             <tr>
                                 <td colspan="7" class="text-center py-4">
                                     <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
-                                    <p class="text-muted">No orders found</p>
+                                    <p class="text-muted"><?php echo $review === 'missing_service' && !$serviceStorageAvailable ? 'No service records evaluated' : 'No orders found'; ?></p>
                                 </td>
                             </tr>
                         <?php else: ?>
@@ -252,6 +286,12 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                                         </span>
                                         <?php if ($order['payment_status'] === 'completed' && $order['order_status'] === 'pending'): ?>
                                             <small class="d-block fw-semibold mt-1">Paid — fulfillment pending</small>
+                                        <?php endif; ?>
+                                        <?php if (!empty($order['missing_saved_service'])): ?>
+                                            <small class="d-block fw-semibold mt-1">No saved checkout service</small>
+                                        <?php endif; ?>
+                                        <?php if (!empty($order['no_order_tracking'])): ?>
+                                            <small class="d-block fw-semibold mt-1">No order tracking number recorded</small>
                                         <?php endif; ?>
                                     </td>
                                     <td>

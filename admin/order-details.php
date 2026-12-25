@@ -31,6 +31,7 @@ if (!$order) {
 }
 
 $items = $orderModel->getItems($orderId);
+$serviceStorageAvailable = \FAS\Shipping\ShippingOrder::installed($db);
 $shippingSelection = \FAS\Shipping\ShippingOrder::find($db, (int)$orderId);
 $shippingAddress = json_decode($order['shipping_address'] ?? '', true);
 $billingAddress = json_decode($order['billing_address'] ?? '', true);
@@ -311,7 +312,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
                 <div class="card border-0 shadow-sm mb-4">
                     <div class="card-body">
                         <h5 class="mb-2">Selected Shipping</h5>
-                        <p class="text-muted mb-0">No checkout service was saved for this order. The shipping charge and any tracking number do not tell you which service the buyer selected.</p>
+                        <?php if ($serviceStorageAvailable): ?>
+                         <p class="text-muted mb-0">No checkout service was saved for this order. The shipping charge and any tracking number do not tell you which service the buyer selected.</p>
+                         <?php else: ?>
+                         <p class="text-muted mb-0">Checkout service storage is unavailable. Missing saved services cannot be determined until storage is initialized.</p>
+                         <?php endif; ?>
                     </div>
                 </div>
             <?php endif; ?>
@@ -379,6 +384,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
                         </button>
                     </form>
                     <p class="small text-muted mt-3 mb-0">Saving tracking does not buy a label, confirm carrier handoff, or change the order status.</p>
+                     <?php if ($order['payment_status'] === 'completed' && in_array($order['order_status'], ['processing','shipped'], true)
+                         && trim((string)($order['tracking_number'] ?? ''), " \t\n\r\v") === ''): ?>
+                         <p class="small fw-semibold mt-2 mb-0">No order tracking number recorded. This does not establish that no label or shipment exists. <a href="shipping-operations.php">Review carrier tracking.</a></p>
+                     <?php endif; ?>
                     <?php if (!empty($order['shipped_at'])): ?>
                         <p class="small text-muted mt-2 mb-0">Legacy tracking timestamp: <?php echo Timezone::timestampElement($order['shipped_at']); ?>. This is not proof of shipment.</p>
                     <?php endif; ?>
