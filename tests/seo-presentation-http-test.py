@@ -313,6 +313,75 @@ try:
         with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
             db.executemany("UPDATE products SET quantity=? WHERE id=?",[(qty,pid) for pid,qty in quantities])
             check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==related_before,"Fixture quantities restored exactly")
+    # Source gallery normalization must agree between the actual public card,
+    # detail, Product schema and Merchant feed; no remote image is fetched.
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        template=dict(zip([r[1] for r in db.execute("PRAGMA table_info(products)")],
+                          db.execute("SELECT * FROM products WHERE id=1").fetchone()))
+        upper='HTTPS://example.invalid/Upper.jpg'
+        second='https://example.invalid/Second.jpg'
+        cases=[
+            (9400,None,json.dumps([None,42,{"bad":"not-a-photo"},upper,second]),[upper,second]),
+            (9401,upper,json.dumps([second,upper]),[upper,second]),
+            (9402,None,json.dumps({"0":upper,"1":second}),[]),
+            (9403,source,json.dumps([second,source]),['https://flipandstrip.com'+source,second]),
+        ]
+        for pid,main,images,expected in cases:
+            item=dict(template,id=pid,name='Synthetic photo parity %d'%pid,sku='PHOTO-%d'%pid,
+                      quantity=1,image_url=main,images=images,website_override_cents=None)
+            db.execute("INSERT INTO products(%s) VALUES(%s)"%(",".join(item),",".join("?" for _ in item)),list(item.values()))
+        photo_before=db.execute("SELECT * FROM products ORDER BY id").fetchall()
+    import xml.etree.ElementTree as ET
+    for pid,main,images,expected in cases:
+        status,_,photo_detail=request('/product/%d/synthetic-photo-parity-%d'%(pid,pid))
+        check(status==200,"Malformed gallery does not break detail: "+str(pid))
+        schema=product_schema(photo_detail)
+        main_tag=re.search(r'<img [^>]*id="main-product-image"[^>]*>',photo_detail,re.S)[0]
+        hero_href=re.search(r'<a [^>]*href="([^"]+)"[^>]*aria-label="Open full-size product photo"[^>]*>',photo_detail,re.S)
+        if expected:
+            expected_hero=(source if pid==9403 else expected[0])
+            check(hero_href and hero_href[1]==expected_hero and (expected_hero in main_tag or pid==9403),
+                  "Detail selected hero is exact valid source "+str(pid))
+            absolute_hero=expected[0].replace('HTTPS://','https://',1)
+            check('property="og:image" content="'+absolute_hero+'"' in photo_detail,
+                  "OG image resolves valid HTTP scheme without inventing local URL "+str(pid))
+            schema_order=expected if pid==9400 else list(reversed(expected))
+            check(schema['image']==schema_order,
+                  "Product schema retains valid original gallery order "+str(pid))
+            thumb_order=[source if x=='https://flipandstrip.com'+source else x for x in schema_order]
+            thumbs=re.findall(r'<button [^>]*class="product-thumbnail [^"]*"[^>]*>',photo_detail,re.S)
+            check([re.search(r'data-full="([^"]+)"',x)[1] for x in thumbs]==thumb_order
+                  and len([x for x in thumbs if 'aria-pressed="true"' in x])==1
+                  and expected_hero in next(x for x in thumbs if 'aria-pressed="true"' in x),
+                  "Gallery order and single selected hero preserved "+str(pid))
+            status,_,listing=request('/products?search=PHOTO-%d'%pid)
+            card=json.loads(request('/api/products.php?search=PHOTO-%d'%pid)[2])['html']
+            for surface,markup in [('catalog',listing),('ajax',card)]:
+                target=[x for x in re.findall(r'<button[^>]*add-to-cart[^>]*>',markup,re.S) if 'data-id="%d"'%pid in x]
+                check(status==200 and len(target)==1 and 'data-image="'+expected_hero+'"' in target[0],
+                      surface+" selects same actual source hero "+str(pid))
+
+        else:
+            check('image' not in schema and 'src="/gallery/default.jpg"' in main_tag,
+                  "Malformed JSON object is not a gallery; placeholder display only")
+    status,_,xml=request('/google-merchant-feed.php')
+    check(status==200,"Merchant feed renders malformed galleries without warnings")
+    root=ET.fromstring(xml)
+    ns={'g':'http://base.google.com/ns/1.0'}
+    items={item.findtext('g:id',namespaces=ns):item for item in root.findall('.//item')}
+    for pid,main,images,expected in cases:
+        item=items.get('PHOTO-%d'%pid)
+        if expected:
+            check(item is not None and [item.findtext('g:image_link',namespaces=ns)]+[x.text for x in item.findall('g:additional_image_link',ns)]==expected,
+                  "Merchant preserves exact selected hero and ordered full source URLs "+str(pid))
+            check(item.findtext('g:availability',namespaces=ns)=='in_stock' and item.findtext('g:condition',namespaces=ns)=='new',
+                  "Merchant offer identity and availability/condition unchanged "+str(pid))
+        else:
+            check(item is not None and item.findtext('g:image_link',namespaces=ns)=='https://flipandstrip.com/gallery/default.jpg' and not item.findall('g:additional_image_link',ns),
+                  "Legacy no-photo feed fallback retained, not counted as source photo")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==photo_before,
+              "Photo normalization does not modify source catalog")
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
             "fixture":str(BASE),"server_pid":server.pid,"production_verified":False}
     (ROOT/"audit/seo-presentation-local.json").write_text(json.dumps(report,indent=2)+"\n")

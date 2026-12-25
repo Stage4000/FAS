@@ -49,6 +49,19 @@ for bad_footer in [pre_gbp, footer+b'changed', footer+h.GBP_FOOTER_LINE,
 # All historical controls retain heading/copy differences, but render the
 # exact reviewed forms with the same readiness as the candidate.
 runtime = {p: (suite.parents[1]/p).read_bytes() for p in h.EXPECTED_PATHS}
+related_runtime = h.photo_prior_product('candidate',runtime['product.php'])
+check(h.sha256(related_runtime)==h.RELATED_PRODUCT_CURRENT_SHA256)
+check(h.photo_forward_product('candidate',related_runtime)==runtime['product.php'])
+for variant,prior_product in [('candidate',related_runtime),
+                              ('cta-prior',h.related_product_without_cta(related_runtime)),
+                              ('related-prior',h.related_prior_product(related_runtime))]:
+    current_product=h.photo_forward_product(variant,prior_product)
+    check(h.sha256(current_product)==h.PHOTO_PRODUCT_COMPARISON_HASHES[variant][1])
+    check(h.photo_prior_product(variant,current_product)==prior_product)
+    for altered in (prior_product,current_product+b'changed',current_product[:-1]):
+        rejected(lambda:h.photo_prior_product(variant,altered))
+    for altered in (current_product,prior_product+b'changed',prior_product[:-1]):
+        rejected(lambda:h.photo_forward_product(variant,altered))
 candidate = {p: h.storage_identity.restore(p, data) for p, data in runtime.items()}
 controls = {p: h.shipping_identity.later_heading_preimage(p, data) for p, data in candidate.items()}
 for variant, source in {
@@ -71,7 +84,7 @@ for variant, source in {
     rejected(lambda:h.browser_checkout_cart(variant, cart_shell, runtime['cart.php']))
     rejected(lambda:h.browser_checkout_cart(variant, same_shell, runtime['cart.php']+b'changed'))
     rejected(lambda:h.browser_checkout_cart(variant, dict(same_shell, **{'cart.php':same_shell['cart.php']+b'changed'}), runtime['cart.php']))
-    contact_runtime=h.related_prior_product(runtime['product.php'])
+    contact_runtime=h.related_prior_product(related_runtime)
     contact_shell=h.browser_listing_contact(variant,cart_shell,contact_runtime)
     check({p for p in cart_shell if contact_shell[p]!=cart_shell[p]}=={'product.php'})
     check(h.sha256(contact_shell['product.php'])==h.BROWSER_CONTACT_COMPARISON_HASHES[variant][1])
@@ -83,19 +96,19 @@ for variant, source in {
     rejected(lambda:h.browser_listing_contact(variant,dict(cart_shell,**{'product.php':cart_shell['product.php']+b'changed'}),contact_runtime))
     rejected(lambda:h.pre_contact_product(h.pre_contact_product(contact_runtime)))
     rejected(lambda:h.pre_contact_product(contact_runtime[:-1]))
-    related_shell=h.browser_related_inventory(variant,contact_shell,runtime['product.php'],runtime['includes/product-merchandising.php'])
+    related_shell=h.browser_related_inventory(variant,contact_shell,related_runtime,runtime['includes/product-merchandising.php'])
     check({p for p in contact_shell if contact_shell[p]!=related_shell[p]}=={'product.php','includes/product-merchandising.php'})
     hashes=h.BROWSER_RELATED_COMPARISON_HASHES[variant]
     check(h.sha256(related_shell['product.php'])==hashes[1])
     check(h.sha256(related_shell['includes/product-merchandising.php'])==hashes[3])
-    check(h.sha256(h.related_prior_product(runtime['product.php']))==h.CONTACT_CTA_RUNTIME_SHA256)
-    check(h.sha256(h.related_product_without_cta(runtime['product.php']))==h.RELATED_WITHOUT_CTA_SHA256)
+    check(h.sha256(h.related_prior_product(related_runtime))==h.CONTACT_CTA_RUNTIME_SHA256)
+    check(h.sha256(h.related_product_without_cta(related_runtime))==h.RELATED_WITHOUT_CTA_SHA256)
     rejected(lambda:h.related_prior_product(contact_runtime))
-    rejected(lambda:h.related_prior_product(runtime['product.php']+b'changed'))
-    rejected(lambda:h.related_product_without_cta(runtime['product.php'][:-1]))
-    rejected(lambda:h.browser_related_inventory(variant,related_shell,runtime['product.php'],runtime['includes/product-merchandising.php']))
-    rejected(lambda:h.browser_related_inventory(variant,contact_shell,runtime['product.php'],runtime['includes/product-merchandising.php']+b'changed'))
-    rejected(lambda:h.browser_related_inventory(variant,dict(contact_shell,**{'includes/product-merchandising.php':contact_shell['includes/product-merchandising.php']+b'changed'}),runtime['product.php'],runtime['includes/product-merchandising.php']))
+    rejected(lambda:h.related_prior_product(related_runtime+b'changed'))
+    rejected(lambda:h.related_product_without_cta(related_runtime[:-1]))
+    rejected(lambda:h.browser_related_inventory(variant,related_shell,related_runtime,runtime['includes/product-merchandising.php']))
+    rejected(lambda:h.browser_related_inventory(variant,contact_shell,related_runtime,runtime['includes/product-merchandising.php']+b'changed'))
+    rejected(lambda:h.browser_related_inventory(variant,dict(contact_shell,**{'includes/product-merchandising.php':contact_shell['includes/product-merchandising.php']+b'changed'}),related_runtime,runtime['includes/product-merchandising.php']))
 
     check(same_shell['includes/footer.php'].count(h.shipping_identity.SUPPORT_FOOTER_NEW) == 2)
     check(same_shell['includes/footer.php'].replace(public_link, b'', 1).replace(

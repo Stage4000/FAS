@@ -95,4 +95,24 @@ foreach ($galleries as $offer => $gallery) {
     expectFeedImages(feedImages($builder, 'unreviewed-offer', $input), $input, "Keep the other offer's gallery for $offer");
     $checks += 2;
 }
+// Invalid types/JSON objects are never converted to fake image paths.
+$fixture=['id'=>9400,'sku'=>'SYNTHETIC-PHOTO-TYPES','name'=>'Synthetic photo types',
+    'description'=>'Fixture only','category'=>'motorcycle','price'=>25,
+    'quantity'=>1,'condition_name'=>'Used','image_url'=>['not-a-photo'],
+    'images'=>json_encode([null,false,42,['nested'=>'not-a-photo'],'HTTPS://example.invalid/Upper.jpg','HTTP://example.invalid/Second.JPG'])];
+$before=$fixture;
+$item=$builder->buildItem($fixture);
+expectFeedImages(array_merge([$item['image_link']],$item['additional_image_links']),
+    ['HTTPS://example.invalid/Upper.jpg','https://example.invalid/Second.JPG'],'Only valid string source paths and existing HTTPS upgrade');
+if($item['id']!=='SYNTHETIC-PHOTO-TYPES'||$item['availability']!=='in_stock'||$item['condition']!=='used'||$fixture!==$before)
+    throw new RuntimeException('Photo selection must not change identity, source row or offer policy');
+if(\FAS\Utils\ProductListingImage::forProduct($fixture)!=='HTTPS://example.invalid/Upper.jpg')
+    throw new RuntimeException('Card uses same first valid source photo');
+$fixture['images']='{"0":"https://example.invalid/not-a-list.jpg"}';
+$item=$builder->buildItem($fixture);
+expectFeedImages(array_merge([$item['image_link']],$item['additional_image_links']),
+    ['https://flipandstrip.com/gallery/default.jpg'],'Existing legacy no-photo feed contract, not an actual source photo');
+if(\FAS\Utils\ProductListingImage::sourceGallery($fixture)!==[]||\FAS\Utils\ProductListingImage::forProduct($fixture)!=='/gallery/default.jpg')
+    throw new RuntimeException('Non-list object cannot supply a source photo');
+$checks+=5;
 echo "PASS $checks Merchant feed image checks.\n";

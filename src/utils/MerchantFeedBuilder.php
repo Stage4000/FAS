@@ -10,6 +10,7 @@ use FAS\Models\Product;
 require_once __DIR__ . '/Seo.php';
 require_once __DIR__ . '/ProductCondition.php';
 require_once __DIR__ . '/ProductIdentifierOutput.php';
+require_once __DIR__ . '/ProductListingImage.php';
 require_once __DIR__ . '/ShippingRules.php';
 
 class MerchantFeedBuilder
@@ -191,16 +192,11 @@ class MerchantFeedBuilder
         $seen = [];
         $sources = [];
 
-        if (!empty($product['image_url'])) {
-            $sources[] = $product['image_url'];
+        $primary = ProductListingImage::sourcePrimary($product);
+        if ($primary !== null) {
+            $sources[] = $primary;
         }
-
-        if (!empty($product['images'])) {
-            $decoded = json_decode((string) $product['images'], true);
-            if (is_array($decoded)) {
-                $sources = array_merge($sources, $decoded);
-            }
-        }
+        $sources = array_merge($sources, ProductListingImage::sourceGallery($product));
 
         foreach ($sources as $source) {
             $url = $this->normalizeImageUrl($source);
@@ -224,16 +220,16 @@ class MerchantFeedBuilder
      */
     private function normalizeImageUrl($path)
     {
-        $value = trim((string) $path);
+        $value = is_string($path) ? trim($path) : '';
         if ($value === '') {
             return null;
         }
 
-        if (strpos($value, 'https://') === 0) {
+        if (preg_match('#^https://#i', $value)) {
             return $value;
         }
 
-        if (strpos($value, 'http://') === 0) {
+        if (preg_match('#^http://#i', $value)) {
             return 'https://' . substr($value, strlen('http://'));
         }
 
