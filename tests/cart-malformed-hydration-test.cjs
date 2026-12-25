@@ -9,7 +9,32 @@ const before=zlib.gunzipSync(Buffer.from(manifest.files['public/js/main.js'].bas
 const capBlock="                const cappedQuantity = Number(stockLimit);\n                if (!Number.isInteger(cappedQuantity) || cappedQuantity < 1) {\n                    return;\n                }\n                item.quantity = cappedQuantity;";assert.equal(source.split(capBlock).length,2);const guardOnly=source.replace(capBlock,'                item.quantity = stockLimit;');assert.equal(digest(guardOnly),'f2a8bb3dc24e98bedf2eeb1cbadcf27f58ff5ab946e80afdc4b974317f969458');
 const sources={baseline:before,candidate:source,'hydration-only':guardOnly};
 const cartSource=fs.readFileSync(path.join(root,'cart.php'),'utf8');assert.equal(digest(cartSource),'70e1ebb8777af67a94377dfc6d5b237b65f409da448f7ce10b32c757a1606b59');
-const checkoutSource=fs.readFileSync(path.join(root,'checkout.php'),'utf8');assert.equal(digest(checkoutSource),'537cd2c0434b565accc77bc0c0605192102a0f6993bf88efda0ce0b98892d7de');
+const checkoutSource=fs.readFileSync(path.join(root,'checkout.php'),'utf8');
+// The exact reviewed storefront guidance adds two contextual blocks only.
+// Preserve the historical checkout identity and formatting consumer checks.
+const checkoutPriceGuidanceBlocks = [
+ [
+  "<h1 class=\"mb-4 fw-bold\">Checkout</h1>\n\n<div id=\"checkout-guidance-card\"",
+  "<h1 class=\"mb-4 fw-bold\">Checkout</h1>\n<p id=\"checkout-price-unavailable\" class=\"alert alert-warning\" role=\"alert\" hidden>An item’s price is currently unavailable. <a href=\"/cart\" class=\"alert-link\">Review your cart</a> or return to the product to try again later. Your saved cart has not changed.</p>\n\n<div id=\"checkout-guidance-card\""
+ ],
+ [
+  "            } else {\n                if (!Number.isSafeInteger(data.unit_price_cents) || data.unit_price_cents < 0) {",
+  "            } else {\n                if (data.price_available === false) {\n                    document.getElementById('checkout-price-unavailable').hidden = false;\n                    return false;\n                }\n                if (!Number.isSafeInteger(data.unit_price_cents) || data.unit_price_cents < 0) {"
+ ]
+];
+function restoreCheckoutPriceGuidance(source) {
+ assert.equal(digest(source),'0733c4a39a093c2fe3dc5ce3ef49e2469674b30de62a486f7783e12fea08b46d','exact reviewed checkout guidance postimage required');
+ for(const [before,after] of checkoutPriceGuidanceBlocks){
+  assert.equal(source.split(after).length,2,'reviewed context must occur exactly once');
+  source=source.replace(after,before);
+ }
+ assert.equal(digest(source),'537cd2c0434b565accc77bc0c0605192102a0f6993bf88efda0ce0b98892d7de','exact historical checkout preimage required');
+ return source;
+}
+const historicalCheckout=restoreCheckoutPriceGuidance(checkoutSource);
+assert.throws(()=>restoreCheckoutPriceGuidance(historicalCheckout));
+assert.throws(()=>restoreCheckoutPriceGuidance(checkoutSource+'\n'));
+assert.throws(()=>restoreCheckoutPriceGuidance(checkoutSource.slice(0,-1)));
 const shippingSource=fs.readFileSync(path.join(root,'public/js/shipping-estimator.js'),'utf8');assert.equal(digest(shippingSource),'d8ec6212b70eeed09692f08b55fbb9e0c6c74c7c06a63f438903c503da8a6884');
 let malformedReport,stockReport;
 const seed=[{id:'1',name:'Synthetic <part>',sku:'SYN',price:10,quantity:2,stock:5,custom:{retain:true}},{id:'2',name:'Other',price:7,quantity:1,stock:8}];

@@ -37,6 +37,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /tests/keyboard-browser/checkout-price-unavailable.cjs
             /admin/merchant-feed-health.php
             /tests/merchant-health-price-http-test.py
             /includes/growth.php

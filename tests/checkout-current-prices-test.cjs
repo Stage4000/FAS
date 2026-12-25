@@ -12,11 +12,12 @@ assert.ok(start >= 0 && end > start);
 function scenario(replies, initial) {
     const items = initial.map((price, i) => ({ id: String(6504 + i), name: 'Sample part', quantity: 1, price }));
     const notice = { hidden: true };
+    const unavailable = { hidden: true };
     const alerts = [];
     let count = 0;
     const context = vm.createContext({
         getCheckoutItems: () => items,
-        document: { getElementById: id => id === 'checkout-price-updated' ? notice : null },
+        document: { getElementById: id => id === 'checkout-price-updated' ? notice : id === 'checkout-price-unavailable' ? unavailable : null },
         fetch: async url => {
             assert.match(url, /^\/api\/product-check\.php\?id=\d+$/);
             const reply = replies[count++];
@@ -26,7 +27,7 @@ function scenario(replies, initial) {
         console
     });
     vm.runInContext(template.slice(start, end), context);
-    return { items, notice, alerts, run: () => context.validateCartItems() };
+    return { items, notice, unavailable, alerts, run: () => context.validateCartItems() };
 }
 
 test('an older sale price is refreshed and the buyer sees a notice before paying', async () => {
@@ -54,4 +55,16 @@ test('missing or invalid prices block checkout without removing or partially rep
         assert.equal(s.notice.hidden, true);
         assert.match(s.alerts[0], /could not be checked/);
     }
+});
+
+test('known unavailable price shows durable separate guidance without repricing or modifying items', async () => {
+    const s = scenario([
+        { exists: true, active: true, unit_price_cents: 32296 },
+        { exists: true, active: true, unit_price_cents: null, price_available: false }
+    ], [330.56, 50]);
+    assert.equal(await s.run(), false);
+    assert.deepEqual(s.items.map(p => p.price), [330.56, 50]);
+    assert.equal(s.notice.hidden, true);
+    assert.equal(s.unavailable.hidden, false);
+    assert.deepEqual(s.alerts, []);
 });

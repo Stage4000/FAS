@@ -43,6 +43,7 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="container my-5">
 <h1 class="mb-4 fw-bold">Checkout</h1>
+<p id="checkout-price-unavailable" class="alert alert-warning" role="alert" hidden>An item’s price is currently unavailable. <a href="/cart" class="alert-link">Review your cart</a> or return to the product to try again later. Your saved cart has not changed.</p>
 
 <div id="checkout-guidance-card" class="checkout-guidance-card alert border shadow-sm mb-4">
 <div class="d-flex gap-3">
@@ -694,6 +695,10 @@ async function validateCartItems() {
             if (!data.exists || !data.active || data.purchasable === false) {
                 invalidItems.push(item);
             } else {
+                if (data.price_available === false) {
+                    document.getElementById('checkout-price-unavailable').hidden = false;
+                    return false;
+                }
                 if (!Number.isSafeInteger(data.unit_price_cents) || data.unit_price_cents < 0) {
                     alert('The current item price could not be checked. Reload checkout before paying.');
                     return false;

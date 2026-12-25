@@ -49,9 +49,27 @@ runner=(Path(__file__).parent/'run.py').read_bytes()
 # The historical fixture pin remains; the only current runner addition is the
 # reviewed select browser fixture and its exact GET-only checkout document.
 check(h.STORAGE_BLOBS['tests/keyboard-browser/run.py']['sha']=='75ad7e455e8dfced062d568eb1defd0bee40241a')
-current_runner='40c72721e5ddd0733674f0ebf82672f6224eee5a'
+# Preserve the exact prior runner identity; only the final reviewed checkout
+# browser invocation is added, without modifying the historical stock block.
+prior_runner='40c72721e5ddd0733674f0ebf82672f6224eee5a'
+current_runner='e0f840cd2fb83a3b4022e66636cc878b23c4f318'
 check(h.manuals_policy(root, checkout=False)['overlay']['tests/keyboard-browser/run.py']['sha']==current_runner)
-check(hashlib.sha1(b'blob '+str(len(runner)).encode()+b'\0'+runner).hexdigest()==current_runner)
+def restore_checkout_runner(data):
+    identity=lambda value:hashlib.sha1(b'blob '+str(len(value)).encode()+b'\0'+value).hexdigest()
+    if identity(data)!=current_runner:
+        raise ValueError('Exact current runner identity required')
+    prior=b'                if any(results):\n'
+    added=b"                results.append(subprocess.run(['node', str(ROOT/'tests/keyboard-browser/checkout-price-unavailable.cjs'),\n                    origin, str(args.assets.resolve()), str(output)]).returncode)\n                if any(results):\n"
+    if data.count(added)!=1:
+        raise ValueError('Exact checkout invocation required')
+    restored=data.replace(added,prior,1)
+    if identity(restored)!=prior_runner:
+        raise ValueError('Exact prior runner identity required')
+    return restored
+historical_runner=restore_checkout_runner(runner)
+check(hashlib.sha1(b'blob '+str(len(historical_runner)).encode()+b'\0'+historical_runner).hexdigest()==prior_runner)
+for changed in [historical_runner,runner+b'changed',runner[:-1]]:
+    reject(lambda:restore_checkout_runner(changed))
 text=runner.decode()
 start=text.index('                # This suite alone needs stock')
 end=text.index("                with sqlite3.connect(site/'database/flipandstrip.db') as db:\n                    db.execute('DELETE FROM ebay_seller_rating_cache')",start)
