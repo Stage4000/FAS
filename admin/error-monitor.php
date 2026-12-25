@@ -551,7 +551,7 @@ function emFilterUrl(array $updates): string
                                 <?php if ($sourceLocation !== ''): ?><div><span class="text-muted">Source:</span> <?php echo emSafe($sourceLocation); ?></div><?php endif; ?>
                                 <?php if (!empty($metadata['page'])): ?><div><span class="text-muted">Page:</span> <?php echo emSafe($metadata['page']); ?></div><?php endif; ?>
                                 <?php if (!empty($metadata['referrer'])): ?><div><span class="text-muted">Referrer:</span> <?php echo emSafe($metadata['referrer']); ?></div><?php endif; ?>
-                                <?php if (!empty($event['session_id'])): ?><div><span class="text-muted">Session:</span> <?php echo emSafe($event['session_id']); ?></div><?php endif; ?>
+                                <?php if (!empty($event['session_id'])): ?><div><span class="text-muted">Session reference:</span> <?php echo emSafe(ErrorMonitor::displaySessionReference($event['session_id'])); ?></div><?php endif; ?>
                                 <?php if (!empty($event['request_method'])): ?><div><span class="text-muted">Method:</span> <?php echo emSafe($event['request_method']); ?></div><?php endif; ?>
                                 <?php if (!empty($event['ip_address'])): ?><div><span class="text-muted">IP:</span> <?php echo emSafe($event['ip_address']); ?></div><?php endif; ?>
                                 <?php if ($ipLocation !== ''): ?><div><span class="text-muted">Approx. IP location:</span> <?php echo emSafe($ipLocation); ?><?php if (!empty($metadata['ip_geo']['source'])): ?> <small class="text-muted">(<?php echo emSafe($metadata['ip_geo']['source']); ?>)</small><?php endif; ?></div><?php endif; ?>
