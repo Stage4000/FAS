@@ -20,7 +20,7 @@ class ReportFixture extends Analytics {
 }
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $db->exec('CREATE TABLE analytics_sessions (session_id TEXT PRIMARY KEY, is_admin_session INTEGER, is_potential_bot INTEGER, started_at TEXT, utm_source TEXT, utm_medium TEXT, utm_campaign TEXT, referrer TEXT)');
-$db->exec('CREATE TABLE analytics_events (id INTEGER PRIMARY KEY, session_id TEXT, event_type TEXT, created_at TEXT)');
+$db->exec('CREATE TABLE analytics_events (id INTEGER PRIMARY KEY, session_id TEXT, event_type TEXT, created_at TEXT, event_name TEXT, checkout_step TEXT, page_path TEXT)');
 $now = gmdate('Y-m-d H:i:s');
 $old = gmdate('Y-m-d H:i:s', time() - 40 * 86400);
 $insertSession = $db->prepare('INSERT INTO analytics_sessions VALUES (?,?,?,?,?,?,?,?)');
@@ -49,6 +49,24 @@ $event('old-start','product_view');
 foreach (['landing_page_view','product_view','add_to_cart','checkout_start','purchase_completed'] as $type) $event('admin',$type);
 $event('legacy','product_view',$old);
 $event('outside-window-only','product_view',$old);
+$outcome=$db->prepare('INSERT INTO analytics_events(session_id,event_type,created_at,event_name,checkout_step,page_path) VALUES(?,?,?,?,?,?)');
+foreach ([
+ ['repeat','shipping_rates_returned',$now,'shipping_rates_returned','shipping_rates_returned','/checkout'],
+ ['repeat','shipping_rates_returned',$now,'shipping_rates_returned','shipping_rates_returned','/checkout'],
+ ['skip','shipping_rates_returned',$now,'shipping_rates_returned','shipping_rates_returned','/checkout.php'],
+ ['legacy','shipping_calculation_invalid',$now,'shipping_calculation_invalid','shipping_calculation_invalid','/checkout'],
+ ['repeat','shipping_calculation_failed',$now,'shipping_calculation_failed','shipping_calculation_failed','/checkout'],
+ ['skip','custom_event',$now,'payment_error','payment_error','/checkout'],
+ ['skip','custom_event',$now,'payment_error','payment_error','/checkout'],
+ ['reverse','custom_event',$now,'payment_cancelled','payment_cancelled','/checkout.php'],
+ ['repeat','custom_event',$now,'payment_error','wrong_step','/checkout'],
+ ['legacy','custom_event',$now,'wrong_name','payment_error','/checkout'],
+ ['legacy','custom_event',$now,'payment_error','payment_error','/products'],
+ ['legacy','shipping_calculation_failed',$now,'shipping_calculation_failed','shipping_calculation_failed','/products'],
+ ['admin','custom_event',$now,'payment_error','payment_error','/checkout'],
+ ['admin','shipping_rates_returned',$now,'shipping_rates_returned','shipping_rates_returned','/checkout'],
+ ['legacy','custom_event',$old,'payment_error','payment_error','/checkout'],
+] as $row) $outcome->execute($row);
 $snapshot = $db->query('SELECT * FROM analytics_events ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
 $report = new ReportFixture($db);
 $funnel = $report->getFunnel(30);
@@ -62,6 +80,11 @@ checkReport($counts['Shipping estimates'] === 1, 'Two estimate event types dedup
 checkReport($counts['Checkout starts'] === 4, 'Skipped steps, reverse order and bot sessions counted independently');
 checkReport($counts['Purchase completed (tracked)'] === 1, 'Order total is never substituted for distinct tracked purchase sessions');
 checkReport($checkout['Shipping selected'] === 1, 'Out-of-order shipping remains observable activity');
+checkReport($checkout['Shipping rates returned (tracked)']===2, 'Existing rates returned deduplicate checkout sessions');
+checkReport($checkout['Shipping calculation invalid (tracked)']===1 && $checkout['Shipping calculation failed (tracked)']===1,
+    'Existing invalid and failed events are independent checkout counts');
+checkReport($checkout['Payment error callback (tracked)']===1 && $checkout['Payment cancelled callback (tracked)']===1,
+    'Existing callback custom events match route/name/step, deduplicate and exclude admin/old events');
 checkReport($checkout['Purchase completed (tracked)'] === 1, 'Checkout table does not mix 99 order records into one tracked purchase session');
 foreach (array_merge($funnel,$checkoutDropoff) as $row) {
     checkReport(!isset($row['conversion_rate']) && !isset($row['dropoff_rate']) && !isset($row['dropoff']), 'Independent rows make no conversion or abandonment claim');
