@@ -12,7 +12,6 @@ require_once __DIR__ . '/../src/models/Order.php';
 require_once __DIR__ . '/../src/models/Product.php';
 require_once __DIR__ . '/../src/integrations/PayPalAPI.php';
 require_once __DIR__ . '/../src/payments/PayPalWebhookSetup.php';
-require_once __DIR__ . '/../src/payments/PayPalCaptureFinalizer.php';
 require_once __DIR__ . '/../src/utils/ErrorMonitor.php';
 
 use FAS\Config\Database;
@@ -147,6 +146,7 @@ function paypalWebhookOrderDetails(string $paypalOrderId): array
 function handlePaymentCompleted($webhookData)
 {
     try {
+        require_once __DIR__ . '/../src/payments/PayPalCaptureFinalizer.php';
         $db = Database::getInstance()->getConnection();
         $orderModel = new Order($db);
         
@@ -243,6 +243,7 @@ function handlePaymentCompleted($webhookData)
 function handlePaymentFailed($webhookData)
 {
     try {
+        require_once __DIR__ . '/../src/payments/PayPalCaptureFinalizer.php';
         $db = Database::getInstance()->getConnection();
         $orderModel = new Order($db);
         $productModel = new Product($db);
