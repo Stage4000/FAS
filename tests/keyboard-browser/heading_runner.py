@@ -1026,11 +1026,54 @@ def evaluate_related_causal(prior,candidate):
     return errors
 
 
+# Exact photo parsing transition. Existing historical selectors and CTA/related
+# causal checks remain on their reviewed source, but both raw causal faces
+# render the new photo parser. Only these three exact contexts may transition.
+PHOTO_PRODUCT_CURRENT_SHA256 = 'fdafb49f0a36add79c907a0c1ec34321d904bb6d174ac2e6c7ee3442bd21a2ff'
+PHOTO_PRODUCT_COMPARISON_HASHES = {
+    'candidate': (RELATED_PRODUCT_CURRENT_SHA256, PHOTO_PRODUCT_CURRENT_SHA256),
+    'cta-prior': (RELATED_WITHOUT_CTA_SHA256, '54288429b796e2097630a32849355e76b91d577bd92cd63f89ea2174f45f2374'),
+    'related-prior': (CONTACT_CTA_RUNTIME_SHA256, 'd97d50b5bbf15cf10a47b609724c87167b13f257190825eb4b34d089bcbe6c71'),
+}
+
+def photo_product_blocks():
+    before,blocks=shipping_identity.PRODUCT_PRESENTATION_PINS[PHOTO_PRODUCT_CURRENT_SHA256]
+    if before!=RELATED_PRODUCT_CURRENT_SHA256 or len(blocks)!=7:
+        raise ValueError('Exact reviewed seven-block photo transition required')
+    return blocks
+
+def photo_prior_product(variant, product):
+    before,after=PHOTO_PRODUCT_COMPARISON_HASHES[variant]
+    if sha256(product)!=after:
+        raise ValueError('Exact photo postimage required: '+variant)
+    for current,prior in reversed(photo_product_blocks()):
+        if product.count(current)!=1 or (prior in product and prior not in current):
+            raise ValueError('Exact photo inverse context required: '+variant)
+        product=product.replace(current,prior,1)
+    if sha256(product)!=before:
+        raise ValueError('Exact prior photo product required: '+variant)
+    return product
+
+def photo_forward_product(variant, product):
+    before,after=PHOTO_PRODUCT_COMPARISON_HASHES[variant]
+    if sha256(product)!=before:
+        raise ValueError('Exact prior photo product required: '+variant)
+    original=product
+    for current,prior in photo_product_blocks():
+        if product.count(prior)!=1 or current in product:
+            raise ValueError('Exact photo forward context required: '+variant)
+        product=product.replace(prior,current,1)
+    if sha256(product)!=after or photo_prior_product(variant,product)!=original:
+        raise ValueError('Exact photo comparison postimage required: '+variant)
+    return product
+
+
 def run_heading_variants(root, site, origin, assets, output):
     suite = root / 'tests/keyboard-browser'
     manifest = json.loads((suite / 'heading-sources.json').read_text())
     baseline = decode_manifest(manifest)
     runtime_candidate = {p: (site / p).read_bytes() for p in EXPECTED_PATHS}
+    related_runtime = photo_prior_product('candidate',runtime_candidate['product.php'])
     candidate = {p: storage_identity.restore(p, data) for p, data in runtime_candidate.items()}
     controls = {p: shipping_identity.later_heading_preimage(p,b) for p,b in candidate.items()}
     verify_candidate(manifest, controls)  # Fail closed before any heading browser starts.
@@ -1044,10 +1087,10 @@ def run_heading_variants(root, site, origin, assets, output):
     visual_controls = {v: browser_manuals_link(v, source, runtime_candidate['includes/footer.php']) for v, source in browser_controls.items()}
     visual_controls = {v: browser_checkout_cart(v, source, runtime_candidate['cart.php'])
                        for v, source in visual_controls.items()}
-    visual_controls = {v:browser_listing_contact(v,source,related_prior_product(runtime_candidate['product.php']))
+    visual_controls = {v:browser_listing_contact(v,source,related_prior_product(related_runtime))
                        for v,source in visual_controls.items()}
     contact_controls = visual_controls
-    visual_controls = {v:browser_related_inventory(v,source,runtime_candidate['product.php'],runtime_candidate['includes/product-merchandising.php'])
+    visual_controls = {v:browser_related_inventory(v,source,related_runtime,runtime_candidate['includes/product-merchandising.php'])
                        for v,source in visual_controls.items()}
     heading_output = output / 'headings'
     heading_output.mkdir()
@@ -1071,8 +1114,9 @@ def run_heading_variants(root, site, origin, assets, output):
                                           for v, source in browser_controls.items()},
                 'cart_price_comparison_sha256': {v: sha256(source['cart.php']) for v, source in visual_controls.items()},
                 'contact_cta_comparison_sha256': {v:sha256(source['product.php']) for v,source in contact_controls.items()},
-                'contact_cta_prior_runtime_sha256': sha256(related_product_without_cta(runtime_candidate['product.php'])),
-                'related_prior_runtime_sha256': {'product.php':sha256(related_prior_product(runtime_candidate['product.php'])),
+                'photo_prior_runtime_sha256': sha256(related_runtime),
+                'contact_cta_prior_runtime_sha256': sha256(photo_forward_product('cta-prior',related_product_without_cta(related_runtime))),
+                'related_prior_runtime_sha256': {'product.php':sha256(photo_forward_product('related-prior',related_prior_product(related_runtime))),
                     'includes/product-merchandising.php':sha256(shipping_identity.restore_pre_related_merchandising(runtime_candidate['includes/product-merchandising.php']))},
                 'related_comparison_sha256': {v:{p:sha256(source[p]) for p in ('product.php','includes/product-merchandising.php')} for v,source in visual_controls.items()},
                 'manuals_link_comparison_sha256': {v: sha256(source['includes/footer.php']) for v, source in visual_controls.items()},
@@ -1086,8 +1130,8 @@ def run_heading_variants(root, site, origin, assets, output):
                 'state_reset':'Identical inventory via SQLite backup; fresh synthetic security/growth stores and isolated PHP sessions for each variant; no active browser between variants.',
                 'scope': 'synthetic local PHP rendering only; no deployment/provider acceptance'}
     actual = {p:(runtime_candidate[p] if p in shipping_identity.LATER_HEADING_BYTES else b) for p,b in candidate.items()}
-    prior_actual = dict(actual, **{'product.php':related_product_without_cta(runtime_candidate['product.php'])})
-    related_prior = dict(actual,**{'product.php':related_prior_product(runtime_candidate['product.php']),
+    prior_actual = dict(actual, **{'product.php':photo_forward_product('cta-prior',related_product_without_cta(related_runtime))})
+    related_prior = dict(actual,**{'product.php':photo_forward_product('related-prior',related_prior_product(related_runtime)),
         'includes/product-merchandising.php':shipping_identity.restore_pre_related_merchandising(runtime_candidate['includes/product-merchandising.php'])})
     try:
         for variant, source in [('candidate', actual), *visual_controls.items(), ('cta-prior',prior_actual), ('related-prior',related_prior)]:

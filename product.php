@@ -2,6 +2,7 @@
 require_once __DIR__ . '/src/config/Database.php';
 require_once __DIR__ . '/src/models/Product.php';
 require_once __DIR__ . '/src/utils/ProductAltText.php';
+require_once __DIR__ . '/src/utils/ProductListingImage.php';
 require_once __DIR__ . '/src/utils/Seo.php';
 require_once __DIR__ . '/src/utils/ProductContent.php';
 require_once __DIR__ . '/src/utils/ShippingRules.php';
@@ -61,14 +62,8 @@ $productReturnPolicy = \FAS\Utils\ReviewedProductFacts::returnPolicy($product);
 $productFreeShipping = ShippingRules::productQualifiesForFreeShipping($product);
 $relatedProducts = fasRelatedMerchandisingProducts($db, $productModel, $product, 3);
 
-// Parse images from JSON if available
-$images = [];
-if (!empty($product['images'])) {
-    $images = json_decode($product['images'], true);
-    if (!is_array($images)) {
-        $images = [];
-    }
-}
+// Read only actual string references from the stored gallery list.
+$images = \FAS\Utils\ProductListingImage::sourceGallery($product);
 
 // Normalize image paths to ensure they start with / for local images
 function normalizeImagePath($path) {
@@ -77,7 +72,7 @@ function normalizeImagePath($path) {
     }
     if (is_string($path) && trim($path) === '') return '';
     // If it's an external URL, return as-is
-    if (strpos($path, 'http://') === 0 || strpos($path, 'https://') === 0) {
+    if (preg_match('#^https?://#i', $path)) {
         return $path;
     }
     // If it's a local path without leading /, add it
@@ -92,7 +87,7 @@ $images = array_map('normalizeImagePath', $images);
 $productImageAltText = ProductAltText::forProductImage($product);
 
 // Use main image or first from images array
-$mainImage = normalizeImagePath($product['image_url'] ?? null);
+$mainImage = normalizeImagePath(\FAS\Utils\ProductListingImage::sourcePrimary($product));
 if (empty($mainImage) && !empty($images)) {
     $mainImage = $images[0];
 }
@@ -197,7 +192,7 @@ $metaDescription = !empty($product['seo_description'])
         : Seo::productMetaDescription($productName, $productDescription, $priceAvailable ? (float) $priceInfo['effective_price'] : null, $metaDetails));
 $ogTitle = $metaTitle;
 $ogDescription = $metaDescription;
-$ogImage = Seo::absoluteUrl($mainImage);
+$ogImage = Seo::absoluteUrl(preg_replace_callback('#^https?:#i', static fn($m) => strtolower($m[0]), $mainImage));
 $structuredData = [
     Seo::breadcrumbSchema([
         ['name' => 'Home', 'url' => '/'],
@@ -263,7 +258,7 @@ require_once __DIR__ . '/includes/header.php';
                 <div class="card-body p-0">
                     <?php
                     // Check if image is external or local
-                    $isExternal = strpos($mainImage, 'http://') === 0 || strpos($mainImage, 'https://') === 0;
+                    $isExternal = (bool)preg_match('#^https?://#i', $mainImage);
                     $hasMainImage = !empty($mainImage) && (
                         $isExternal ||
                         file_exists(__DIR__ . $mainImage)
@@ -294,7 +289,7 @@ require_once __DIR__ . '/includes/header.php';
                     <?php foreach ($images as $index => $image): ?>
                         <?php
                         // Check if image is external or local
-                        $isExternal = strpos($image, 'http://') === 0 || strpos($image, 'https://') === 0;
+                        $isExternal = (bool)preg_match('#^https?://#i', $image);
                         $hasImage = !empty($image) && (
                             $isExternal ||
                             file_exists(__DIR__ . $image)

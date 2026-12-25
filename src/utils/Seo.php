@@ -340,7 +340,11 @@ class Seo
         foreach ($images as $image) {
             // An absent photo is not an image of the site homepage.
             if (!is_string($image) || trim($image) === '') continue;
-            $imageUrl = self::absoluteUrl($image);
+            $image = trim($image);
+            // Keep supplied HTTPS references (including scheme case) intact;
+            // HTTP retains the existing upgrade to HTTPS for image metadata.
+            $imageUrl = preg_match('#^https://#i', $image) ? $image
+                : (preg_match('#^http://#i', $image) ? 'https://' . substr($image, 7) : self::absoluteUrl($image));
             if (!in_array($imageUrl, $imageUrls, true)) {
                 $imageUrls[] = $imageUrl;
             }
