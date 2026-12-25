@@ -36,6 +36,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /docs/ebay-trading-api-migration-preflight.md
             /.htaccess
             /src/integrations/EasyShipAPI.php
             /tests/easyship-log-privacy-test.py
