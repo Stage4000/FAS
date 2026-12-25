@@ -400,6 +400,8 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'tests/manuals/browser/check.cjs': ('d204c4cc71a3c4f01c836489d7fa4c14afecd7c8', 'da02b384bd9f40ddc9b142667f00130d85220dd3'),
+    'tests/manuals/browser/curl-opacity-check.cjs': (None, 'b3276cf15971f6be209c9983add36b7dcfadcb03'),
     'admin/error-monitor.php': ('0fd6a3a721b1f23ea1edd3e2c435570232a60fcd', '79183824675b8b99155f18adc448accf50325335'),
     'src/utils/ErrorMonitor.php': ('b57f09f46877c5dcd8035834b77d59898727483f', 'e41b51edc28b73284fbfe4b88602e038dc4cdf6d'),
     'docs/easyship-verified-parcel-acceptance.md': (None, 'c6df2a5335441f2982715f02a19dd251c87ad2ae'),
