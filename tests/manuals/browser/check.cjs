@@ -49,6 +49,7 @@ async function ready(p,pages,count=7){
 async function open(p,id=ids.book,hash=''){
   const response=await p.goto(`${base}/admin/manuals-preview.php?id=${id}${hash}`);
   assert.equal(response.status(),200);
+  assert.equal(await p.locator('#manual-inventory-search').count(),0,'Private preview cannot disclose inventory search context');
   assert.match(response.headers()['cache-control'],/no-store/);
 }
 async function jump(p,n){await p.locator('[data-page]').fill(String(n));await p.locator('[data-go]').click();}

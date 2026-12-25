@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import http.client
+import urllib.parse
 import json
 import shutil
 import socket
@@ -24,7 +25,11 @@ if($argv[2]==='seed'){
  $m=array_replace(\FAS\Manuals\ManualLibrary::blank(),['title'=>'Synthetic reviewed book','manufacturer'=>'Fixture','rights'=>'cleared','rights_note'=>'synthetic only','reviewed'=>true]);
  $book=$r->create($m,['key'=>str_repeat('a',48).'.pdf','bytes'=>1024,'sha256'=>$argv[3]],1,str_repeat('a',48));
  $r->save($book['id'],$book['revision'],$m,'publish',1);
-}else{$m=$r->getAdmin(1,1);$d=$m['draft'];$d['reviewed']=true;$r->save(1,$m['revision'],$d,$argv[2],1);}
+}else{$m=$r->getAdmin(1,1);$d=$m['draft'];$d['reviewed']=true;
+ if($argv[2]==='public-inquiry'){$d['manufacturer']='Fixture & Co';$d['model']='X/44 <test>'; $r->save(1,$m['revision'],$d,'publish',1);}
+ elseif($argv[2]==='private-inquiry'){$d['manufacturer']='PRIVATE-DRAFT';$d['model']='PRIVATE-MODEL'; $r->save(1,$m['revision'],$d,'draft',1);}
+ else{$r->save(1,$m['revision'],$d,$argv[2],1);}}
+
 '''
 
 
@@ -163,6 +168,28 @@ def run():
             html=request('/manuals/view.php?id=1',json_body=False)
             assert b'hidden inert class="manual-text"' not in html and b'Download PDF' not in html
             assert b'Find a word or part number in this manual' in html
+            assert b'id="manual-inventory-search"' not in html,'Missing published model must not invent a search'
+            checks+=1
+            change('public-inquiry')
+            html=request('/manuals/view.php?id=1',json_body=False)
+            from html.parser import HTMLParser
+            class Inquiry(HTMLParser):
+                def __init__(self,source):
+                    super().__init__();self.links=[];self.feed(source.decode())
+                def handle_starttag(self,tag,attrs):
+                    attrs=dict(attrs)
+                    if tag=='a' and attrs.get('id')=='manual-inventory-search':self.links.append(attrs)
+            links=Inquiry(html).links
+            assert len(links)==1,'Published manufacturer/model requires native keyword CTA'
+            u=urllib.parse.urlsplit(links[0]['href'])
+            assert u.path=='/products' and not u.scheme and not u.netloc and urllib.parse.parse_qs(u.query)=={'search':['Fixture & Co X/44 <test>']}
+            assert 'download' not in links[0] and b'Search parts by keyword' in html and b'not a fitment guarantee' in html
+            assert b'X/44 <test>' not in html and b'PRIVATE-DRAFT' not in html
+            checks+=4
+            change('private-inquiry')
+            html=request('/manuals/view.php?id=1',json_body=False)
+            assert b'PRIVATE-DRAFT' not in html and b'PRIVATE-MODEL' not in html and Inquiry(html).links==links
+            checks+=1
             if serve:
                 print(json.dumps({'url':f'http://127.0.0.1:{port}/manuals/view.php?id=1','root':str(root),'mode':'synthetic visible pixel/text fixture'}),flush=True)
                 for command in sys.stdin:
@@ -190,6 +217,7 @@ def run():
                 flags(public,pages)
                 for route in [page,search,outline]:request(route,404)
             flags();change('withdraw')
+            assert b'manual-inventory-search' not in request('/manuals/view.php?id=1',404,json_body=False)
             for route in [page,search,outline]:
                 request(route,404);request(route,404,'HEAD')
             assert text_path.read_bytes()==raw,'Read paths modified the reviewed source'
