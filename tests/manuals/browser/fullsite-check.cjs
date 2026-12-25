@@ -26,6 +26,20 @@ const route=kind==='catalog'?'/manuals/':kind==='reader'?`/manuals/view.php?id=$
 assert.equal((await page.goto(base+route)).status(),200);await page.waitForFunction(t=>document.documentElement.getAttribute('data-theme')===t,theme);await page.evaluate(()=>document.fonts.ready);
 const content=page.locator(kind.startsWith('admin')?'.manual-admin':kind==='reader'?'.manual-reader':'.manual-library');assert(await content.isVisible());
 assert.equal(await page.locator('nav.navbar').count(),1);assert.equal(await page.locator('#navbarThemeToggle').count(),1);
+if(kind==='catalog'||kind==='reader'){
+    const support=page.locator('footer a[href="mailto:support@flipandstrip.com"]');
+    assert.equal(await support.count(),1,'one approved public support destination');
+    assert(await support.isVisible(),'support address remains visible in the shared manual shell');
+    assert.match(await support.innerText(),/support@flipandstrip\.com/);
+    assert(!((await page.content()).toLowerCase().includes('flipandstripcycles@gmail.com')),'historic support address absent');
+    const orgs=await page.locator('script[type="application/ld+json"]').evaluateAll(nodes=>nodes.flatMap(node=>{
+        try {const value=JSON.parse(node.textContent);return value?.['@type']==='Organization'?[value]:[];}
+        catch (_) {return [];}
+    }));
+    assert.equal(orgs.length,1);
+    assert.equal(orgs[0].email,'support@flipandstrip.com','shared Organization email matches the visible public address');
+    entry.publicSupport={visible:true,consistentOrganization:true,historicalAbsent:true};
+}
 if(kind==='catalog'){
 await page.locator('#manual-mfg').fill('Example Motors');await Promise.all([page.waitForURL(u=>u.searchParams.get('manufacturer')==='Example Motors'),page.locator('.manual-catalog-search button').click()]);assert.equal(await page.locator('#manual-mfg').inputValue(),'Example Motors');assert.equal(await page.locator('.manual-card').count(),1);assert.equal(await page.locator('.manual-catalog-heading h2').textContent(),'Example Motors');
 const absent='No such <manufacturer> & exact';await page.locator('#manual-mfg').fill(absent);await Promise.all([page.waitForURL(u=>u.searchParams.get('manufacturer')===absent),page.locator('.manual-catalog-search button').click()]);assert.equal(await page.locator('#manual-mfg').inputValue(),absent);assert.equal(await page.locator('.manual-card').count(),0);assert(await page.locator('.manual-empty').isVisible());assert.equal(await page.locator('manufacturer').count(),0);assert(await page.locator('#manual-manufacturers option').count()<=100);assert.equal(await page.locator('#manual-mfg').getAttribute('aria-describedby'),'manual-mfg-help');assert(await page.locator('#manual-mfg-help').isVisible());
