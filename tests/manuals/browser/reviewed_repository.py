@@ -400,6 +400,9 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'includes/growth.php': ('08cc91eb11ee20cb70720678ea72a9f4d186b91a', '13e2beb5ab4d7d192bfbcd8b09969f4dad5493b2'),
+    'src/marketing/Growth.php': ('00def8c10b170a4634b64d4ddae96f85b71795bc', 'c700e79bf345cff0d7d02d771523dc5ef3f08a9d'),
+    'tests/growth-price-http-test.py': (None, '7a6dab549b9aec3baac6164e1e09aa72cb9a5088'),
     'products.php': ('8e66e1bbfd33ebb7de23566de02de128c9bdb2d8', 'e0b8722e24eff7832fe31be0996718a23720b4e4'),
     'api/products.php': ('0a2d249d1d42369eaca44d348b63feeff5681f1b', '3b8c7955a2bd9b61961bba47fe617029912a3a30'),
     'includes/catalog-query.php': ('f1a14d265149162ac6f4641b8094c449b8472115', 'c5417f66cfdeab985c7fb11d9ae8c5470a21a599'),
@@ -443,7 +446,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '2a2915d4faa20ff552ffadd8d29bac783ed1dd5d'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '07eb3e2edf7933dba4f5a244fd9bd1b65f72217a'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', '277f20c9b209c38e8eba11a5b74cd70a1b388cb7'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '84f3993f6e0d0d390be95a294d4791c47c254851'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),

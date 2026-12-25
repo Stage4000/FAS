@@ -170,7 +170,13 @@ final class Growth
                 'free_shipping'=>!empty($p['free_shipping']),'weight'=>(float)($p['weight']??1),
                 'length'=>(float)($p['length']??10),'width'=>(float)($p['width']??10),'height'=>(float)($p['height']??10)];
             // The storefront supplies the same sale, shipping and image policies as product cards.
-            $result[]=$this->presentProduct?array_replace($item,($this->presentProduct)($p)):$item;
+            if($this->presentProduct) {
+                $presentation=($this->presentProduct)($p);
+                // An unavailable authoritative price is treated like unavailable stock.
+                if($presentation===null)continue;
+                $item=array_replace($item,$presentation);
+            }
+            $result[]=$item;
         }
         return $result;
     }
