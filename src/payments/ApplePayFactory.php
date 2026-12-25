@@ -4,6 +4,7 @@ namespace FAS\Payments;
 require_once __DIR__ . '/ApplePayContext.php';
 require_once __DIR__ . '/WalletPayPalClient.php';
 require_once __DIR__ . '/ApplePayService.php';
+require_once __DIR__ . '/CheckoutPricing.php';
 require_once __DIR__ . '/../config/Database.php';
 require_once __DIR__ . '/../models/Coupon.php';
 require_once __DIR__ . '/../../includes/sale-helper.php';
@@ -19,8 +20,7 @@ final class ApplePayFactory
             static function (array $product): float {
                 // Match the storefront and classic checkout's authoritative
                 // product price, including an explicit website override.
-                $price = \getProductEffectivePrice($product);
-                return (float)$price['effective_price'];
+                return CheckoutPricing::effectiveUnitPrice($product);
             },
             static function (string $code, int $subtotal) use ($coupon): int {
                 $result = $coupon->validateCoupon($code, $subtotal / 100);
