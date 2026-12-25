@@ -157,6 +157,21 @@ try {
             fasShippingRatesError(400, 'Product not found for shipping: ' . $productId);
         }
 
+        // A known unavailable website price cannot produce a usable checkout quote.
+        // Validate only the explicit stored override; do not replace the carrier's
+        // existing declared-value/packing basis with the customer-facing price.
+        if (isset($product['website_override_cents'])) {
+            require_once __DIR__ . '/../src/payments/CheckoutPricing.php';
+            try {
+                \FAS\Payments\CheckoutPricing::effectiveUnitPrice($product);
+            } catch (\FAS\Payments\CheckoutProblem $error) {
+                if ($error->reason !== 'price_unavailable') {
+                    throw $error;
+                }
+                fasShippingRatesError(409, 'An item price is unavailable. Review your cart before calculating shipping.');
+            }
+        }
+
         $catalogItem = fasShippingCatalogItem($item, $product);
         $reason = $destinationIsContinentalUs
             ? ShippingRules::getFreeShippingReason($product, $settings, $input['address'])

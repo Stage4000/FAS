@@ -146,8 +146,8 @@ def verify_candidate(*, compatibility=None) -> dict:
     reviewed_later_runtime = {
         'api/products.php': '3b8c7955a2bd9b61961bba47fe617029912a3a30',
         'includes/product-merchandising.php': '8644daa5803e0a7f7ad4a217954de4fb5176aa00',
-        'api/shipping-estimate.php': '20ffce185b40016764158842433ed0f0fb03a40a',
-        'api/shipping-rates.php': '695b45db4f20bc2c466ea277e38cfe7f448d6475',
+        'api/shipping-estimate.php': '12808256c2e4fa303a2a753f13078c46b839f0ae',
+        'api/shipping-rates.php': 'b5b6379f25ccaca333c21d5095ee38e532797119',
         'admin/banners.php': '3c194e101f1d2c0633654f8af74350b39b9008e1',
         'admin/coupons.php': '09d9f00f5203a60b8ed3cb7b08c0bc5c8fd38483',
         'admin/sale.php': 'c4eb58af86d357fa43d2d7c9810d63a7a55381a7',

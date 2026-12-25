@@ -187,6 +187,21 @@ try {
             fasShippingEstimateError(400, 'Product is unavailable for shipping estimate: ' . $productId);
         }
 
+        // A known unavailable website price cannot produce a usable checkout quote.
+        // Validate only the explicit stored override; do not replace the carrier's
+        // existing declared-value/packing basis with the customer-facing price.
+        if (isset($product['website_override_cents'])) {
+            require_once __DIR__ . '/../src/payments/CheckoutPricing.php';
+            try {
+                \FAS\Payments\CheckoutPricing::effectiveUnitPrice($product);
+            } catch (\FAS\Payments\CheckoutProblem $error) {
+                if ($error->reason !== 'price_unavailable') {
+                    throw $error;
+                }
+                fasShippingEstimateError(409, 'An item price is unavailable. Review your cart before calculating shipping.');
+            }
+        }
+
         $catalogItem = fasShippingEstimateCatalogItem($item, $product);
         if (empty($catalogItem['has_complete_shipping_data'])) {
             $missingShippingData[] = [
