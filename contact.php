@@ -3,6 +3,26 @@ $pageTitle = 'Contact Us';
 $metaTitle = 'Contact Flip and Strip | Parts Questions';
 $metaDescription = 'Contact Flip and Strip for questions about motorcycle, ATV/UTV, boat, automotive parts, shipping, orders, or product fitment.';
 $canonicalUrl = 'https://flipandstrip.com/contact';
+// Resolve optional inquiry context server-side from a currently public listing.
+$inquiryProduct = null;
+$inquirySubject = '';
+$inquirySku = '';
+$inquiryPath = '';
+$partId = is_string($_GET['part'] ?? null)
+    ? filter_var($_GET['part'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+if ($partId !== false) {
+    require_once __DIR__ . '/src/config/Database.php';
+    require_once __DIR__ . '/src/models/Product.php';
+    require_once __DIR__ . '/src/utils/Seo.php';
+    $partModel = new \FAS\Models\Product(\FAS\Config\Database::getInstance()->getConnection());
+    $candidate = $partModel->getById($partId);
+    if ($candidate && (int)($candidate['show_on_website'] ?? 0) === 1 && (int)($candidate['quantity'] ?? 0) > 0) {
+        $inquiryProduct = $candidate;
+        $inquirySku = trim(str_replace(["\r", "\n"], ' ', (string)($candidate['sku'] ?? '')));
+        $inquirySubject = 'Part question: listing #' . (int)$candidate['id'] . ($inquirySku !== '' ? ' (SKU ' . $inquirySku . ')' : '');
+        $inquiryPath = parse_url(\FAS\Utils\Seo::productUrl($candidate), PHP_URL_PATH) ?: '';
+    }
+}
 require_once __DIR__ . '/includes/header.php';
 
 // Load configuration for Turnstile
@@ -26,6 +46,13 @@ if (!file_exists($configFile)) {
             
             <div class="mb-5" data-aos="fade-up" data-aos-delay="100">
                 <h2 class="h3 mb-4">Send Us a Message</h2>
+                <?php if ($inquiryProduct !== null): ?>
+                    <div class="border rounded-3 p-3 mb-4" id="part-inquiry-context">
+                        <p class="small text-muted mb-1">About this listing</p>
+                        <a class="fw-semibold" href="<?php echo htmlspecialchars($inquiryPath, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"><?php echo htmlspecialchars((string)$inquiryProduct['name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></a>
+                        <p class="small mb-0">Listing #<?php echo (int)$inquiryProduct['id']; ?><?php if ($inquirySku !== ''): ?> · SKU <?php echo htmlspecialchars($inquirySku, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?><?php endif; ?></p>
+                    </div>
+                <?php endif; ?>
                 <div id="contact-alert" class="alert" style="display: none;"></div>
                 <p id="contact-unavailable" role="status">The message form is unavailable until it finishes loading. If it stays unavailable, use the Direct Support email or text links below.</p>
                 <form id="contact-form" method="post" action="/api/contact-form.php">
@@ -40,7 +67,7 @@ if (!file_exists($configFile)) {
                     </div>
                     <div class="mb-3">
                         <label for="subject" class="form-label">Subject *</label>
-                        <input type="text" class="form-control" id="subject" name="subject" required>
+                        <input type="text" class="form-control" id="subject" name="subject" value="<?php echo htmlspecialchars($inquirySubject, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>" required>
                     </div>
                     <div class="mb-3">
                         <label for="message" class="form-label">Message *</label>

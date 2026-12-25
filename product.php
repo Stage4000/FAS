@@ -471,6 +471,9 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
                                 The source model / part number does not confirm vehicle compatibility. Check the complete item notes, photos and manufacturer reference before purchase. Contact us if you need help matching this part.
                             </div>
                         <?php endif; ?>
+                        <?php if ($productInStock && (int)($product['show_on_website'] ?? 0) === 1): ?>
+                            <a class="btn btn-outline-secondary mt-3 w-100" href="/contact?part=<?php echo (int)$product['id']; ?>">Ask about this part</a>
+                        <?php endif; ?>
                     </div>
                 </div>
 
