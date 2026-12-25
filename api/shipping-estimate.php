@@ -120,7 +120,15 @@ if (empty($input['items']) || !is_array($input['items']) || count($input['items'
     fasShippingEstimateError(400, 'Add between 1 and 100 items before estimating shipping');
 }
 
-$address = fasShippingEstimateAddress(is_array($input['address'] ?? null) ? $input['address'] : []);
+$rawAddress = is_array($input['address'] ?? null) ? $input['address'] : [];
+// Retain existing estimate defaults and scalar text/numeric compatibility, but
+// never cast a JSON container or boolean to a destination string.
+foreach (['address1', 'city', 'state', 'zip', 'country'] as $field) {
+    if (isset($rawAddress[$field]) && (is_array($rawAddress[$field]) || is_bool($rawAddress[$field]))) {
+        fasShippingEstimateError(400, 'Enter a valid shipping destination');
+    }
+}
+$address = fasShippingEstimateAddress($rawAddress);
 if ($address['city'] === '' || $address['zip'] === '' || $address['state'] === '') {
     fasShippingEstimateError(400, 'Enter destination city, state, and ZIP code');
 }
