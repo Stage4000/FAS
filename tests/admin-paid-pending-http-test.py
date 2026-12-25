@@ -122,6 +122,43 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
             check(request(href+'?status%5B%5D=paid_pending&search%5B%5D=x')[0]==200,'Malformed filter does not crash')
             check('for="order-status-filter"' in body and 'id="order-status-filter"' in body and 'for="order-search"' in body,'Accessible labels associated with controls')
             check(snapshot()==original,'All list reads and filters leave every order field unchanged')
+            # Authorized status changes use an enumerated transition value. Both
+            # rendered text and persisted state remain safe for historical values.
+            detail_path='/admin/order-details.php?id=2'
+            token=re.search(r'name="csrf_token" value="([^"]+)"',request(detail_path)[1])[1]
+            payload={'action':'update_status','csrf_token':token,'order_status':'processing'}
+            check(request(detail_path,payload,who=client())[0]==302 and snapshot()==original,
+                  'Anonymous status changes still require admin sign-in')
+            check(request(detail_path,{'action':'update_status','order_status':'processing'})[0]==403 and snapshot()==original,
+                  'Missing CSRF still rejects status changes without mutation')
+            bad='<span data-fixture="unsafe">legacy</span>'
+            status,body=request(detail_path,{**payload,'order_status':bad})
+            check(status==422 and 'Choose a valid order status' in body and snapshot()==original,
+                  'Authenticated unknown status rejected without persistence')
+            status,_=request(detail_path,{'action':'update_status','csrf_token':token,'order_status[]':'processing'})
+            check(status==422 and snapshot()==original,'Malformed array status cannot persist')
+            with sqlite3.connect(dbfile) as db:
+                db.execute('UPDATE orders SET order_status=?,payment_status=?,payment_method=? WHERE id=6',(bad,bad,bad))
+            historic=snapshot()
+            for surface in (href, '/admin/order-details.php?id=6'):
+                status,body=request(surface)
+                check(status==200 and bad not in body and '&lt;span data-fixture=&quot;unsafe&quot;&gt;legacy&lt;/span&gt;' in body,
+                      surface+' escapes historical status markup')
+            body=request('/admin/order-details.php?id=6')[1]
+            check('Choose a valid status' in body and 'value="" selected disabled' in body,
+                  'Unknown historical status has no misleading default action')
+            check(snapshot()==historic,'Rendering of historical statuses never rewrites them')
+            for target in ['processing','paid','shipped','delivered','completed','cancelled','pending']:
+                before=snapshot()
+                status,body=request(detail_path,{**payload,'order_status':target})
+                after=snapshot()
+                check(status==200 and 'Order status updated successfully' in body,'Legitimate existing status remains accepted: '+target)
+                expected=[list(row) for row in before]
+                with sqlite3.connect(dbfile) as db:
+                    columns=[col[1] for col in db.execute('PRAGMA table_info(orders)')]
+                expected[1][columns.index('order_status')]=target
+                check(after==[tuple(row) for row in expected],'Only requested order status changes: '+target)
+            print('Verified authenticated order status boundary and safe historical display')
             print(f'PASS {CHECKS} authenticated paid/Pending order list assertions')
         except Exception:
             print((base/'server.log').read_text()[-6000:])

@@ -401,10 +401,10 @@ LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
     '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '95248df963b334c4153f9b4d63fb3e80bec200cf'),
-    'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'da45fe793038d5f808e5e7dff730c8ffa71d2c47'),
-    'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', 'f918e3e70511dba11615c71aca3f195974b0cab6'),
+    'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', '277f20c9b209c38e8eba11a5b74cd70a1b388cb7'),
+    'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '84f3993f6e0d0d390be95a294d4791c47c254851'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'b13cb81da365cd11d9ab72035ccd67f543c26a8f'),
-    'tests/admin-paid-pending-http-test.py': (None, '3d2abc6da8974269b90b3428ad170ee5009ee31b'),
+    'tests/admin-paid-pending-http-test.py': (None, '88beeb506d39ef004ceede12d4e25a27a68a73b7'),
     'tests/keyboard-browser/storage-unavailable.cjs': ('a7a8d948c2576793e763495209d023aae2b3212f', '2fd0b20ad1c15c287d244de8270e8682b935488e'),
     'tests/keyboard-browser/quantity.cjs': ('d2f7b5d3a01b25695b826100005dfa7bd20c0942', '198fcf9835a24e8aab76ee0ab3f350f351a4b3d8'),
     'tests/keyboard-browser/malformed-hydration.cjs': ('5802c9e4aded1dd267f9a9daa8fe545a00cec0f1', '89d9e6bee23b906ab93a8fd827334adbf9a16154'),
