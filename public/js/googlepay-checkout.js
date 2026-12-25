@@ -10,6 +10,9 @@
     const checkButton = root.querySelector('[data-googlepay-check]');
     const stopButton = root.querySelector('[data-googlepay-stop]');
     const finishButton = root.querySelector('[data-googlepay-finish]');
+    function diagnostic(stage, fields) {
+        try { options.onDiagnostic?.('google_pay', stage, fields); } catch (_) {}
+    }
     const storageKey = 'fas_googlepay_pending_v1';
     let googlepay;
     let googleConfig;
@@ -130,14 +133,21 @@
     }
     async function api(action, fields = {}) {
         if (Date.now() < retryAt) throw new Error('Please wait ' + Math.ceil((retryAt-Date.now())/1000) + ' seconds before checking this payment again.');
+        const started = Date.now();
+        const trace = options.requestTrace?.();
+        let status;
+        let issue = 'transport';
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 25000);
         try {
             const response = await fetch('/api/googlepay.php', {
                 method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': options.csrf },
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': options.csrf,
+                    ...(trace ? { 'X-FAS-Checkout-Trace': trace.header } : {}) },
                 body: JSON.stringify({ ...fields, action, attempt_id: pending?.id })
             });
+            status = response.status;
+            issue = 'invalid_response';
             const data = await response.json();
             if (response.status === 429 || response.status === 503) {
                 retryAt = Date.now() + Math.max(1, Math.min(86400, Number(response.headers?.get('Retry-After')) || 30)) * 1000;
@@ -146,9 +156,15 @@
             if (!response.ok || !data.ok) {
                 const error = new Error(data.error || 'Payment status is unavailable.');
                 error.code = data.code;
+                issue = ['invalid_shipping', 'shipping_changed', 'invalid_cart', 'invalid_coupon', 'total_changed'].includes(data.code)
+                    ? data.code : status === 429 ? 'rate_limited' : status === 503 ? 'unavailable' : 'rejected';
                 throw error;
             }
+            diagnostic('wallet_request_returned', { action, status, started, order: data.order_id, request: trace?.request });
             return data;
+        } catch (error) {
+            diagnostic('wallet_request_failed', { action, status, started, issue, request: trace?.request });
+            throw error;
         } finally {
             clearTimeout(timer);
         }
@@ -252,6 +268,8 @@
     async function authorize(paymentData, fields, state) {
         // Google can retry this callback within one sheet. Never create a second attempt.
         if (pending || completedResult) return failure('Check this payment on the checkout page before trying again.');
+        diagnostic('wallet_authorized');
+        let confirming = false;
         const bytes = new Uint8Array(16);
         crypto.getRandomValues(bytes);
         pending = { id: [...bytes].map(n => n.toString(16).padStart(2, '0')).join(''),
@@ -264,6 +282,8 @@
                 throw new Error('The total changed. Close Google Pay and check payment status.');
             }
             // Tokenized card data goes only to PayPal; never to FAS, storage or logs.
+            confirming = true;
+            diagnostic('wallet_confirm_started', { order: created.order_id });
             const confirmed = await timeout(googlepay.confirmOrder({ orderId: created.paypal_order_id,
                 paymentMethodData: paymentData.paymentMethodData }), 20000);
             if (confirmed.status === 'PAYER_ACTION_REQUIRED') {
@@ -271,12 +291,15 @@
             } else if (confirmed.status !== 'APPROVED') {
                 throw new Error('Payment was not approved. Close Google Pay and check this attempt.');
             }
+            confirming = false;
+            diagnostic('wallet_confirmed', { order: created.order_id });
             const captured = await api('capture'); // Server GET verifies approval, source, amount and authentication.
             handleResult(captured);
             return ['paid', 'review'].includes(captured.state)
                 ? { transactionState: 'SUCCESS' }
                 : failure('Payment needs confirmation. Close Google Pay and check payment status.');
         } catch (error) {
+            if (confirming) diagnostic('wallet_confirm_failed');
             showRecovery('Payment could not be confirmed. Close Google Pay and check payment status.');
             return failure('Payment could not be confirmed. Close Google Pay and check payment status.');
         }
@@ -293,6 +316,7 @@
             transactionInfo: { countryCode: googleConfig.countryCode || 'US', currencyCode: 'USD',
                 totalPriceStatus: 'FINAL', totalPrice: fields.expected_total, totalPriceLabel: 'Total' },
             callbackIntents: ['PAYMENT_AUTHORIZATION'] };
+        diagnostic('wallet_open_requested');
         try {
             // Construct and open synchronously in the click event to preserve the user gesture.
             paymentsClient = new google.payments.api.PaymentsClient({ environment: options.environment,
@@ -310,7 +334,8 @@
                 } else if (pending && lastResult) handleResult(lastResult);
                 else if (pending) showRecovery('Check this payment before starting another checkout.');
                 else lock(false);
-            }).catch(() => {
+            }).catch(error => {
+                diagnostic('wallet_sheet_closed', { issue: ['CANCELED','DEVELOPER_ERROR'].includes(error?.statusCode) ? error.statusCode : null });
                 activeSheet = false;
                 applyCooldown();
                 if (completedResult) {
@@ -325,6 +350,7 @@
                 }
             });
         } catch (_) {
+            diagnostic('wallet_open_failed');
             activeSheet = false;
             if (pending) showRecovery('Check this payment before trying again.');
             else { lock(false); say('Google Pay could not open. Please use PayPal or try again.'); }

@@ -24,6 +24,8 @@ require_once __DIR__ . '/../includes/security.php';
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     fas_security_guard('shipping', false, false);
     fas_security_body(65536);
+    require_once __DIR__ . '/../includes/checkout-diagnostics.php';
+    \FAS\CheckoutDiagnostics\Trace::start('shipping_rates', 'quote');
 }
 
 header('Content-Type: application/json');
@@ -101,6 +103,14 @@ foreach ($requiredAddressFields as $field) {
     }
 }
 
+// Reject the same malformed cart that quote-session persistence would reject,
+// before resolving products, package counts or contacting any rate provider.
+try {
+    \FAS\Payments\ApplePayContext::cart($input['items']);
+} catch (\FAS\Payments\CheckoutProblem $error) {
+    fasShippingRatesError(400, $error->getMessage());
+}
+
 try {
     $db = Database::getInstance()->getConnection();
     $effectiveConfig=\FAS\Shipping\ShippingConfig::load();
@@ -115,6 +125,7 @@ try {
     $destinationIsContinentalUs = ShippingRules::isContinentalUsAddress($input['address']);
 
     $freeItems = [];
+    \FAS\CheckoutDiagnostics\Trace::mark('evaluate_shipping_rules');
     $ratedItems = [];
     $freeQuantity = 0;
     $ratedQuantity = 0;
@@ -169,6 +180,7 @@ try {
     ];
 
     if (empty($ratedItems)) {
+        \FAS\CheckoutDiagnostics\Trace::mark('rate_free_shipping');
         $directConfig=$effectiveConfig;
         $selectedMode=$directConfig['mode'];
         $rates=[]; $snapshot=null;
@@ -204,11 +216,13 @@ try {
             'applepay_shipping_quote' => $quoteId,
             'rates' => fasShippingPublicRates($rates),
         ]);
+        \FAS\CheckoutDiagnostics\Trace::mark('free_shipping_quote_ready');
         exit;
     }
 
     $warehouseModel = new Warehouse($db);
     $warehouse = $warehouseModel->getForCartItems($ratedItems);
+    \FAS\CheckoutDiagnostics\Trace::mark('request_carrier_rates');
     $shippingConfig=$effectiveConfig;
     $deadline=$freeItems ? microtime(true)+$shippingConfig['request_budget_seconds'] : null;
     $shipping = ShippingRateService::forDatabase($db,$shippingConfig,$deadline);
@@ -261,6 +275,7 @@ try {
     }
 
     if (empty($rates)) {
+        \FAS\CheckoutDiagnostics\Trace::mark('no_carrier_rates');
         fasShippingRatesError(200, 'No shipping rates available for this destination. Please contact support.');
     }
 
@@ -273,7 +288,9 @@ try {
         'applepay_shipping_quote' => $quoteId,
         'rates' => fasShippingPublicRates($rates),
     ]);
+    \FAS\CheckoutDiagnostics\Trace::mark('shipping_quote_ready');
 } catch (Throwable $e) {
+    \FAS\CheckoutDiagnostics\Trace::issue('exception');
     error_log('Shipping rates API error: ' . $e->getMessage());
     try {
         if (!isset($db)) {

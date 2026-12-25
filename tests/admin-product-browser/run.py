@@ -142,16 +142,32 @@ def verify_candidate(*, compatibility=None) -> dict:
         'includes/header.php': 'e847d822770ad8b58985ed203f63f72348380a7d',
         'public/css/style.css': '19a38b3a107f051c128b269d442d656cb0a28666',
     }
+    # Exact postimages from merged main, in addition to the historical pins.
+    reviewed_later_runtime = {
+        'api/shipping-estimate.php': 'b6be3015a50596d823fc839965d01e4782c2a0e3',
+        'api/shipping-rates.php': '811cbf9569f7c3acb9214dbd3024b3a0464ede41',
+        'admin/banners.php': '3c194e101f1d2c0633654f8af74350b39b9008e1',
+        'admin/coupons.php': '09d9f00f5203a60b8ed3cb7b08c0bc5c8fd38483',
+        'admin/sale.php': 'c4eb58af86d357fa43d2d7c9810d63a7a55381a7',
+        'admin/stale-inventory.php': 'b5d10aebb52ea79866b2a5ba1b6b03e41887d90a',
+        'includes/header.php': '0a006e7cae61868c9ffdaa3c3cddb054f7f8095d',
+        'src/models/Coupon.php': 'bcc251c5527695e0bd6ab2c3723e2c12be8f6778',
+        'src/utils/Timezone.php': '1eff96f5f9de5c8231b44af662f11d291ba71567',
+    }
     # Compare each reviewed runtime file with its pinned before/after bytes.
     for path, pins in EXPECTED_RUNTIME.items():
         require(git("rev-parse", BASELINE + ":" + path) == pins["before"],
                 "Reviewed runtime preimage mismatch")
         expected_after = pins["after"]
         if compatibility is not None:
-            if path in {"contact.php", "product.php"}:
+            if path in {"contact.php", "product.php", "checkout.php", "includes/sale-helper.php"}:
                 expected_after = compatibility["overlay"][path]["sha"]
             elif path in {'admin/purgestore.php','cart.php','products.php','public/js/growth.js','src/integrations/EbayAPI.php'}:
                 expected_after = compatibility["overlay"][path]["sha"]
+            elif path in reviewed_later_runtime:
+                expected_after = reviewed_later_runtime[path]
+                require(compatibility["overlay"].get(path, {}).get("sha") == expected_after,
+                        "Reviewed later runtime overlay mismatch: " + path)
             else:
                 expected_after = reviewed_navbar.get(path, expected_after)
         require(git("rev-parse", "HEAD:" + path) == expected_after,

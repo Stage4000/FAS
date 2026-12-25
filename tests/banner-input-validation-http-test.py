@@ -101,7 +101,7 @@ with tempfile.TemporaryDirectory(prefix='fas-banner-request-') as tmp:
             sql('DELETE FROM banners')
             sql("INSERT INTO banners(id,message,starts_at,ends_at,countdown_end) VALUES(1,'Preserve exact row','2027-01-01 08:00:00','2027-01-02 08:00:00','2027-01-02 08:00:00')")
         def snapshot():return sql('SELECT * FROM banners ORDER BY id')
-        payload={'message':'Synthetic changed banner','bg_color':'info','text_color':'white','is_active':'1','csrf_token':csrf,'id':'1'}
+        payload={'message':'Synthetic changed banner','bg_color':'info','text_color':'white','is_active':'1','csrf_token':csrf,'id':'1','schedule_timezone':'America/Los_Angeles'}
         seed();before=snapshot();status,_,_=request(data=dict(payload,action='update'))
         check(status==302 and snapshot()==before,'Anonymous mutation blocked')
         for action in ['create','update']:

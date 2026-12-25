@@ -1,12 +1,12 @@
 /* Existing loopback-only actual PHP fixture. No standalone server or external effects. */
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),zlib=require('node:zlib'),assert=require('node:assert/strict');
-const {allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
+const {knownPriceResponse,allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const {restoreMain}=require('./malformed-identity.cjs');
 const BASE='cc932f5f15e3dc0e0825ba326bae26273a404091a3d81a90249ccc78f4d06167';
 const FIX='3a38e022e228f573c06f5272fe80f56754a438fb40e2ed699f59990d2817abf2';
-const CART='3a0582b94aced2bae6000b3de9ca713efda19ab8abc217e6fdd819116211c46f';
+const CART='70e1ebb8777af67a94377dfc6d5b237b65f409da448f7ce10b32c757a1606b59';
 const seed=[{id:'1',name:'Synthetic cart part',sku:'SYN-1',price:10,quantity:2,stock:5,custom:{retained:true}},{id:'2',name:'Other synthetic part',price:7,quantity:1,stock:8}];
 const RAW=' '+JSON.stringify(seed)+'\n'; // Deliberately retain insignificant raw formatting.
 function install({mode,theme,raw}){
@@ -52,7 +52,7 @@ async function main(){
  try{for(const variant of ['candidate','baseline'])for(const width of [1440,390])for(const theme of ['light','dark'])for(const mode of ['read','write','normal']){
   const context=await browser.newContext({viewport:{width,height:width===390?844:1000},colorScheme:theme,reducedMotion:'reduce',serviceWorkers:'block'});await context.addInitScript(install,{mode,theme,raw:RAW});
   const page=await context.newPage(),row={variant,width,theme,mode,blocked:[],errors:[],failed:[],steps:[]};rows.push(row);page.setDefaultTimeout(10000);page.on('pageerror',e=>row.errors.push(e.message));page.on('requestfailed',r=>row.failed.push({url:r.url(),error:r.failure()}));page.on('response',r=>{if(r.status()>=400)row.failed.push({url:r.url(),status:r.status()})});
-  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url()),type=req.resourceType();if(allowedCatalogFetch(url,origin,req.method(),type))return route.continue();if(req.method()!=='GET'||['fetch','xhr','websocket','eventsource'].includes(type)){row.blocked.push(url.href);return route.abort('blockedbyclient')}
+  await context.route('**/*',async route=>{const req=route.request(),url=new URL(req.url()),type=req.resourceType();const known=knownPriceResponse(url,origin,req.method(),type,{1:1000,2:700});if(known){(row.priceReads ||= []).push(url.search);return route.fulfill({status:200,json:known});}if(allowedCatalogFetch(url,origin,req.method(),type))return route.continue();if(req.method()!=='GET'||['fetch','xhr','websocket','eventsource'].includes(type)){row.blocked.push(url.href);return route.abort('blockedbyclient')}
    const cache=manifest[url.href];if(cache&&allowedCachedType(type))return route.fulfill({path:path.join(assets,cache.file),contentType:cache.content_type,headers:{'access-control-allow-origin':'*'}});
    if(url.origin===origin){if(type==='script'&&['/public/js/analytics.js','/public/js/address-autofill.js'].includes(url.pathname))return route.fulfill({contentType:'application/javascript',body:'/* existing synthetic fixture exclusion */'});
     if(allowedDocument(url,origin,req.method(),type)||allowedLocalAsset(url,origin,req.method(),type)){

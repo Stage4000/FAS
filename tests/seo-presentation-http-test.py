@@ -15,7 +15,7 @@ SITE.mkdir()
 for folder in ["src", "includes", "public", "api", "scripts"]:
     shutil.copytree(ROOT / folder, SITE / folder, ignore=shutil.ignore_patterns(
         "config.php", "config.local.php", "config.production.php", "uploads", "*.log", "*.db", "*.sqlite"))
-for name in ["product.php", "products.php", "index.php", "cart.php", "checkout.php", "google-merchant-feed.php"]:
+for name in ["product.php", "products.php", "index.php", "cart.php", "checkout.php", "google-merchant-feed.php", "contact.php", "about.php"]:
     shutil.copy2(ROOT / name, SITE / name)
 shutil.copy2(ROOT / "src/config/config.example.php", SITE / "src/config/config.php")
 (SITE / "src/integrations/EbayAPI.php").write_text("""<?php namespace FAS\\Integrations;
@@ -36,6 +36,13 @@ shutil.copy2(ROOT / "gallery/FLIPANDSTRIP.COM_d00a_018a.jpg", SITE / "gallery/de
 source="/gallery/FLIPANDSTRIP.COM_d00a_018a.jpg"
 with sqlite3.connect(SITE / "database/flipandstrip.db") as db:
     db.executescript((ROOT / "tests/fixtures/security-catalog.sql").read_text())
+    # Synthetic saved banner: read-only presentation must replace the historical contact
+    # address in visible sanitized HTML without rewriting the saved message.
+    db.execute("""CREATE TABLE banners(id INTEGER PRIMARY KEY,message TEXT,bg_color TEXT,text_color TEXT,
+        link_url TEXT,link_text TEXT,is_dismissible INTEGER,is_active INTEGER,sort_order INTEGER,
+        show_countdown INTEGER,countdown_end TEXT,starts_at TEXT,ends_at TEXT)""")
+    legacy_banner = 'Email <a href="mailto:FLIPANDSTRIPCYCLES@GMAIL.COM">FLIPANDSTRIPCYCLES@GMAIL.COM</a>'
+    db.execute("INSERT INTO banners VALUES(1,?,'danger','white',NULL,NULL,1,1,0,0,NULL,NULL,NULL)",(legacy_banner,))
     notes="Synthetic QA description, not real product information.\n" + "\n".join(
         "Long fixture note %d. Check visible product details, photos, price, condition and availability." % i for i in range(40))
     db.execute("UPDATE products SET description=?,image_url=?,images=?,model='N/A',condition_name='New with tags'",
@@ -89,6 +96,24 @@ try:
         if server.poll() is not None:raise RuntimeError("Fixture server did not start")
         try:request("/products");break
         except OSError:time.sleep(.1)
+    for surface in ['/index.php','/contact.php','/about.php']:
+        status,_,public=request(surface)
+        check(status==200,surface+" contact presentation renders")
+        check('mailto:support@flipandstrip.com' in public and 'mailto:FLIPANDSTRIPCYCLES@GMAIL.COM' not in public,
+              surface+" displays the approved support mailto (not the historical address)")
+        banner=re.search(r'<span class="banner-message">(.*?)</span>',public,re.S)
+        check(banner and '<a href="mailto:support@flipandstrip.com">support@flipandstrip.com</a>' in banner[1],
+              surface+" renders saved banner support label and destination")
+        nodes=[]
+        for match in re.findall(r'<script type="application/ld\+json">(.*?)</script>',public,re.S):
+            val=json.loads(match)
+            nodes.extend(val if isinstance(val,list) else [val])
+        org=[n for n in nodes if n.get('@type')=='Organization']
+        check(len(org)==1 and org[0].get('email')=='support@flipandstrip.com',
+              surface+" organization metadata uses the same public address")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT message FROM banners WHERE id=1").fetchone()[0]==legacy_banner,
+              "Public presentation never rewrites stored banner data")
     status,headers,body=request("/product/1/synthetic-test-part")
     check(status==200,"Product detail renders")
     check(body.index('<h1')<body.index('class="product-gallery"')<body.index('class="product-purchase-column"')<body.index('class="product-details"'),"Mobile DOM prioritizes product identity and purchase controls")

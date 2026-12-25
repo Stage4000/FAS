@@ -135,6 +135,31 @@ GALLERY_INDEX_DECLARATION = b'// Select the displayed hero, not the first stored
 GALLERY_FOCUS_SHA256 = '47fb898d2b529eceb109a6b0997d85befc2aac3fc13a2263eeb050ab6e7d07ca'
 
 
+# This is a test-fixture adapter, not a change to the accepted runtime tree.
+# Both full page identities and both checkout-only reverse edits are exact.
+LIVE_CHECKOUT_PRODUCT_SHA256 = 'fb0ce83a48bfe12f98d3eb1929a954dbea2a02c126c2ae1748a8be7af6d06a4a'
+LIVE_CHECKOUT_PRODUCT_DELTAS = (
+    (b'$priceInfo = getProductEffectivePrice($product);\n', b"$priceInfo = getEffectivePrice(\n    (float) $product['price'],\n    !empty($product['sale_price']) ? (float) $product['sale_price'] : null\n);\n"),
+    (b'                            <select class="form-select form-select-sm" name="state" id="product-estimate-state" autocomplete="address-level1" required>\n                                <?php require __DIR__ . \'/includes/us-state-options.php\'; ?>\n                            </select>\n', b'                            <input type="text" class="form-control form-control-sm text-uppercase" id="product-estimate-state" name="state" maxlength="2" placeholder="OR" autocomplete="address-level1">\n'),
+)
+
+
+def restore_pre_live_checkout_product(data):
+    if sha256(data) != LIVE_CHECKOUT_PRODUCT_SHA256:
+        raise ValueError('Exact live checkout product source required')
+    for new, previous in LIVE_CHECKOUT_PRODUCT_DELTAS:
+        if data.count(new) != 1:
+            raise ValueError('Exact checkout-only product edit required')
+        data = data.replace(new, previous, 1)
+    if sha256(data) != GALLERY_FOCUS_SHA256:
+        raise ValueError('Checkout fixture restoration differs from the reviewed gallery source')
+    return data
+
+
+LIVE_CHECKOUT_CART_SHA256 = storage_identity.LIVE_CHECKOUT_CART_SHA256
+restore_pre_live_checkout_cart = storage_identity.restore_pre_live_checkout_cart
+
+
 def restore_pre_gallery_focus(data):
     if sha256(data) != GALLERY_FOCUS_SHA256:
         raise ValueError('Exact reviewed thumbnail focus source required')
@@ -148,6 +173,8 @@ def restore_pre_gallery_focus(data):
 
 
 def restore_pre_gallery_selection(data):
+    if sha256(data) == LIVE_CHECKOUT_PRODUCT_SHA256:
+        data = restore_pre_live_checkout_product(data)
     if sha256(data) == GALLERY_FOCUS_SHA256:
         data = restore_pre_gallery_focus(data)
     data = shipping_identity.restore('product.php', data)
@@ -260,6 +287,10 @@ def restore_pre_responsive_hero(data):
 
 
 def heading_identity_bytes(path, data):
+    if path == 'product.php' and sha256(data) == LIVE_CHECKOUT_PRODUCT_SHA256:
+        data = restore_pre_live_checkout_product(data)
+    if path == 'cart.php' and sha256(data) == LIVE_CHECKOUT_CART_SHA256:
+        data = restore_pre_live_checkout_cart(data)
     if path == 'product.php' and sha256(data) == GALLERY_FOCUS_SHA256:
         data = restore_pre_gallery_focus(data)
     if path == 'public/css/style.css' and sha256(data) == NAVBAR_PALETTE_SHA256:
@@ -459,6 +490,10 @@ def decode_manifest(manifest):
 def verify_candidate(manifest, candidate):
     # Bind actual reviewed sources before historical copy normalization.
     historical = {'product.php': 'e0283b86a81c7c5631f556f7671abe5ae838e7e475772990ea39b437dae8af03', 'cart.php': '31408066a41b8b31820f059059ff07e5647ede30083c3d7bbdec612bcda37b70'}
+    candidate = {p: restore_pre_live_checkout_product(b) if p == 'product.php' and sha256(b) == LIVE_CHECKOUT_PRODUCT_SHA256 else b
+                 for p, b in candidate.items()}
+    candidate = {p: restore_pre_live_checkout_cart(b) if p == 'cart.php' and sha256(b) == LIVE_CHECKOUT_CART_SHA256 else b
+                 for p, b in candidate.items()}
     candidate = {p: shipping_identity.later_heading_preimage(p,b) for p,b in candidate.items()}
     for entry in manifest['files']:
         path = entry['path']
@@ -493,6 +528,8 @@ def verify_candidate(manifest, candidate):
             raise ValueError('Candidate identity mismatch: ' + entry['path'])
 
 def cart_restoration(candidate, baseline):
+    if sha256(candidate['cart.php']) == LIVE_CHECKOUT_CART_SHA256:
+        candidate = dict(candidate, **{'cart.php': storage_identity.restore('cart.php', restore_pre_live_checkout_cart(candidate['cart.php']), strict=True)})
     candidate = {p: shipping_identity.restore(p, b) for p, b in candidate.items()}
     # Restore only the Cart parent tag, not unrelated source or a remote ref.
     fixed = b'<h2 class="h5 fw-bold text-center mb-3">Popular Parts Shoppers Are Viewing</h2>'
@@ -529,6 +566,8 @@ def restore_pre_gbp_footer(data):
     return restored
 
 def residual_restoration(candidate, verify=True):
+    if sha256(candidate['cart.php']) == LIVE_CHECKOUT_CART_SHA256:
+        candidate = dict(candidate, **{'cart.php': storage_identity.restore('cart.php', restore_pre_live_checkout_cart(candidate['cart.php']), strict=True)})
     manifest = json.loads((Path(__file__).parent/'heading-sources.json').read_text())
     if verify: verify_candidate(manifest,candidate)
     changes_map=manifest['residual_changes']
@@ -713,6 +752,48 @@ def browser_form_readiness(variant, source):
     return result
 
 
+def browser_manuals_link(variant, source, runtime_footer):
+    # Compare heading geometry with the same reviewed navigation in every
+    # rendered fixture. Historical identity still verifies the old bytes first.
+    path = 'includes/footer.php'
+    footer = source[path]
+    if sha256(footer) != FORM_COMPARISON_HASHES[variant][path][1]:
+        raise ValueError('Exact form-ready historical footer required: ' + variant)
+    # Verify exact current support footer, then preserve the already-reviewed
+    # historical link placement and align support text in every visual control.
+    runtime_footer = shipping_identity.restore_pre_public_support_footer(runtime_footer)
+    if sha256(runtime_footer) != shipping_identity.MANUALS_FOOTER_SHA256:
+        raise ValueError('Exact current Manuals footer required')
+    link = shipping_identity.MANUALS_FOOTER_LINE
+    before = b'                        <li><a href="/products" class="text-white-50 text-decoration-none">Shop All Products</a></li>\n'
+    after = b'                        <li><a href="/products/motorcycle" class="text-white-50 text-decoration-none">Motorcycle Parts</a></li>\n'
+    if footer.count(before + after) != 1 or link in footer or runtime_footer.count(before + link + after) != 1:
+        raise ValueError('Exact footer link placement required')
+    if footer.count(shipping_identity.SUPPORT_FOOTER_OLD) != 2 or shipping_identity.SUPPORT_FOOTER_NEW in footer:
+        raise ValueError('Exact historical public support address anchors required')
+    footer = footer.replace(shipping_identity.SUPPORT_FOOTER_OLD, shipping_identity.SUPPORT_FOOTER_NEW)
+    return dict(source, **{path: footer.replace(before + after, before + link + after, 1)})
+
+
+# Forward only the two reviewed Cart presentation edits into disposable
+# heading controls, retaining their historical headings and invalid-cart warning.
+BROWSER_CART_COMPARISON_HASHES = {'baseline': ('30092f1fe14f4025ca95d119b7f86e468691aa8f38154b326c753d968bc6fc40', '42f0538bf514418445f4edaa8fb3578c9784fbbb3a35eebfb740f290a1c589b7'), 'cart-parent-restored': ('1aa702c9ee4b0ae0c67ad6f3b4cdc0b4a27fb703278aeaea80dec3110fc45db5', '7b042c10e1aba4dd23fb1c6af439bb641a04afae4e4067b984bbcc40b9ce0540'), 'residual-restored': ('968e5ad7eab609ba94ab10c79a7175bd021c71b4c6fb59a5550ad997350e63b0', '42aba7f0005f451499068770b0bb6c45b9341d0221b2caa85422495f93aebb2b')}
+
+
+def browser_checkout_cart(variant, source, runtime_cart):
+    old, expected = BROWSER_CART_COMPARISON_HASHES[variant]
+    cart = source['cart.php']
+    if sha256(cart) != old or sha256(runtime_cart) != LIVE_CHECKOUT_CART_SHA256:
+        raise ValueError('Exact historical and current Cart sources required')
+    for current, prior in storage_identity.LIVE_CHECKOUT_CART_DELTAS:
+        if cart.count(prior) != 1 or runtime_cart.count(current) != 1:
+            raise ValueError('Exact Cart presentation anchors required')
+        cart = cart.replace(prior, current, 1)
+    if sha256(cart) != expected:
+        raise ValueError('Exact Cart comparison postimage required')
+    return dict(source, **{'cart.php': cart})
+
+
 def run_heading_variants(root, site, origin, assets, output):
     suite = root / 'tests/keyboard-browser'
     manifest = json.loads((suite / 'heading-sources.json').read_text())
@@ -728,6 +809,9 @@ def run_heading_variants(root, site, origin, assets, output):
         'cart-parent-restored': browser_form_readiness('cart-parent-restored', restored),
         'residual-restored': browser_form_readiness('residual-restored', residual_restoration(controls)),
     }
+    visual_controls = {v: browser_manuals_link(v, source, runtime_candidate['includes/footer.php']) for v, source in browser_controls.items()}
+    visual_controls = {v: browser_checkout_cart(v, source, runtime_candidate['cart.php'])
+                       for v, source in visual_controls.items()}
     heading_output = output / 'headings'
     heading_output.mkdir()
     reports = {}; failures = []
@@ -748,6 +832,8 @@ def run_heading_variants(root, site, origin, assets, output):
                 'notification_baseline_sha256': {p: sha256(browser_baseline[p]) for p in NOTIFICATION_BASELINE_HASHES},
                 'form_readiness_sha256': {v: {p: sha256(source[p]) for p in FORM_READINESS_ANCHORS}
                                           for v, source in browser_controls.items()},
+                'cart_price_comparison_sha256': {v: sha256(source['cart.php']) for v, source in visual_controls.items()},
+                'manuals_link_comparison_sha256': {v: sha256(source['includes/footer.php']) for v, source in visual_controls.items()},
                 'synthetic_seed_sha256': sha256(seed),
                 'checkout':verify_checkout(root),
                 'test_sha256': {str(p.relative_to(root)): sha256(p.read_bytes()) for p in suite.iterdir() if p.is_file()},
@@ -759,7 +845,7 @@ def run_heading_variants(root, site, origin, assets, output):
                 'scope': 'synthetic local PHP rendering only; no deployment/provider acceptance'}
     actual = {p:(runtime_candidate[p] if p in shipping_identity.LATER_HEADING_BYTES else b) for p,b in candidate.items()}
     try:
-        for variant, source in [('candidate', actual), *browser_controls.items()]:
+        for variant, source in [('candidate', actual), *visual_controls.items()]:
             for path, data in source.items():
                 (site / path).write_bytes(data)
             # SQLite backup API handles journal/WAL state; never copy only a live main DB.

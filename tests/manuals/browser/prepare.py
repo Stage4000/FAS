@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
+from PIL import Image, ImageDraw
 import subprocess
 import sys
 import importlib.util
@@ -29,7 +31,7 @@ def build(out, php):
     # Existing HTTP fixture seeds its synthetic SQLite file in site/. Move it outside.
     shutil.move(site/'fixture.sqlite', out/'database.sqlite')
     (site/'src/config/config.php').write_text("<?php return ['database'=>['path'=>" + repr(str(out/'database.sqlite')) +
-        "],'manuals'=>['storage_path'=>" + repr(str(out/'private')) + ",'public_enabled'=>true]];")
+        "],'manuals'=>['storage_path'=>" + repr(str(out/'private')) + ",'public_enabled'=>true,'view_pages_enabled'=>true]];")
     for folder in ['home','tmp','uploads']:
         (out/folder).mkdir()
     spec=importlib.util.spec_from_file_location('raster_fixture',Path(__file__).with_name('raster-fixture.py'))
@@ -72,6 +74,26 @@ echo json_encode($ids);
 """)
     ids = json.loads(subprocess.check_output([php, str(seed)], text=True))
     (out/'ids.json').write_text(json.dumps(ids))
+    # Actual public image delivery uses approved source-bound page bundles. Only
+    # the main synthetic manual is approved for public display; raw PDF cases
+    # run separately through the authenticated original/preview endpoints.
+    with sqlite3.connect(out/'database.sqlite') as database:
+        row=database.execute('SELECT file_json FROM manuals WHERE id=?',(ids['book'],)).fetchone()
+    source=json.loads(row[0])['sha256']
+    view=out/'private'/'view-pages'/str(ids['book'])/source
+    view.mkdir(parents=True)
+    pages=[]
+    for n in range(1,8):
+        image=Image.new('RGB',(306,396),(248,242,226))
+        draw=ImageDraw.Draw(image)
+        draw.rectangle((25,25,278,368),outline=(201,17,67),width=5)
+        draw.rectangle((45,90,260,125),fill=(40*n%255,58,130))
+        draw.text((50,50),f'Synthetic approved page {n}',fill=(0,0,0))
+        file=view/f'page-{n:04d}-1800.webp'
+        image.save(file,format='WEBP',lossless=True)
+        data=file.read_bytes()
+        pages.append(dict(page=n,width=image.width,height=image.height,bytes=len(data),sha256=hashlib.sha256(data).hexdigest()))
+    (view/'view.json').write_text(json.dumps(dict(version=1,complete=True,manual_id=ids['book'],source_sha256=source,total_pages=len(pages),pages=pages)))
     # Bounded CLI controls are available only to the runner, not via HTTP.
     (out/'control.php').write_text("""<?php
 if(PHP_SAPI!=='cli')exit(1);
@@ -97,13 +119,14 @@ $path=parse_url($_SERVER['REQUEST_URI']??'',PHP_URL_PATH);
 if(!is_string($path)||str_contains($path,'..')||str_contains($path,'%')||str_contains($path,'\\\\')){http_response_code(400);exit;}
 if($path==='/favicon.ico'){http_response_code(204);exit;}
 $allowed=['/manuals/'=>'/manuals/index.php','/manuals/view.php'=>'/manuals/view.php','/manuals/file.php'=>'/manuals/file.php',
+ '/manuals/view-manifest.php'=>'/manuals/view-manifest.php','/manuals/page.php'=>'/manuals/page.php','/manuals/text.php'=>'/manuals/text.php',
  '/admin/manuals-preview.php'=>'/admin/manuals-preview.php','/admin/manuals-file.php'=>'/admin/manuals-file.php',
  '/admin/login.php'=>'/admin/login.php','/fixture-login.php'=>'/fixture-login.php','/fixture-logout.php'=>'/fixture-logout.php'];
 if(isset($allowed[$path])){
  if(str_starts_with($path,'/fixture-')&&($_SERVER['REQUEST_METHOD']??'')!=='POST'){http_response_code(405);exit;}
  require $site.$allowed[$path];return;
 }
-$static=['/public/css/manuals.css','/public/js/manual-reader.mjs','/public/js/manual-reader-loader.mjs'];
+$static=['/public/css/manuals.css','/public/js/manual-reader.mjs','/public/js/manual-reader-loader.mjs','/public/js/manual-view-source.mjs'];
 if(in_array($path,$static,true)||str_starts_with($path,'/public/vendor/pdfjs-6.5.438/')){
  $file=realpath($site.$path);
  if(!$file||!str_starts_with($file,$site.'/public/')||!is_file($file)){http_response_code(404);exit;}
