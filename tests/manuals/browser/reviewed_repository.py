@@ -436,7 +436,7 @@ CHECKOUT_PARITY = {
     'tests/footer-credit-test.py': ('be248d948cb205a5ce2204fd52a5327ea02873a9', '762315fadbf6c84d3b6fdff9b03591f28ec8360f'),
     'tests/seo-presentation-http-test.py': ('86e39bad26015946ae15144bb02806e84bdee261', '6a92fcdbfee2155fbcb9af1334d26d5b19d1ee9f'),
     'tests/keyboard-browser/shipping_identity.py': ('8f15e574ea484f87a662f91fcf574184116574c1', '5142b34d6f2c597cd96d48bf12a3094adddf2721'),
-    'tests/catalog-heading-identity-test.py': ('a93b52c9c7928de26b3bc9437da7ed97a35cffb1', 'dfe9621a63cef03a6d65bbd4839b0cd2a041558d'),
+    'tests/catalog-heading-identity-test.py': ('a93b52c9c7928de26b3bc9437da7ed97a35cffb1', '7a22effe59480d11bba754c1de126f85f8d28b65'),
     'api/shipping-estimate.php': ('6f68638d9c961e75bfbb7594a616ffb868f4bc75', '20ffce185b40016764158842433ed0f0fb03a40a'),
     'tests/shipping-http-test.py': ('d762bd99352b30d23bb7b5577cbe36d6920ed32a', '12888a1ba938697e24047af92dd71c789216db7a'),
     'docs/ebay-trading-api-migration-preflight.md': (None, '98f54fe4b792c60c9503a3388c616d7adedcbc17'),
