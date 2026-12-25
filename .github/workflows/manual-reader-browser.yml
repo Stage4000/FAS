@@ -36,6 +36,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /src/utils/MerchantFeedBuilder.php
+            /tests/merchant-feed-price-test.php
             /docs/showcase-reward-pricing-preflight.md
             /tests/showcase-reward-eligibility-preflight-test.php
             /src/payments/ApplePayFactory.php

@@ -281,20 +281,7 @@ class MerchantFeedBuilder
      */
     private function resolvePriceInfo(array $product): array
     {
-    $basePrice = (float) ($product['price'] ?? 0);
-    $salePrice = null;
-
-        if (array_key_exists('sale_price', $product) && $product['sale_price'] !== null && $product['sale_price'] !== '') {
-            $salePrice = (float) $product['sale_price'];
-        }
-
-    $priceInfo = getEffectivePrice($basePrice, $salePrice);
-    return is_array($priceInfo) ? $priceInfo : [
-    'original_price' => $basePrice,
-    'effective_price' => $basePrice,
-    'on_sale' => false,
-    'sale_label' => '',
-    ];
+        return getProductEffectivePrice($product);
     }
 
     /**

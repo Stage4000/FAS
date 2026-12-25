@@ -400,6 +400,8 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'src/utils/MerchantFeedBuilder.php': ('0753b18332f4333439cd467589e65befdd562493', 'a5d36bd5070e3fe3b2e5e4c30b88fd5357616e92'),
+    'tests/merchant-feed-price-test.php': (None, 'c01dbf69ab7a774138a9903174c9fb3036f4d23f'),
     '.github/workflows/admin-product-acceptance.yml': ('574c6bf56dd35bbbd0ace2b685a519d3c27a5956', '8ee685e45940069e616b13aab96563a86d8fe842'),
     'tests/manuals/browser/repository-compatibility-test.py': ('f9d4324e25a581da18d14f5601e93f955a8a1797', '1ce13bf6a2f66cb62d1ce24412080a80aa544a54'),
     'docs/showcase-reward-pricing-preflight.md': (None, '88a5cdbf2da84b5d18732914b987840f97787d3e'),
@@ -436,7 +438,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '9e856a46a0fb517be0d93ca6c48cc187b2e0d109'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '79d6e2df2d19f38dd51550e9d3f811a773735df1'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', '277f20c9b209c38e8eba11a5b74cd70a1b388cb7'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '84f3993f6e0d0d390be95a294d4791c47c254851'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),
