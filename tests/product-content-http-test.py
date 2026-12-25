@@ -179,8 +179,10 @@ try:
           "Stale revision cannot publish evidence-bound claims")
     body,tokens=editor()
     with sqlite3.connect(dbfile) as db:db.execute("UPDATE products SET description='Changed synthetic source after import' WHERE id=1")
-    status,_,conflict=post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})
+    status,_,conflict=post({**tokens,**copy,"action":"publish","verified":"1"})
     check(status==409 and field(conflict,"source_hash")==tokens["source_hash"],"Changed source rejects publication and preserves stale token")
+    status,_,conflict=post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})
+    check(status==409 and field(conflict,"source_hash")==tokens["source_hash"],"Changed source also rejects evidence publication and preserves stale token")
     check("Source changed" in editor()[0] and copy["description"] in request(path)[2],"Source changes flag review while preserving published corrections")
     stale_page=request(path,who=client())[2]
     check('id="reviewed-listing-facts"' not in stale_page and all(value not in stale_page for value in visible_claims+private_references), "Changed source leaves legacy published description but withholds all evidence-bound facts")
@@ -197,11 +199,25 @@ try:
     check(post({**tokens,"description":"x"*5001,"action":"draft"})[0]==422,"Description size is bounded")
     for role,active in [("viewer",1),("admin",0)]:
         with sqlite3.connect(dbfile) as db:db.execute("UPDATE admin_users SET role=?,is_active=? WHERE id=9001",[role,active])
-        check(request("/admin/product-content.php?id=1")[0]==403 and post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==403,"Inactive or non-admin account cannot read or write reviews")
+        check(request("/admin/product-content.php?id=1")[0]==403 and post({**tokens,**copy,"action":"draft"})[0]==403,"Inactive or non-admin account cannot read or write reviews")
+        check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==403,
+              "Inactive or non-admin account also cannot publish evidence-bound facts")
     with sqlite3.connect(dbfile) as db:db.execute("UPDATE admin_users SET role='admin',is_active=1 WHERE id=9001")
     body,tokens=editor()
-    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==403,"Access revocation clears previous password confirmation, including evidence publication")
-    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1","password":"Local-test-only"})[0]==303,"Restored administrator can confirm password again before evidence publication")
+    check(post({**tokens,**copy,"action":"publish","verified":"1"})[0]==403,"Access revocation clears previous password confirmation")
+    check(post({**tokens,**copy,"action":"publish","verified":"1","password":"Local-test-only"})[0]==303,"Restored administrator can confirm password again")
+    check(copy["description"] in request(path,who=client())[2] and 'id="reviewed-listing-facts"' not in request(path,who=client())[2],
+          "Legacy authorized publication does not create evidence-bound claims")
+    # Independently revoke the freshly established confirmation and exercise
+    # the evidence workflow, rather than reusing the legacy confirmation.
+    with sqlite3.connect(dbfile) as db:db.execute("UPDATE admin_users SET role='viewer' WHERE id=9001")
+    check(request("/admin/product-content.php?id=1")[0]==403,"Evidence reauth fixture revokes current administrative access")
+    with sqlite3.connect(dbfile) as db:db.execute("UPDATE admin_users SET role='admin',is_active=1 WHERE id=9001")
+    body,tokens=editor()
+    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==403,
+          "Access revocation clears previous password confirmation for evidence publication")
+    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1","password":"Local-test-only"})[0]==303,
+          "Restored administrator can confirm password again before evidence publication")
     with sqlite3.connect(dbfile) as db:
         valid=db.execute("SELECT published_json FROM product_content_reviews WHERE product_id=1").fetchone()[0]
         db.execute("UPDATE product_content_reviews SET published_json='corrupt' WHERE product_id=1")

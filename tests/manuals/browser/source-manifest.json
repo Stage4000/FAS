@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "6540590cb654694242137ee1e186c55801d30caf",
+    "tests/manuals/browser/reviewed_repository.py": "545401d32cf7dd5bba586ff27d5efaa1e9a68178",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -568,7 +568,7 @@
     "admin/product-content.php": "01854e2752e65aafd0e1790ee006ed62f74ac22e",
     "docs/product-content-review.md": "a481465d21ad545bdfa4d4f2d755e94c3a55b3af",
     "src/utils/ProductContent.php": "3f5e8d3900041aae25c8e0af2634938ec11f71e4",
-    "tests/product-content-http-test.py": "2089ab330b82f6b54db0709e931992da5caab044"
+    "tests/product-content-http-test.py": "2b6772b8604ff8f907e01d4f5ed1ff7df4fccba0"
   },
   "allowed_changes": {
     "admin/index.php": "M",

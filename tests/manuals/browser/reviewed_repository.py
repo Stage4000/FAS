@@ -403,7 +403,7 @@ CHECKOUT_PARITY = {
     'admin/product-content.php': ('ff517418713a330c9ff72db3c8094e4d645f16ff', '01854e2752e65aafd0e1790ee006ed62f74ac22e'),
     'docs/product-content-review.md': ('caa631a54c9203ab62cfcfb924ade5fd761c3500', 'a481465d21ad545bdfa4d4f2d755e94c3a55b3af'),
     'src/utils/ProductContent.php': ('38b3ee725863a62e88da6df8e53c5f663ad66588', '3f5e8d3900041aae25c8e0af2634938ec11f71e4'),
-    'tests/product-content-http-test.py': ('06fec9f6ff5cd1e8e41a2aef5233d46334b7d953', '2089ab330b82f6b54db0709e931992da5caab044'),
+    'tests/product-content-http-test.py': ('06fec9f6ff5cd1e8e41a2aef5233d46334b7d953', '2b6772b8604ff8f907e01d4f5ed1ff7df4fccba0'),
     'tests/manuals/browser/fullsite-check.cjs': ('00a7683b59282a607981511f4e9b7650e72b346a', '6dd4765f27a81e2f2e42c09e75c7f2c81d37c64a'),
     'public/js/catalog-navigation.js': ('8c62f7a0070f9512976e57ddd86278957b2da8b1', '8192d8b8b540d80421c4dff1e3bb972ec6739150'),
     'tests/keyboard-browser/model-finder.cjs': (None, 'be932624a9e47b01f29a6331b7c36f0bb0207130'),
