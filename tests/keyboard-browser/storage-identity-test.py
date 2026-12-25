@@ -46,7 +46,12 @@ for path in ['src/runtime.php','tests/unreviewed.cjs']:
 # Execute only the exact pinned stock-seed/finally block against our own SQLite.
 import sqlite3, tempfile, textwrap, types
 runner=(Path(__file__).parent/'run.py').read_bytes()
-check(hashlib.sha1(b'blob '+str(len(runner)).encode()+b'\0'+runner).hexdigest()==h.STORAGE_BLOBS['tests/keyboard-browser/run.py']['sha'])
+# The historical fixture pin remains; the only current runner addition is the
+# reviewed select browser fixture and its exact GET-only checkout document.
+check(h.STORAGE_BLOBS['tests/keyboard-browser/run.py']['sha']=='75ad7e455e8dfced062d568eb1defd0bee40241a')
+current_runner='40c72721e5ddd0733674f0ebf82672f6224eee5a'
+check(h.manuals_policy(root, checkout=False)['overlay']['tests/keyboard-browser/run.py']['sha']==current_runner)
+check(hashlib.sha1(b'blob '+str(len(runner)).encode()+b'\0'+runner).hexdigest()==current_runner)
 text=runner.decode()
 start=text.index('                # This suite alone needs stock')
 end=text.index("                with sqlite3.connect(site/'database/flipandstrip.db') as db:\n                    db.execute('DELETE FROM ebay_seller_rating_cache')",start)

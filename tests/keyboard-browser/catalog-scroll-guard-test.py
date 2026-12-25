@@ -17,7 +17,12 @@ def reject(fn):
 
 root=Path(__file__).resolve().parents[2]
 compatibility=h.manuals_policy(root, checkout=False)['overlay']
-stylesheet=(root/'public/css/style.css').read_bytes()
+select_stylesheet=(root/'public/css/style.css').read_bytes()
+check(h.sha256(select_stylesheet)==h.SELECT_CONTRAST_SHA256)
+stylesheet=h.restore_pre_select_contrast(select_stylesheet)
+check(h.sha256(stylesheet)==h.NAVBAR_PALETTE_SHA256)
+reject(lambda:h.restore_pre_select_contrast(select_stylesheet+b'changed'))
+reject(lambda:h.restore_pre_select_contrast(stylesheet))
 check(h.sha256(stylesheet)==h.NAVBAR_PALETTE_SHA256)
 candidate=h.restore_pre_navbar_palette(stylesheet)
 check(h.sha256(candidate)==h.CATALOG_SCROLL_AFTER_SHA256)
@@ -34,6 +39,9 @@ one={'files':[css_entry]}
 h.verify_candidate(one,{'public/css/style.css':candidate});check(True)
 check(h.heading_identity_bytes('public/css/style.css',stylesheet)==baseline)
 h.verify_candidate(one,{'public/css/style.css':stylesheet});check(True)
+check(h.heading_identity_bytes('public/css/style.css',select_stylesheet)==baseline)
+h.verify_candidate(one,{'public/css/style.css':select_stylesheet});check(True)
+reject(lambda:h.verify_candidate(one,{'public/css/style.css':select_stylesheet+b'changed'}))
 reject(lambda:h.restore_pre_navbar_palette(stylesheet+b'changed'))
 reject(lambda:h.verify_candidate(one,{'public/css/style.css':stylesheet+b'changed'}))
 for mutation in [baseline,candidate+b'changed',candidate+h.CATALOG_SCROLL_NEW,

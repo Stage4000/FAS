@@ -35,7 +35,12 @@ for path in ['src/runtime.php','tests/unreviewed.cjs']:
  changed=copy.deepcopy(tree);changed[path]={'mode':'100644','type':'blob','sha':'unexpected'};reject(lambda:h.verify_tree(base,changed,{}))
 # Exact new stock block: success, failed test result, and exception all restore id1.
 runner=(Path(__file__).parent/'run.py').read_bytes()
-check(hashlib.sha1(b'blob '+str(len(runner)).encode()+b'\0'+runner).hexdigest()==h.MALFORMED_BLOBS['tests/keyboard-browser/run.py']['sha'])
+# The historical fixture pin remains; the only current runner addition is the
+# reviewed select browser fixture and its exact GET-only checkout document.
+check(h.MALFORMED_BLOBS['tests/keyboard-browser/run.py']['sha']=='75ad7e455e8dfced062d568eb1defd0bee40241a')
+current_runner='40c72721e5ddd0733674f0ebf82672f6224eee5a'
+check(h.manuals_policy(root, checkout=False)['overlay']['tests/keyboard-browser/run.py']['sha']==current_runner)
+check(hashlib.sha1(b'blob '+str(len(runner)).encode()+b'\0'+runner).hexdigest()==current_runner)
 text=runner.decode();start=text.index('                # Malformed suite alone uses stock5;');end=text.index("                from heading_runner import run_heading_variants",start)
 fragment=compile(textwrap.dedent(text[start:end]),'<exact malformed stock fixture>','exec')
 for outcome in ['pass','failure','raise']:
