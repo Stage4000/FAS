@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "8fb57fb477c80c59b6e1b9207130961f40b9e8b7",
+    ".github/workflows/manual-reader-browser.yml": "9e856a46a0fb517be0d93ca6c48cc187b2e0d109",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -345,15 +345,15 @@
     "tests/manuals/reader-load-control-test.cjs": "dbf0c3baf6d62ad5f82efa5f0d9d07928461fe81",
     "docs/manuals-load-control.md": "67229f43aa348fa082f7c908c8745a92dc67c736",
     "tests/manuals/reader-search-focus-test.cjs": "f2182c97697dc37a116f5ffa08205ac612d3017b",
-    ".github/workflows/admin-product-acceptance.yml": "574c6bf56dd35bbbd0ace2b685a519d3c27a5956",
+    ".github/workflows/admin-product-acceptance.yml": "8ee685e45940069e616b13aab96563a86d8fe842",
     ".github/workflows/keyboard-browser.yml": "f54de9d9bc8cc359a6e2282239b7443f66235a1d",
     "tests/admin-product-browser/run.py": "96c21ceeb6f005f7e37cf33a56b55201159e1e6f",
     "tests/keyboard-browser/heading_runner.py": "25430d5a3e5384f46e73c92385320993cbc76b82",
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "af57a632d848ed3d4171d433a4ae122058852606",
-    "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
+    "tests/manuals/browser/reviewed_repository.py": "b80a25f71c609892f40cb79051d29a0f6cbaad1b",
+    "tests/manuals/browser/repository-compatibility-test.py": "1ce13bf6a2f66cb62d1ce24412080a80aa544a54",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
     "docs/manuals-resize-navigation.md": "52fe8c05c36c1e7f5fc03e5878727514cd82db55",
@@ -546,7 +546,9 @@
     "src/utils/ErrorMonitor.php": "e41b51edc28b73284fbfe4b88602e038dc4cdf6d",
     "tests/manuals/browser/curl-opacity-check.cjs": "b3276cf15971f6be209c9983add36b7dcfadcb03",
     "src/payments/ApplePayFactory.php": "ddfc738cd5d50cc227b781eba16c0586740351c5",
-    "tests/wallet-override-price-http-test.py": "a569f47413bd38ca97c02b488e57af6ae721800e"
+    "tests/wallet-override-price-http-test.py": "b663c43b9fa547581eac83b1456d5113adf42cb8",
+    "docs/showcase-reward-pricing-preflight.md": "88a5cdbf2da84b5d18732914b987840f97787d3e",
+    "tests/showcase-reward-eligibility-preflight-test.php": "8952d6c897e38f2937ba1b6d531d32162e4d93a9"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1250,6 +1252,8 @@
     "src/utils/ErrorMonitor.php": "M",
     "tests/manuals/browser/curl-opacity-check.cjs": "A",
     "src/payments/ApplePayFactory.php": "M",
-    "tests/wallet-override-price-http-test.py": "A"
+    "tests/wallet-override-price-http-test.py": "A",
+    "docs/showcase-reward-pricing-preflight.md": "A",
+    "tests/showcase-reward-eligibility-preflight-test.php": "A"
   }
 }
