@@ -400,6 +400,7 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'tests/manuals/browser/fullsite-pins.json': ('7edb5d71671acb2c34e6055f19ed4bbf1c14c0c2', 'b51aa0233e75985ac8a905f766949c2a0ddc81b9'),
     'contact.php': ('5ec0eb84bd8a42334d71913430daca20e88e5043', '9311c2dfd817fef046a7165e88164d60f8db2100'),
     'includes/footer.php': ('b7411913d6ab4c9b52879a9dd7d3b56f2f534f41', '4534b6925a5d4e82d313ffa7e4f17080777f3f5f'),
     'includes/header.php': ('4a4534747849a392579cf1253f6a9f0803b31f1c', '0a006e7cae61868c9ffdaa3c3cddb054f7f8095d'),
