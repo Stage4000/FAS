@@ -32,6 +32,10 @@ bad=copy.deepcopy(manifest);bad['files'].append(bad['files'][0]);rejected(lambda
 bad=copy.deepcopy(manifest);bad['files'][0]['path']='../config.php';rejected(lambda:h.decode_manifest(bad))
 # GBP source is exact, reversible, and cannot mask unrelated footer edits.
 footer = (suite.parents[1]/'includes/footer.php').read_bytes()
+prior_support = h.shipping_identity.restore_pre_public_support_footer(footer)
+check(h.sha256(prior_support) == h.shipping_identity.MANUALS_FOOTER_SHA256)
+for invalid_support in (prior_support, footer+b'changed', footer.replace(b'support@flipandstrip.com', b'other@example.invalid',1)):
+    rejected(lambda: h.shipping_identity.restore_pre_public_support_footer(invalid_support))
 check(h.restore_pre_gbp_footer(footer) == h.restore_pre_gbp_footer(h.shipping_identity.later_heading_preimage('includes/footer.php',footer)))
 footer = h.shipping_identity.later_heading_preimage('includes/footer.php',footer)
 pre_gbp = h.restore_pre_gbp_footer(footer)
@@ -68,7 +72,9 @@ for variant, source in {
     rejected(lambda:h.browser_checkout_cart(variant, same_shell, runtime['cart.php']+b'changed'))
     rejected(lambda:h.browser_checkout_cart(variant, dict(same_shell, **{'cart.php':same_shell['cart.php']+b'changed'}), runtime['cart.php']))
 
-    check(same_shell['includes/footer.php'].replace(public_link, b'', 1) == rendered['includes/footer.php'])
+    check(same_shell['includes/footer.php'].count(h.shipping_identity.SUPPORT_FOOTER_NEW) == 2)
+    check(same_shell['includes/footer.php'].replace(public_link, b'', 1).replace(
+        h.shipping_identity.SUPPORT_FOOTER_NEW,h.shipping_identity.SUPPORT_FOOTER_OLD) == rendered['includes/footer.php'])
     for altered in (same_shell,dict(rendered, **{'includes/footer.php':rendered['includes/footer.php']+b'changed'})):
         rejected(lambda:h.browser_manuals_link(variant,altered,runtime['includes/footer.php']))
     rejected(lambda:h.browser_manuals_link(variant,rendered,runtime['includes/footer.php'].replace(public_link,public_link.replace(b'Manuals',b'Other'))))

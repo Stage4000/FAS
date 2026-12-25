@@ -36,6 +36,9 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /contact.php
+            /tests/footer-credit-test.py
+            /tests/seo-presentation-http-test.py
             /api/shipping-estimate.php
             /tests/shipping-http-test.py
             /docs/ebay-trading-api-migration-preflight.md

@@ -29,7 +29,8 @@ h.verify_candidate(manifest,candidate);check(True)
 
 footer_path='includes/footer.php'
 footer=candidate[footer_path]
-check(h.sha256(footer)==h.shipping_identity.MANUALS_FOOTER_SHA256)
+check(h.sha256(footer)==h.shipping_identity.SUPPORT_FOOTER_SHA256)
+check(h.sha256(h.shipping_identity.restore_pre_public_support_footer(footer))==h.shipping_identity.MANUALS_FOOTER_SHA256)
 check(footer.count(h.shipping_identity.MANUALS_FOOTER_LINE)==1)
 check(h.sha256(h.shipping_identity.later_heading_preimage(footer_path,footer))==h.GBP_FOOTER_AFTER_SHA256)
 for changed in (footer+b'\nchanged', footer.replace(b'>Manuals</a>', b'>Other</a>', 1)):

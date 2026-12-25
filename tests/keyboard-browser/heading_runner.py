@@ -759,6 +759,9 @@ def browser_manuals_link(variant, source, runtime_footer):
     footer = source[path]
     if sha256(footer) != FORM_COMPARISON_HASHES[variant][path][1]:
         raise ValueError('Exact form-ready historical footer required: ' + variant)
+    # Verify exact current support footer, then preserve the already-reviewed
+    # historical link placement and align support text in every visual control.
+    runtime_footer = shipping_identity.restore_pre_public_support_footer(runtime_footer)
     if sha256(runtime_footer) != shipping_identity.MANUALS_FOOTER_SHA256:
         raise ValueError('Exact current Manuals footer required')
     link = shipping_identity.MANUALS_FOOTER_LINE
@@ -766,6 +769,9 @@ def browser_manuals_link(variant, source, runtime_footer):
     after = b'                        <li><a href="/products/motorcycle" class="text-white-50 text-decoration-none">Motorcycle Parts</a></li>\n'
     if footer.count(before + after) != 1 or link in footer or runtime_footer.count(before + link + after) != 1:
         raise ValueError('Exact footer link placement required')
+    if footer.count(shipping_identity.SUPPORT_FOOTER_OLD) != 2 or shipping_identity.SUPPORT_FOOTER_NEW in footer:
+        raise ValueError('Exact historical public support address anchors required')
+    footer = footer.replace(shipping_identity.SUPPORT_FOOTER_OLD, shipping_identity.SUPPORT_FOOTER_NEW)
     return dict(source, **{path: footer.replace(before + after, before + link + after, 1)})
 
 

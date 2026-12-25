@@ -150,7 +150,7 @@ def verify_candidate(*, compatibility=None) -> dict:
         'admin/coupons.php': '09d9f00f5203a60b8ed3cb7b08c0bc5c8fd38483',
         'admin/sale.php': 'c4eb58af86d357fa43d2d7c9810d63a7a55381a7',
         'admin/stale-inventory.php': 'b5d10aebb52ea79866b2a5ba1b6b03e41887d90a',
-        'includes/header.php': '4a4534747849a392579cf1253f6a9f0803b31f1c',
+        'includes/header.php': '0a006e7cae61868c9ffdaa3c3cddb054f7f8095d',
         'src/models/Coupon.php': 'bcc251c5527695e0bd6ab2c3723e2c12be8f6778',
         'src/utils/Timezone.php': '1eff96f5f9de5c8231b44af662f11d291ba71567',
     }

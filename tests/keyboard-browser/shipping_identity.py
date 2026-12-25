@@ -39,7 +39,23 @@ LATER_HEADING_BYTES = {
 MANUALS_FOOTER_SHA256 = '8e298d1f8dc9aa3662cdf2505b0ebe4eea637b2dd0a6b48760570b9e5d6f36f8'
 MANUALS_FOOTER_LINE = b'                        <li><a href="/manuals/" class="text-white-50 text-decoration-none">Manuals</a></li>\n'
 
+# Exact support address presentation; historic heading comparisons stay pinned.
+SUPPORT_FOOTER_SHA256 = '107cb2e6c39757d0033a5c40505a543f8b498a7bdb593d936ed263880b1951b8'
+SUPPORT_FOOTER_OLD = b'FLIPANDSTRIPCYCLES@GMAIL.COM'
+SUPPORT_FOOTER_NEW = b'support@flipandstrip.com'
+
+def restore_pre_public_support_footer(data):
+    if hashlib.sha256(data).hexdigest() != SUPPORT_FOOTER_SHA256 or data.count(SUPPORT_FOOTER_NEW) != 2:
+        raise ValueError('Exact reviewed public support footer required')
+    prior = data.replace(SUPPORT_FOOTER_NEW, SUPPORT_FOOTER_OLD)
+    if hashlib.sha256(prior).hexdigest() != MANUALS_FOOTER_SHA256:
+        raise ValueError('Public support footer restoration must equal exact preimage')
+    return prior
+
+
 def later_heading_preimage(path, data):
+    if path == 'includes/footer.php' and hashlib.sha256(data).hexdigest() == SUPPORT_FOOTER_SHA256:
+        data = restore_pre_public_support_footer(data)
     if path == 'includes/footer.php' and hashlib.sha256(data).hexdigest() == MANUALS_FOOTER_SHA256:
         if data.count(MANUALS_FOOTER_LINE) != 1:
             raise ValueError('Exact Manuals footer anchor required')

@@ -42,7 +42,9 @@ $ogImage = isset($ogImage)
     ? \FAS\Utils\Seo::absoluteUrl($ogImage)
     : \FAS\Utils\Seo::absoluteUrl('/gallery/hero-image.png?v=20261016');
 $structuredData = isset($structuredData) && is_array($structuredData) ? $structuredData : [];
-array_unshift($structuredData, \FAS\Utils\Seo::organizationSchema($seoConfig));
+$publicOrganization = \FAS\Utils\Seo::organizationSchema($seoConfig);
+$publicOrganization['email'] = 'support@flipandstrip.com';
+array_unshift($structuredData, $publicOrganization);
 
 if (!function_exists('fasIsEbayOutboundUrl')) {
     function fasIsEbayOutboundUrl($url): bool
@@ -271,7 +273,7 @@ id="banner-<?php echo (int) $banner['id']; ?>"
 data-analytics-banner="<?php echo (int) $banner['id']; ?>"
 data-analytics-campaign="<?php echo htmlspecialchars(fasBannerText($banner['message'])); ?>"
 <?php if (!empty($banner['ends_at'])): ?>data-expires="<?php echo htmlspecialchars(\FAS\Utils\Timezone::toUserIso($banner['ends_at']) ?? '', ENT_QUOTES, 'UTF-8'); ?>"<?php endif; ?>>
-        <span class="banner-message"><?php echo fasBannerHtml($banner['message']); ?></span>
+        <span class="banner-message"><?php echo str_ireplace('flipandstripcycles@gmail.com', 'support@flipandstrip.com', fasBannerHtml($banner['message'])); ?></span>
         <?php if (!empty($banner['show_countdown']) && !empty($banner['countdown_end'])): ?>
             &nbsp;<span class="banner-countdown fw-bold"
                         data-end="<?php echo htmlspecialchars(\FAS\Utils\Timezone::toUserIso($banner['countdown_end']) ?? '', ENT_QUOTES, 'UTF-8'); ?>"></span>

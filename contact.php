@@ -66,7 +66,7 @@ if (!file_exists($configFile)) {
             <h2 class="h5"><i class="fas fa-headset me-2"></i>Direct Support</h2>
             <p class="mb-2">
                 <strong>Email support:</strong>
-                <a href="mailto:FLIPANDSTRIPCYCLES@GMAIL.COM">FLIPANDSTRIPCYCLES@GMAIL.COM</a>
+                <a href="mailto:support@flipandstrip.com">support@flipandstrip.com</a>
             </p>
             <p class="mb-0">
                 <strong>Text support:</strong>
