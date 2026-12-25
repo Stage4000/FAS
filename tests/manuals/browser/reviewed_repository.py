@@ -400,6 +400,11 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'products.php': ('8e66e1bbfd33ebb7de23566de02de128c9bdb2d8', 'e0b8722e24eff7832fe31be0996718a23720b4e4'),
+    'api/products.php': ('0a2d249d1d42369eaca44d348b63feeff5681f1b', '3b8c7955a2bd9b61961bba47fe617029912a3a30'),
+    'includes/catalog-query.php': ('f1a14d265149162ac6f4641b8094c449b8472115', 'c5417f66cfdeab985c7fb11d9ae8c5470a21a599'),
+    'includes/product-merchandising.php': ('db1e8b0434362b1ce12f723d83593556d5cc4299', '8644daa5803e0a7f7ad4a217954de4fb5176aa00'),
+    'tests/catalog-price-http-test.py': (None, '0bddb9cc1e0bcd34808a8480701b767345ba72b1'),
     'src/utils/MerchantFeedBuilder.php': ('0753b18332f4333439cd467589e65befdd562493', 'a3cb1b74350912d5d25ebcf4b638224c494a991c'),
     'tests/merchant-feed-price-test.php': (None, 'f8127a5e7855c1df244705e8292ba4a14b98391d'),
     '.github/workflows/admin-product-acceptance.yml': ('574c6bf56dd35bbbd0ace2b685a519d3c27a5956', '8ee685e45940069e616b13aab96563a86d8fe842'),
@@ -430,7 +435,7 @@ CHECKOUT_PARITY = {
     'includes/header.php': ('4a4534747849a392579cf1253f6a9f0803b31f1c', '0a006e7cae61868c9ffdaa3c3cddb054f7f8095d'),
     'tests/footer-credit-test.py': ('be248d948cb205a5ce2204fd52a5327ea02873a9', '762315fadbf6c84d3b6fdff9b03591f28ec8360f'),
     'tests/seo-presentation-http-test.py': ('86e39bad26015946ae15144bb02806e84bdee261', '6a92fcdbfee2155fbcb9af1334d26d5b19d1ee9f'),
-    'tests/keyboard-browser/shipping_identity.py': ('8f15e574ea484f87a662f91fcf574184116574c1', '2050ea76f8ad14b173afba4b7084286eb341a410'),
+    'tests/keyboard-browser/shipping_identity.py': ('8f15e574ea484f87a662f91fcf574184116574c1', '5142b34d6f2c597cd96d48bf12a3094adddf2721'),
     'tests/catalog-heading-identity-test.py': ('a93b52c9c7928de26b3bc9437da7ed97a35cffb1', 'dfe9621a63cef03a6d65bbd4839b0cd2a041558d'),
     'api/shipping-estimate.php': ('6f68638d9c961e75bfbb7594a616ffb868f4bc75', '20ffce185b40016764158842433ed0f0fb03a40a'),
     'tests/shipping-http-test.py': ('d762bd99352b30d23bb7b5577cbe36d6920ed32a', '12888a1ba938697e24047af92dd71c789216db7a'),
@@ -438,7 +443,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', 'f8e16a0458cf5e19d43c4a6fef72570c6a345636'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '2a2915d4faa20ff552ffadd8d29bac783ed1dd5d'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', '277f20c9b209c38e8eba11a5b74cd70a1b388cb7'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '84f3993f6e0d0d390be95a294d4791c47c254851'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),
@@ -451,7 +456,7 @@ CHECKOUT_PARITY = {
     'tests/keyboard-browser/heading-policy-test.cjs': ('e167b29a176bdd7d081da5b6267a50e6e9baf03d', 'a24b4b87e29675d466dcc7d3055feb317657fb08'),
     'tests/keyboard-browser/email-restore.cjs': ('750d24ebb8096003ede39feae1797efc01a63b8a', 'a61acd755f553713983952046870b3c554ce257b'),
     'tests/keyboard-browser/storage_identity.py': ('38da96168a315f18613c3e02e9a48176b879138f', '8abc10d55094aa8edf196f7a8217b2c308267b50'),
-    'tests/admin-product-browser/run.py': ('70dd938696cd6ab1b0ea3e83fc1dc3444066a6ac', '96c21ceeb6f005f7e37cf33a56b55201159e1e6f'),
+    'tests/admin-product-browser/run.py': ('70dd938696cd6ab1b0ea3e83fc1dc3444066a6ac', '75026c95b33862f0781faecd131b038763b68090'),
     'api/applepay.php': ('0d6f1071e86ae6e93e3988bb1bc9317ff4f2f992', 'a21ad42b642a5d1d46951ee85df0507f247a3f8b'),
     'api/googlepay.php': ('1cfd7a11155ada2388e631dfe84aa5ea39b7ed7f', '10fca849b71aaf65220f7ea0929a2ddc171849b6'),
     'api/process-order.php': ('eccb0b3a4f4d6d41d87b7ee3be6f8ac57a75b7f4', 'e7211a9f8fdee81e9dff01a77dcbd83005ec32d5'),
@@ -479,7 +484,7 @@ CHECKOUT_PARITY = {
     'tests/free-shipping-destination-api-test.py': ('7461b88e9cf1cf1d04cd16c61e0ec999a0a7ac52', '37b95da0870e154020b4473d04075f2add842e46'),
     'tests/keyboard-browser/heading-unit-test.py': ('70da678b68116b966fc93d9e3cbb62fe3a483fd0', '15e4753bfc1d54a5bdbd1fdbb242e89cba633222'),
     'tests/keyboard-browser/heading_runner.py': ('8abca8a56c4bdaec3a9f25ba8863c9a6fbd34669', '25430d5a3e5384f46e73c92385320993cbc76b82'),
-    'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', '80ef860267cf484f05ca1f794195c33dd8df20d1'),
+    'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', '627e278d33cd910e8d6bdeae4b5fcc47db26feac'),
     'tests/paypal-client-test.cjs': ('cc5b490c022d12ad7ccce94a48e5b35d298b58f9', 'a788a8579854495ace7408efb334c84394ce4cbc'),
     'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', '389102970734d9df2731442b74ec76ed57b565f5'),
 }
