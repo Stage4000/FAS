@@ -145,6 +145,8 @@ LIVE_CHECKOUT_PRODUCT_DELTAS = (
 
 
 def restore_pre_live_checkout_product(data):
+    if sha256(data) == shipping_identity.DETAIL_PRICE_AFTER:
+        data = shipping_identity.restore_pre_detail_price(data)
     if sha256(data) != LIVE_CHECKOUT_PRODUCT_SHA256:
         raise ValueError('Exact live checkout product source required')
     for new, previous in LIVE_CHECKOUT_PRODUCT_DELTAS:
@@ -173,7 +175,7 @@ def restore_pre_gallery_focus(data):
 
 
 def restore_pre_gallery_selection(data):
-    if sha256(data) == LIVE_CHECKOUT_PRODUCT_SHA256:
+    if sha256(data) in {LIVE_CHECKOUT_PRODUCT_SHA256, shipping_identity.DETAIL_PRICE_AFTER}:
         data = restore_pre_live_checkout_product(data)
     if sha256(data) == GALLERY_FOCUS_SHA256:
         data = restore_pre_gallery_focus(data)
@@ -303,7 +305,7 @@ def restore_pre_responsive_hero(data):
 
 
 def heading_identity_bytes(path, data):
-    if path == 'product.php' and sha256(data) == LIVE_CHECKOUT_PRODUCT_SHA256:
+    if path == 'product.php' and sha256(data) in {LIVE_CHECKOUT_PRODUCT_SHA256, shipping_identity.DETAIL_PRICE_AFTER}:
         data = restore_pre_live_checkout_product(data)
     if path == 'cart.php' and sha256(data) == LIVE_CHECKOUT_CART_SHA256:
         data = restore_pre_live_checkout_cart(data)
@@ -508,7 +510,7 @@ def decode_manifest(manifest):
 def verify_candidate(manifest, candidate):
     # Bind actual reviewed sources before historical copy normalization.
     historical = {'product.php': 'e0283b86a81c7c5631f556f7671abe5ae838e7e475772990ea39b437dae8af03', 'cart.php': '31408066a41b8b31820f059059ff07e5647ede30083c3d7bbdec612bcda37b70'}
-    candidate = {p: restore_pre_live_checkout_product(b) if p == 'product.php' and sha256(b) == LIVE_CHECKOUT_PRODUCT_SHA256 else b
+    candidate = {p: restore_pre_live_checkout_product(b) if p == 'product.php' and sha256(b) in {LIVE_CHECKOUT_PRODUCT_SHA256, shipping_identity.DETAIL_PRICE_AFTER} else b
                  for p, b in candidate.items()}
     candidate = {p: restore_pre_live_checkout_cart(b) if p == 'cart.php' and sha256(b) == LIVE_CHECKOUT_CART_SHA256 else b
                  for p, b in candidate.items()}

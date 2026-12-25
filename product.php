@@ -132,10 +132,14 @@ if (!empty($product['description'])) {
 }
 
 // Compute effective price (applies site-wide sale or individual sale_price)
-$priceInfo = getProductEffectivePrice($product);
+$priceInfo = fasProductDisplayPrice($product);
+$priceAvailable = $priceInfo !== null;
+$productPurchasable = $productInStock && $priceAvailable;
 
-// Add price
-$descriptionParts[] = 'Price: $' . number_format($priceInfo['effective_price'], 2);
+// Never publish a fallback price when the stored website price is unavailable.
+if ($priceAvailable) {
+    $descriptionParts[] = 'Price: $' . number_format($priceInfo['effective_price'], 2);
+}
 
 // Add condition if available
 if (!empty($product['condition_name'])) {
@@ -190,7 +194,7 @@ $metaDescription = !empty($product['seo_description'])
     ? Seo::metaDescription($product['seo_description'])
     : (isset($product['storefront_description'])
         ? Seo::metaDescription($productDescription)
-        : Seo::productMetaDescription($productName, $productDescription, (float) $priceInfo['effective_price'], $metaDetails));
+        : Seo::productMetaDescription($productName, $productDescription, $priceAvailable ? (float) $priceInfo['effective_price'] : null, $metaDetails));
 $ogTitle = $metaTitle;
 $ogDescription = $metaDescription;
 $ogImage = Seo::absoluteUrl($mainImage);
@@ -219,20 +223,22 @@ require_once __DIR__ . '/includes/header.php';
             <h1 class="mb-3"><?php echo htmlspecialchars($product['name']); ?></h1>
 
             <div class="mb-2">
-                <?php if ($priceInfo['on_sale']): ?>
+                <?php if (!empty($priceInfo['on_sale'])): ?>
                     <span class="badge bg-danger me-2"><?php echo htmlspecialchars($priceInfo['sale_label']); ?></span>
                 <?php endif; ?>
                         <span class="badge <?= $productInStock ? 'bg-success' : 'bg-secondary' ?> me-2"><?= $productInStock ? 'In Stock' : 'Out of stock' ?></span>
                         <?php if (!empty($product['condition_name'])): ?>
                             <span class="badge bg-secondary"><?php echo htmlspecialchars($product['condition_name']); ?></span>
                         <?php endif; ?>
-                        <?php if ($productFreeShipping): ?>
+                        <?php if ($priceAvailable && $productFreeShipping): ?>
                             <span class="badge bg-success ms-2"><i class="fas fa-truck-fast me-1"></i>Free shipping · Lower 48 + DC</span>
                         <?php endif; ?>
                     </div>
 
             <div class="mb-4">
-                <?php if ($priceInfo['on_sale']): ?>
+                <?php if (!$priceAvailable): ?>
+                    <span class="product-price h2 fw-bold">Price unavailable</span>
+                <?php elseif ($priceInfo['on_sale']): ?>
                     <span class="product-price display-4 fw-bold text-danger">$<?php echo number_format($priceInfo['effective_price'], 2); ?></span>
                     <small class="text-muted text-decoration-line-through ms-2 fs-5">$<?php echo number_format($priceInfo['original_price'], 2); ?></small>
                 <?php else: ?>
@@ -244,7 +250,7 @@ require_once __DIR__ . '/includes/header.php';
                         <strong>SKU:</strong> <?php echo htmlspecialchars($product['sku']); ?>
                     </div>
 
-                    <?php if ($productFreeShipping): ?>
+                    <?php if ($priceAvailable && $productFreeShipping): ?>
                         <div class="alert alert-success border-0 shadow-sm small mb-4">
                             <i class="fas fa-truck-fast me-2"></i>
                             This item qualifies for free shipping to eligible addresses in the 48 contiguous states and Washington, DC. Enter your address at checkout to see the $0 option.
@@ -314,17 +320,24 @@ require_once __DIR__ . '/includes/header.php';
                 <?php if (!$productInStock): ?>
                     <p class="alert alert-secondary" role="status"><strong>Out of stock.</strong> This listing is available for reference. <a href="/products" class="alert-link">Browse current inventory</a> for another part.</p>
                 <?php endif; ?>
+                <?php if (!$priceAvailable): ?>
+                    <p class="alert alert-warning" role="status">This item’s price is temporarily unavailable. You can review the listing or <a href="/products" class="alert-link">browse current inventory</a>.</p>
+                <?php endif; ?>
                 <label for="quantity-input" class="form-label fw-bold">Quantity:</label>
                 <div class="input-group quantity-selector">
-                    <button class="btn btn-outline-danger quantity-btn" type="button" id="decrease-qty" aria-label="Decrease quantity" <?php echo $productInStock ? '' : 'disabled'; ?>>-</button>
-                    <input type="number" class="form-control text-center quantity-input" value="1" min="1" max="<?php echo max(1, (int)($product['quantity'] ?? 0)); ?>" id="quantity-input" <?php echo $productInStock ? '' : 'disabled'; ?>>
-                    <button class="btn btn-outline-danger quantity-btn" type="button" id="increase-qty" aria-label="Increase quantity" <?php echo $productInStock ? '' : 'disabled'; ?>>+</button>
+                    <button class="btn btn-outline-danger quantity-btn" type="button" id="decrease-qty" aria-label="Decrease quantity" <?php echo $productPurchasable ? '' : 'disabled'; ?>>-</button>
+                    <input type="number" class="form-control text-center quantity-input" value="1" min="1" max="<?php echo max(1, (int)($product['quantity'] ?? 0)); ?>" id="quantity-input" <?php echo $productPurchasable ? '' : 'disabled'; ?>>
+                    <button class="btn btn-outline-danger quantity-btn" type="button" id="increase-qty" aria-label="Increase quantity" <?php echo $productPurchasable ? '' : 'disabled'; ?>>+</button>
                 </div>
             </div>
 
                         <div class="d-grid gap-2 mb-4 product-action-stack">
+                             <?php if (!$priceAvailable): ?>
+                                 <button type="button" class="btn btn-outline-danger btn-lg product-detail-add-to-cart" disabled><i class="bi bi-cart-plus"></i> Add to Cart</button>
+                                 <button type="button" class="btn btn-danger btn-lg product-buy-now" disabled><i class="fas fa-bolt"></i> Buy Now</button>
+                             <?php else: ?>
                             <button class="btn btn-outline-danger btn-lg add-to-cart product-detail-add-to-cart"
-                        <?php echo $productInStock ? '' : 'disabled'; ?>
+                        <?php echo $productPurchasable ? '' : 'disabled'; ?>
                         data-id="<?php echo $product['id']; ?>"
                         data-name="<?php echo htmlspecialchars($product['name']); ?>"
                         data-price="<?php echo $priceInfo['effective_price']; ?>"
@@ -343,12 +356,13 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
                         data-stock="<?php echo max(0, (int)($product['quantity'] ?? 0)); ?>">
                     <i class="bi bi-cart-plus"></i> Add to Cart
                 </button>
-                            <button type="button" class="btn btn-danger btn-lg product-buy-now" data-buy-now-source=".product-detail-add-to-cart" <?php echo $productInStock ? '' : 'disabled'; ?>>
+                            <button type="button" class="btn btn-danger btn-lg product-buy-now" data-buy-now-source=".product-detail-add-to-cart" <?php echo $productPurchasable ? '' : 'disabled'; ?>>
                     <i class="fas fa-bolt"></i> Buy Now
                 </button>
                             <?php if ($productInStock): ?>
                                 <small class="text-muted text-center">Buy Now skips the cart and keeps any existing cart items unchanged. Shipping is confirmed before PayPal opens.</small>
                             <?php endif; ?>
+                             <?php endif; ?>
                 <a href="/cart" class="btn btn-dark btn-lg">
                     <i class="bi bi-cart3"></i> View Cart
                 </a>
@@ -356,6 +370,7 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
                     <i class="fas fa-share-alt"></i> Share
                 </button>
             </div>
+            <?php if ($priceAvailable): ?>
 
             <div class="card border-0 shadow-sm mb-4 shipping-estimator-card">
                 <div class="card-body">
@@ -393,6 +408,7 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
                 </div>
             </div>
 
+            <?php endif; ?>
                 <div class="card border-0 shadow-sm mb-4" data-theme-card>
                     <div class="card-body">
                         <h2 class="h6 mb-3"><i class="fas fa-shield-alt text-danger me-2"></i>Buy With Confidence</h2>
@@ -520,6 +536,7 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
     </section>
 <?php endif; ?>
 
+<?php if ($priceAvailable): ?>
 <script>
 window.FAS_PRODUCT_DATA = {
     product_id: <?php echo json_encode((string) $product['id']); ?>,
@@ -532,6 +549,7 @@ window.FAS_PRODUCT_DATA = {
     event_value: <?php echo json_encode((float) $priceInfo['effective_price']); ?>
 };
 </script>
+<?php endif; ?>
 
 <script>
 const productThumbnails = document.querySelector('.product-thumbnails');
@@ -619,8 +637,9 @@ if (addToCartButton) {
         e.preventDefault();
         e.stopPropagation();
 
+        if (this.disabled || !this.hasAttribute('data-price')) return;
         const productData = getProductDataFromButton(this);
-        if (productData.stock <= 0) return;
+        if (productData.stock <= 0 || !Number.isFinite(productData.price)) return;
         const quantity = getSelectedQuantity(productData.stock);
 
         for (let i = 0; i < quantity; i++) {
@@ -639,6 +658,7 @@ if (buyNowButton) {
         e.preventDefault();
         e.stopPropagation();
 
+        if (this.disabled) return;
         const sourceSelector = this.dataset.buyNowSource || '.product-detail-add-to-cart';
         const sourceButton = document.querySelector(sourceSelector);
         if (!sourceButton) {
@@ -646,8 +666,9 @@ if (buyNowButton) {
             return;
         }
 
+        if (sourceButton.disabled || !sourceButton.hasAttribute('data-price')) return;
         const productData = getProductDataFromButton(sourceButton);
-        if (productData.stock <= 0) return;
+        if (productData.stock <= 0 || !Number.isFinite(productData.price)) return;
         const quantity = getSelectedQuantity(productData.stock);
         const buyNowItem = Object.assign({}, productData, { quantity });
         let shippingEstimate = null;

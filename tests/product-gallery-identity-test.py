@@ -16,7 +16,12 @@ def rejected(fn):
 product = (ROOT / 'product.php').read_bytes()
 manifest = json.loads((ROOT / 'tests/keyboard-browser/heading-sources.json').read_text())
 manifest['files'] = [e for e in manifest['files'] if e['path'] == 'product.php']
-if h.sha256(product) == h.LIVE_CHECKOUT_PRODUCT_SHA256:
+check(h.sha256(product) == h.shipping_identity.DETAIL_PRICE_AFTER)
+prior_detail = h.shipping_identity.restore_pre_detail_price(product)
+check(h.sha256(prior_detail) == h.shipping_identity.DETAIL_PRICE_BEFORE == h.LIVE_CHECKOUT_PRODUCT_SHA256)
+for bad in [prior_detail, product + b'changed', product[:-1]]:
+    rejected(lambda bad=bad: h.shipping_identity.restore_pre_detail_price(bad))
+if h.sha256(product) in {h.LIVE_CHECKOUT_PRODUCT_SHA256, h.shipping_identity.DETAIL_PRICE_AFTER}:
     gallery_focus = h.restore_pre_live_checkout_product(product)
     check(h.sha256(gallery_focus) == h.GALLERY_FOCUS_SHA256)
     check(h.restore_pre_gallery_selection(gallery_focus) == h.restore_pre_gallery_selection(product))

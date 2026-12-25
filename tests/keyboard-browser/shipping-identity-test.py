@@ -39,6 +39,19 @@ for path, (before, after, blocks) in s.CATALOG_PRICING_PINS.items():
     for altered in [restored, data + b'changed']:
         reject(lambda path=path, altered=altered: s.restore_pre_catalog_pricing(path, altered))
     reject(lambda path=path, data=data: h.verify_candidate(manifest, dict(raw, **{path:data+b'changed'})))
+# New detail price presentation is exact, and its inverse is exactly the old live-checkout page.
+detail = raw['product.php']
+check(h.sha256(detail) == s.DETAIL_PRICE_AFTER)
+prior_detail = s.restore_pre_detail_price(detail)
+check(h.sha256(prior_detail) == s.DETAIL_PRICE_BEFORE == h.LIVE_CHECKOUT_PRODUCT_SHA256)
+rebuilt = prior_detail
+for current, prior in s.DETAIL_PRICE_BLOCKS:
+    check(rebuilt.count(prior) == 1)
+    rebuilt = rebuilt.replace(prior, current, 1)
+    reject(lambda current=current: s.restore_pre_detail_price(detail + current))
+check(rebuilt == detail)
+for bad in [prior_detail, detail + b'changed', detail[:-1]]:
+    reject(lambda bad=bad: s.restore_pre_detail_price(bad))
 live_cart_sha256 = h.sha256(raw["cart.php"])
 checkout_input = dict(raw)
 for path, restore in [('product.php', h.restore_pre_live_checkout_product), ('cart.php', h.restore_pre_live_checkout_cart)]:
