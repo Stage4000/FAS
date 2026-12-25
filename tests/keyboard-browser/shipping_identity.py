@@ -165,6 +165,10 @@ def restore_pre_detail_price(data):
     return restored
 
 def later_heading_preimage(path, data):
+    # Historical heading controls restore the pre-helper merchandising source.
+    # Pair it with the exact pre-detail product source, never a mixed dependency.
+    if path == 'product.php' and hashlib.sha256(data).hexdigest() == DETAIL_PRICE_AFTER:
+        data = restore_pre_detail_price(data)
     if path in CATALOG_PRICING_PINS and hashlib.sha256(data).hexdigest() == CATALOG_PRICING_PINS[path][1]:
         data = restore_pre_catalog_pricing(path, data)
     if path == 'includes/footer.php' and hashlib.sha256(data).hexdigest() == SUPPORT_FOOTER_SHA256:

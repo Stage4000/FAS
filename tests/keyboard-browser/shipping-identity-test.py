@@ -50,6 +50,15 @@ for current, prior in s.DETAIL_PRICE_BLOCKS:
     rebuilt = rebuilt.replace(prior, current, 1)
     reject(lambda current=current: s.restore_pre_detail_price(detail + current))
 check(rebuilt == detail)
+# Pair the historical detail and merchandising dependencies without changing runtime.
+merchandising = raw['includes/product-merchandising.php']
+prior_merchandising = s.restore_pre_catalog_pricing('includes/product-merchandising.php', merchandising)
+check(s.later_heading_preimage('product.php', detail) == prior_detail)
+check(s.later_heading_preimage('includes/product-merchandising.php', merchandising) == prior_merchandising)
+check(b'fasProductDisplayPrice(' in detail and b'function fasProductDisplayPrice(' in merchandising)
+check(b'fasProductDisplayPrice(' not in prior_detail and b'function fasProductDisplayPrice(' not in prior_merchandising)
+check(h.sha256(raw['product.php']) == s.DETAIL_PRICE_AFTER)
+check(h.sha256(raw['includes/product-merchandising.php']) == s.CATALOG_PRICING_PINS['includes/product-merchandising.php'][1])
 for bad in [prior_detail, detail + b'changed', detail[:-1]]:
     reject(lambda bad=bad: s.restore_pre_detail_price(bad))
 live_cart_sha256 = h.sha256(raw["cart.php"])

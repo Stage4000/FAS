@@ -441,7 +441,7 @@ CHECKOUT_PARITY = {
     'includes/header.php': ('4a4534747849a392579cf1253f6a9f0803b31f1c', '0a006e7cae61868c9ffdaa3c3cddb054f7f8095d'),
     'tests/footer-credit-test.py': ('be248d948cb205a5ce2204fd52a5327ea02873a9', '762315fadbf6c84d3b6fdff9b03591f28ec8360f'),
     'tests/seo-presentation-http-test.py': ('86e39bad26015946ae15144bb02806e84bdee261', 'deff63ef5a68e0567737fe60482cc4e7cc722dba'),
-    'tests/keyboard-browser/shipping_identity.py': ('8f15e574ea484f87a662f91fcf574184116574c1', '7355fb1d6391be2ef5b21ccd96412dddbe0f9a09'),
+    'tests/keyboard-browser/shipping_identity.py': ('8f15e574ea484f87a662f91fcf574184116574c1', 'cd889d785cd7a01c1c2eb41467f4803dfc2e881b'),
     'tests/catalog-heading-identity-test.py': ('a93b52c9c7928de26b3bc9437da7ed97a35cffb1', '7a22effe59480d11bba754c1de126f85f8d28b65'),
     'api/shipping-estimate.php': ('6f68638d9c961e75bfbb7594a616ffb868f4bc75', '20ffce185b40016764158842433ed0f0fb03a40a'),
     'tests/shipping-http-test.py': ('d762bd99352b30d23bb7b5577cbe36d6920ed32a', '12888a1ba938697e24047af92dd71c789216db7a'),
@@ -490,7 +490,7 @@ CHECKOUT_PARITY = {
     'tests/free-shipping-destination-api-test.py': ('7461b88e9cf1cf1d04cd16c61e0ec999a0a7ac52', '37b95da0870e154020b4473d04075f2add842e46'),
     'tests/keyboard-browser/heading-unit-test.py': ('70da678b68116b966fc93d9e3cbb62fe3a483fd0', '15e4753bfc1d54a5bdbd1fdbb242e89cba633222'),
     'tests/keyboard-browser/heading_runner.py': ('8abca8a56c4bdaec3a9f25ba8863c9a6fbd34669', 'bb6d05d9c4d7278400682a937c745f5049c94968'),
-    'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', '1d91740ecf6080804fd7a0b222fdda035e3e2c16'),
+    'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', '72f5eec4d68d131d83e9d4847ca04f107aac99e1'),
     'tests/paypal-client-test.cjs': ('cc5b490c022d12ad7ccce94a48e5b35d298b58f9', 'a788a8579854495ace7408efb334c84394ce4cbc'),
     'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', 'c064422ac9e976ad2b97c34ab56e9bb06f534f15'),
 }
