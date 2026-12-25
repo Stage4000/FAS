@@ -400,6 +400,10 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'admin/analytics.php': ('8fa6d481ee7e2dd1a8ea1ec7949a5810f6c6edf5', '8a831bd7095132147a0feb57c57242419f16d02e'),
+    'src/utils/Analytics.php': ('d3e71621b07a4aacc9db11d98fc3b88ca5375acd', '246f9eba89a528ddc260629ae2f69182644b101b'),
+    'tests/analytics-reporting-test.php': ('eab5228d524bc5a98e1c285bee6dbb8e6ac37392', 'fc2b966954e862e492f71dc3bd329de661bd41c2'),
+    'tests/checkout-friction-report-http-test.py': (None, '7a01435f6eaab21242fc271370ff9553afaae1b6'),
     'tests/product-gallery-selection-test.php': ('6fb8ea818e9cb3ce6e3653d303c9e0874d8068a2', '10ce07e3e99fec1aa43c1fa99d54b6d980c08c77'),
     'src/utils/ProductListingImage.php': ('e7bda89b01bdd630e1af0dc782b86cf7545f5c73', '6495a50b626406cb1f9233aa272bc68698691dfc'),
     'tests/merchant-feed-image-test.php': ('e96d11ee161a9220f9e170564fdd1c3daa84c0b2', 'b6d13b2e4677f197bbd4bf9460539a43aea4f22a'),
@@ -468,7 +472,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '89036e3f8dadaf0282a714fb3e534d6ca315b445'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '15d0e750062f0704d9f8c563384ce7748e271b47'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'e1e3239ab4895409b1df50a66d05e8a2a3f0e491'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '8889ea117d18ef7a165a1276866e7a5d60ca1e90'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),

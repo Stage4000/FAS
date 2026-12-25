@@ -946,7 +946,7 @@ Showing <?php echo fmtNumber($sessionPageStart); ?>&ndash;<?php echo fmtNumber($
                 <h5 class="mb-0"><i class="fas fa-truck text-danger me-2"></i>Checkout Activity</h5>
             </div>
             <div class="card-body table-responsive">
-                <p class="small text-muted">Independent distinct-session counts, not a sequenced checkout cohort. Coupons and shipping events may be optional or unrecorded; differences do not prove checkout failure.</p>
+                <p class="small text-muted">Independent distinct-session counts, not a sequenced checkout cohort. Coupons and shipping events may be optional or unrecorded; differences do not prove checkout failure. Payment callbacks are client-reported activity, not verified declines or payment outcomes. A session may appear in more than one row.</p>
                 <table class="table table-sm align-middle">
                     <thead>
                     <tr>

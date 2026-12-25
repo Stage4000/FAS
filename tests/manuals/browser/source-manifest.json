@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "89036e3f8dadaf0282a714fb3e534d6ca315b445",
+    ".github/workflows/manual-reader-browser.yml": "15d0e750062f0704d9f8c563384ce7748e271b47",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "400fef5e41d332919bb66b823476df0518319c55",
+    "tests/manuals/browser/reviewed_repository.py": "c80625f03f02e10552a7047bc625a64cce472b11",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -574,7 +574,11 @@
     "tests/manuals/view-text-http-test.py": "4fe88f9f48187a38018c065f961e798875a54b8d",
     "src/utils/ProductListingImage.php": "6495a50b626406cb1f9233aa272bc68698691dfc",
     "tests/merchant-feed-image-test.php": "b6d13b2e4677f197bbd4bf9460539a43aea4f22a",
-    "tests/product-gallery-selection-test.php": "10ce07e3e99fec1aa43c1fa99d54b6d980c08c77"
+    "tests/product-gallery-selection-test.php": "10ce07e3e99fec1aa43c1fa99d54b6d980c08c77",
+    "admin/analytics.php": "8a831bd7095132147a0feb57c57242419f16d02e",
+    "src/utils/Analytics.php": "246f9eba89a528ddc260629ae2f69182644b101b",
+    "tests/analytics-reporting-test.php": "fc2b966954e862e492f71dc3bd329de661bd41c2",
+    "tests/checkout-friction-report-http-test.py": "7a01435f6eaab21242fc271370ff9553afaae1b6"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1299,6 +1303,10 @@
     "tests/product-content-http-test.py": "M",
     "admin/products.php": "M",
     "tests/product-security-http-test.py": "M",
-    "src/utils/ProductListingImage.php": "M"
+    "src/utils/ProductListingImage.php": "M",
+    "admin/analytics.php": "M",
+    "src/utils/Analytics.php": "M",
+    "tests/analytics-reporting-test.php": "M",
+    "tests/checkout-friction-report-http-test.py": "A"
   }
 }

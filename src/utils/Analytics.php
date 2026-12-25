@@ -663,13 +663,31 @@ $stages = [
         $stages = [
             ['stage' => 'Checkout started', 'count' => $this->countDistinctSessionsByEvent($since, 'checkout_start')],
             ['stage' => 'Shipping requested', 'count' => $this->countDistinctSessionsByEvent($since, 'shipping_rate_requested')],
+            ['stage' => 'Shipping rates returned (tracked)', 'count' => $this->countDistinctCheckoutOutcome($since, 'shipping_rates_returned', 'shipping_rates_returned')],
+            ['stage' => 'Shipping calculation invalid (tracked)', 'count' => $this->countDistinctCheckoutOutcome($since, 'shipping_calculation_invalid', 'shipping_calculation_invalid')],
+            ['stage' => 'Shipping calculation failed (tracked)', 'count' => $this->countDistinctCheckoutOutcome($since, 'shipping_calculation_failed', 'shipping_calculation_failed')],
             ['stage' => 'Shipping selected', 'count' => $this->countDistinctSessionsByEvent($since, 'shipping_rate_selected')],
+            ['stage' => 'Payment error callback (tracked)', 'count' => $this->countDistinctCheckoutOutcome($since, 'custom_event', 'payment_error')],
+            ['stage' => 'Payment cancelled callback (tracked)', 'count' => $this->countDistinctCheckoutOutcome($since, 'custom_event', 'payment_cancelled')],
             ['stage' => 'Coupon attempted', 'count' => $this->countDistinctSessionsByEvent($since, 'coupon_attempted')],
             ['stage' => 'Purchase completed (tracked)', 'count' => $this->countDistinctSessionsByEvent($since, 'purchase_completed')],
         ];
 
         // Independent session counts: optional steps are not a sequential cohort.
         return $stages;
+    }
+
+    /** Existing client activity only. Match event, stage and checkout route; no causal inference. */
+    private function countDistinctCheckoutOutcome(string $since, string $eventType, string $step): int
+    {
+        $nonAdminEventCondition = $this->nonAdminEventCondition();
+        $row = $this->fetchOne(
+            "SELECT COUNT(DISTINCT session_id) AS sessions FROM analytics_events
+             WHERE created_at >= ? AND event_type = ? AND event_name = ? AND checkout_step = ?
+               AND page_path IN ('/checkout','/checkout.php') AND {$nonAdminEventCondition}",
+            [$since, $eventType, $step, $step]
+        );
+        return (int) ($row['sessions'] ?? 0);
     }
 
     public function getAbandonedCarts(int $days, int $limit = 20): array
