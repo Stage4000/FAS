@@ -234,7 +234,7 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                                         };
                                         ?>
                                         <span class="badge bg-<?php echo $badgeClass; ?>">
-                                            <?php echo ucfirst($order['payment_status']); ?>
+                                            <?php echo htmlspecialchars(ucfirst((string)$order['payment_status']), ENT_QUOTES, 'UTF-8'); ?>
                                         </span>
                                     </td>
                                     <td>
@@ -248,7 +248,7 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                                         };
                                         ?>
                                         <span class="badge bg-<?php echo $statusBadgeClass; ?>">
-                                            <?php echo ucfirst($order['order_status']); ?>
+                                            <?php echo htmlspecialchars(ucfirst((string)$order['order_status']), ENT_QUOTES, 'UTF-8'); ?>
                                         </span>
                                         <?php if ($order['payment_status'] === 'completed' && $order['order_status'] === 'pending'): ?>
                                             <small class="d-block fw-semibold mt-1">Paid — fulfillment pending</small>

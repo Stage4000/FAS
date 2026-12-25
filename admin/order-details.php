@@ -38,6 +38,7 @@ $billingAddress = json_decode($order['billing_address'] ?? '', true);
 // Handle status updates
 $success = '';
 $error = '';
+$knownOrderStatuses = ['pending', 'paid', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
     && !CSRF::validateToken($_POST['csrf_token'] ?? null)) {
@@ -46,7 +47,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     switch ($_POST['action']) {
         case 'update_status':
-            $newStatus = $_POST['order_status'] ?? '';
+            $newStatus = $_POST['order_status'] ?? null;
+            if (!is_string($newStatus) || !in_array($newStatus, $knownOrderStatuses, true)) {
+                http_response_code(422);
+                $error = 'Choose a valid order status.';
+                break;
+            }
             $result = $orderModel->update($orderId, ['order_status' => $newStatus]);
             if ($result) {
                 $success = 'Order status updated successfully';
@@ -135,7 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
                             </p>
                             <p class="mb-1">
                                 <strong>Payment Method:</strong> 
-                                <?php echo ucfirst($order['payment_method'] ?? 'paypal'); ?>
+                                <?php echo htmlspecialchars(ucfirst((string)($order['payment_method'] ?? 'paypal')), ENT_QUOTES, 'UTF-8'); ?>
                             </p>
                             <?php if ($order['paypal_transaction_id']): ?>
                                 <p class="mb-1">
@@ -162,12 +168,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
                             ?>
                             <div class="mb-2">
                                 <span class="badge bg-<?php echo $statusBadgeClass; ?> fs-6">
-                                    <?php echo ucfirst($order['order_status']); ?>
+                                    <?php echo htmlspecialchars(ucfirst((string)$order['order_status']), ENT_QUOTES, 'UTF-8'); ?>
                                 </span>
                             </div>
                             <div>
                                 <span class="badge bg-<?php echo $paymentBadgeClass; ?> fs-6">
-                                    Payment: <?php echo ucfirst($order['payment_status']); ?>
+                                    Payment: <?php echo htmlspecialchars(ucfirst((string)$order['payment_status']), ENT_QUOTES, 'UTF-8'); ?>
                                 </span>
                             </div>
                         </div>
@@ -333,6 +339,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
                         <div class="mb-3">
                             <label class="form-label">Order Status</label>
                             <select name="order_status" class="form-select" required>
+                                <?php if (!in_array($order['order_status'], ['pending', 'processing', 'completed', 'cancelled'], true)): ?>
+                                    <?php if (in_array($order['order_status'], $knownOrderStatuses, true)): ?>
+                                        <option value="<?php echo htmlspecialchars($order['order_status'], ENT_QUOTES, 'UTF-8'); ?>" selected>
+                                            <?php echo htmlspecialchars(ucfirst($order['order_status']), ENT_QUOTES, 'UTF-8'); ?> (current status)
+                                        </option>
+                                    <?php else: ?>
+                                        <option value="" selected disabled>Choose a valid status</option>
+                                    <?php endif; ?>
+                                <?php endif; ?>
                                 <option value="pending" <?php echo $order['order_status'] === 'pending' ? 'selected' : ''; ?>>Pending</option>
                                 <option value="processing" <?php echo $order['order_status'] === 'processing' ? 'selected' : ''; ?>>Processing</option>
                                 <option value="completed" <?php echo $order['order_status'] === 'completed' ? 'selected' : ''; ?>>Completed</option>
