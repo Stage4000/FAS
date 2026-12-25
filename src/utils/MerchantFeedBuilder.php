@@ -112,6 +112,9 @@ class MerchantFeedBuilder
         $description = $this->buildDescription($product);
         $productType = $this->resolveProductType($product);
     $priceInfo = $this->resolvePriceInfo($product);
+    if ($priceInfo === null) {
+        return null;
+    }
     $regularPrice = (float)($priceInfo['original_price'] ?? $product['price'] ?? 0);
     $effectivePrice = (float)($priceInfo['effective_price'] ?? $regularPrice);
     $quantity = (int) ($product['quantity'] ?? 0);
@@ -279,22 +282,20 @@ class MerchantFeedBuilder
     /**
      * @param array<string, mixed> $product
      */
-    private function resolvePriceInfo(array $product): array
+    private function resolvePriceInfo(array $product): ?array
     {
-    $basePrice = (float) ($product['price'] ?? 0);
-    $salePrice = null;
-
-        if (array_key_exists('sale_price', $product) && $product['sale_price'] !== null && $product['sale_price'] !== '') {
-            $salePrice = (float) $product['sale_price'];
+        try {
+            return getProductEffectivePrice($product);
+        } catch (\RuntimeException $error) {
+            // The explicit override branch validates cents before returning.
+            // Do not advertise another price for an invalid stored override.
+            // The caller records this product as skipped; unrelated failures
+            // (including any non-override pricing failure) still propagate.
+            if (!isset($product['website_override_cents'])) {
+                throw $error;
+            }
+            return null;
         }
-
-    $priceInfo = getEffectivePrice($basePrice, $salePrice);
-    return is_array($priceInfo) ? $priceInfo : [
-    'original_price' => $basePrice,
-    'effective_price' => $basePrice,
-    'on_sale' => false,
-    'sale_label' => '',
-    ];
     }
 
     /**

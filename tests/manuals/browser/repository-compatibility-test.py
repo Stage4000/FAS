@@ -335,6 +335,8 @@ def main():
     keyboard=(ROOT/'.github/workflows/keyboard-browser.yml').read_text()
     assert 'env PYTHONDONTWRITEBYTECODE=1 NODE_PATH=' in keyboard
     assert admin.count('fetch-depth: 0') == 1 and 'fetch-depth: 60' not in admin
+    manual=(ROOT/'.github/workflows/manual-reader-browser.yml').read_text()
+    assert manual.count('fetch-depth: 0') == 1 and 'fetch-depth: 60' not in manual
     import fnmatch
     for text in [admin,keyboard]:
         lines=text.splitlines()

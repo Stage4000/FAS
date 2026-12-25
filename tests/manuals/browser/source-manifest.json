@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "9e856a46a0fb517be0d93ca6c48cc187b2e0d109",
+    ".github/workflows/manual-reader-browser.yml": "f8e16a0458cf5e19d43c4a6fef72570c6a345636",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,8 +352,8 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "b80a25f71c609892f40cb79051d29a0f6cbaad1b",
-    "tests/manuals/browser/repository-compatibility-test.py": "1ce13bf6a2f66cb62d1ce24412080a80aa544a54",
+    "tests/manuals/browser/reviewed_repository.py": "4d30843d3da4577ffc9e3830e29be88674c73132",
+    "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
     "docs/manuals-resize-navigation.md": "52fe8c05c36c1e7f5fc03e5878727514cd82db55",
@@ -548,7 +548,9 @@
     "src/payments/ApplePayFactory.php": "ddfc738cd5d50cc227b781eba16c0586740351c5",
     "tests/wallet-override-price-http-test.py": "b663c43b9fa547581eac83b1456d5113adf42cb8",
     "docs/showcase-reward-pricing-preflight.md": "88a5cdbf2da84b5d18732914b987840f97787d3e",
-    "tests/showcase-reward-eligibility-preflight-test.php": "8952d6c897e38f2937ba1b6d531d32162e4d93a9"
+    "tests/showcase-reward-eligibility-preflight-test.php": "8952d6c897e38f2937ba1b6d531d32162e4d93a9",
+    "src/utils/MerchantFeedBuilder.php": "a3cb1b74350912d5d25ebcf4b638224c494a991c",
+    "tests/merchant-feed-price-test.php": "f8127a5e7855c1df244705e8292ba4a14b98391d"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1254,6 +1256,7 @@
     "src/payments/ApplePayFactory.php": "M",
     "tests/wallet-override-price-http-test.py": "A",
     "docs/showcase-reward-pricing-preflight.md": "A",
-    "tests/showcase-reward-eligibility-preflight-test.php": "A"
+    "tests/showcase-reward-eligibility-preflight-test.php": "A",
+    "tests/merchant-feed-price-test.php": "A"
   }
 }
