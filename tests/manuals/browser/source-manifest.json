@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "173978b85988871dc3750816f0ef27472556d232",
+    ".github/workflows/manual-reader-browser.yml": "55c1783f31a73e767e8bc3a65f4dc50226f159bf",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "d9450cd00de0ee07e79dcd94b22b869cb674481f",
+    "tests/manuals/browser/reviewed_repository.py": "7f6e9174ac3e1584f3dd2e883026df4fe393fd6d",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -539,7 +539,9 @@
     "tests/keyboard-browser/malformed-identity-test.py": "dc395231b58772444c0ee68a1baea4594d89f362",
     "tests/keyboard-browser/run.py": "40c72721e5ddd0733674f0ebf82672f6224eee5a",
     "tests/keyboard-browser/select-contrast.cjs": "b73d2dcc5ec88d10544d2689c0d885c1900309f5",
-    "tests/keyboard-browser/storage-identity-test.py": "767db5d687d3e7387bce4613dcece7f005cad677"
+    "tests/keyboard-browser/storage-identity-test.py": "767db5d687d3e7387bce4613dcece7f005cad677",
+    "docs/easyship-verified-parcel-acceptance.md": "c6df2a5335441f2982715f02a19dd251c87ad2ae",
+    "tests/easyship-measurement-baseline-test.py": "8f1adc670422a0beee5d6432b8771f780be7eae4"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1236,6 +1238,8 @@
     "tests/keyboard-browser/malformed-identity-test.py": "M",
     "tests/keyboard-browser/run.py": "M",
     "tests/keyboard-browser/select-contrast.cjs": "A",
-    "tests/keyboard-browser/storage-identity-test.py": "M"
+    "tests/keyboard-browser/storage-identity-test.py": "M",
+    "docs/easyship-verified-parcel-acceptance.md": "A",
+    "tests/easyship-measurement-baseline-test.py": "A"
   }
 }

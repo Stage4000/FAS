@@ -36,6 +36,8 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /docs/easyship-verified-parcel-acceptance.md
+            /tests/easyship-measurement-baseline-test.py
             /tests/keyboard-browser/catalog-scroll-identity.cjs
             /tests/keyboard-browser/catalog-scroll-policy-test.cjs
             /tests/keyboard-browser/email-restore-guard-test.py
