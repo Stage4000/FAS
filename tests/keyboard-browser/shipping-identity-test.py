@@ -47,8 +47,19 @@ for path, (before, after, blocks) in s.CATALOG_PRICING_PINS.items():
         reject(lambda path=path, altered=altered: s.restore_pre_catalog_pricing(path, altered))
     reject(lambda path=path, data=data: h.verify_candidate(manifest, dict(raw, **{path:data+b'changed'})))
 # New detail price presentation is exact, and its inverse is exactly the old live-checkout page.
-detail = raw['product.php']
+presentation = raw['product.php']
+check(h.sha256(presentation) == s.PRODUCT_PRESENTATION_AFTER)
+detail = s.restore_pre_product_presentation(presentation)
 check(h.sha256(detail) == s.DETAIL_PRICE_AFTER)
+for bad in (detail, presentation+b'changed', presentation[:-1]):
+    reject(lambda b=bad: s.restore_pre_product_presentation(b))
+check(s.later_heading_preimage('product.php', presentation) == s.restore_pre_detail_price(detail))
+# Reconstruct the exact current source from its exact prior presentation.
+rebuilt_presentation = detail
+for current, prior in reversed(s.PRODUCT_PRESENTATION_PINS[s.PRODUCT_PRESENTATION_AFTER][1]):
+    check(rebuilt_presentation.count(prior) == 1)
+    rebuilt_presentation = rebuilt_presentation.replace(prior, current, 1)
+check(rebuilt_presentation == presentation)
 prior_detail = s.restore_pre_detail_price(detail)
 check(h.sha256(prior_detail) == s.DETAIL_PRICE_BEFORE == h.LIVE_CHECKOUT_PRODUCT_SHA256)
 rebuilt = prior_detail
@@ -64,7 +75,7 @@ check(s.later_heading_preimage('product.php', detail) == prior_detail)
 check(s.later_heading_preimage('includes/product-merchandising.php', merchandising) == prior_merchandising)
 check(b'fasProductDisplayPrice(' in detail and b'function fasProductDisplayPrice(' in merchandising)
 check(b'fasProductDisplayPrice(' not in prior_detail and b'function fasProductDisplayPrice(' not in prior_merchandising)
-check(h.sha256(raw['product.php']) == s.DETAIL_PRICE_AFTER)
+check(h.sha256(raw['product.php']) == s.PRODUCT_PRESENTATION_AFTER)
 check(h.sha256(raw['includes/product-merchandising.php']) == s.CATALOG_PRICING_PINS['includes/product-merchandising.php'][1])
 for bad in [prior_detail, detail + b'changed', detail[:-1]]:
     reject(lambda bad=bad: s.restore_pre_detail_price(bad))

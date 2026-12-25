@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $revision = $submittedRevision;
         $sourceHash = $submittedHash;
         if ($action !== 'withdraw') {
-            foreach (array_keys($draft) as $key) {
+            foreach (ProductContent::editableFields() as $key) {
                 if (isset($_POST[$key]) && is_string($_POST[$key]) && strlen($_POST[$key])<=30000) $draft[$key]=$_POST[$key];
             }
             $draft = ProductContent::validate($_POST,$action === 'publish');
@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $state = ProductContent::state($product,$review);
 $warnings = ProductContentQuality::issues($product,$review,[]);
-$notices = ['draft'=>'Draft saved. Published content is unchanged.','publish'=>'Reviewed description and search text published.','withdraw'=>'Published overrides withdrawn. The source description is active again.'];
+$notices = ['draft'=>'Draft saved. Published content is unchanged.','publish'=>'Reviewed description, search text and any supported listing facts published.','withdraw'=>'Published overrides withdrawn. The source description is active again.'];
 $saved = is_string($_GET['saved'] ?? null) ? ($_GET['saved'] ?? '') : '';
 ?>
 <!doctype html><html lang="en"><head>
@@ -124,7 +124,7 @@ $saved = is_string($_GET['saved'] ?? null) ? ($_GET['saved'] ?? '') : '';
     <?php if ($error): ?><div class="alert alert-danger" role="alert"><?= contentH($error) ?></div><?php endif; ?>
     <?php if (isset($notices[$saved]) && !$error): ?><div class="alert alert-success" role="status"><?= contentH($notices[$saved]) ?></div><?php endif; ?>
     <?php if (!$storageReady): ?><div class="alert alert-warning">Editorial storage needs initialization. After the host backup checks, run <code>php scripts/product-content-maintenance.php init /private/0700-directory/NEW-backup.sqlite</code> on the server before saving reviews. See the product content deployment guide.</div><?php endif; ?>
-    <?php if ($state==='Source changed'): ?><div class="alert alert-warning">The source listing changed after publication. Compare the current facts and photos before reviewing again. The last published text remains active.</div><?php endif; ?>
+    <?php if ($state==='Source changed'): ?><div class="alert alert-warning">The source listing changed after publication. Compare the current facts and photos before reviewing again. The last published text remains active. Separate verified fitment and reviewed item notes are withheld until their evidence is reviewed again.</div><?php endif; ?>
     <div class="row g-4">
         <section class="col-xl-5" aria-labelledby="source-heading"><div class="card border-0 shadow-sm"><div class="card-body p-4">
             <h2 class="h5" id="source-heading">Current source listing</h2>
@@ -159,6 +159,26 @@ $saved = is_string($_GET['saved'] ?? null) ? ($_GET['saved'] ?? '') : '';
                     <label for="review-snippet" class="form-label fw-semibold mt-2">Search description (optional)</label>
                     <textarea id="review-snippet" name="seo_description" maxlength="160" rows="3" class="form-control"><?= contentH($draft['seo_description'] ?? '') ?></textarea>
                     <p class="form-text">Leave blank to use the opening of the reviewed description. Up to 160 characters for this site's snippet field; search engines may choose different text.</p>
+                    <div class="border rounded p-3 mt-4">
+                        <h3 class="h6 fw-bold">Evidence-bound listing facts (optional)</h3>
+                        <p class="small text-muted">These are separate from the source model / part number and description. Leave unknown facts blank. Use only documented evidence for this exact item and SKU. References are private and never shown to shoppers.</p>
+                        <?php foreach ([
+                            'verified_fitment'=>['Verified vehicle fitment','Manufacturer reference or documented fitment for the exact vehicle model, year and variant. Never infer from the part number.',500],
+                            'fitment_evidence'=>['Private fitment evidence reference','Identify the supporting manufacturer document or verified fitment record. Do not include personal information.',1000],
+                            'included_components'=>['Included components','Only the included pieces documented for this exact item.',500],
+                            'missing_components'=>['Missing components','Only known missing pieces, not assumptions.',500],
+                            'visible_damage'=>['Damage / observed condition','Only documented observations, including photographed damage where present.',500],
+                            'condition_evidence'=>['Private condition evidence reference','Identify the inspection record or specific item photos supporting each condition or included/missing statement.',1000],
+                        ] as $field=>$factsField): ?>
+                            <label class="form-label fw-semibold mt-2" for="review-<?= $field ?>"><?= contentH($factsField[0]) ?></label>
+                            <textarea id="review-<?= $field ?>" name="<?= $field ?>" maxlength="<?= $factsField[2] ?>" rows="3" class="form-control" aria-describedby="help-<?= $field ?>"><?= contentH($draft[$field] ?? '') ?></textarea>
+                            <p class="form-text" id="help-<?= $field ?>"><?= contentH($factsField[1]) ?></p>
+                        <?php endforeach; ?>
+                        <div class="form-check mt-3">
+                            <input type="checkbox" class="form-check-input" id="review-verified-evidence" name="verified_evidence" value="1">
+                            <label class="form-check-label" for="review-verified-evidence">I checked the documented references against this exact item and current SKU. Every optional reviewed fact is supported by that evidence.</label>
+                        </div>
+                    </div>
                     <div class="form-check my-3">
                         <input type="checkbox" class="form-check-input" id="review-verified" name="verified" value="1">
                         <label for="review-verified" class="form-check-label">I checked the part identity, condition, included pieces and any fitment claims against this item and its photos.</label>
@@ -172,7 +192,7 @@ $saved = is_string($_GET['saved'] ?? null) ? ($_GET['saved'] ?? '') : '';
                         <button class="btn btn-danger" name="action" value="publish" type="submit">Publish reviewed content</button>
                     </div>
                     <?php if ($published): ?><details class="mt-4"><summary>Return to the source description</summary>
-                        <p class="small mt-2">This removes the published description and search overrides. The original listing text becomes visible again; your saved draft remains available.</p>
+                        <p class="small mt-2">This removes the published description, reviewed listing facts and search overrides. The original listing text becomes visible again; your saved draft remains available.</p>
                         <div class="form-check mb-2"><input type="checkbox" class="form-check-input" id="confirm-withdraw" name="confirm_withdraw" value="1"><label class="form-check-label" for="confirm-withdraw">Restore the current source description and automatic search text.</label></div>
                         <button class="btn btn-outline-secondary" name="action" value="withdraw" type="submit">Withdraw published overrides</button>
                     </details><?php endif; ?>
@@ -184,6 +204,12 @@ $saved = is_string($_GET['saved'] ?? null) ? ($_GET['saved'] ?? '') : '';
             <?php if (!$published): ?><p class="text-muted mb-0">No reviewed override is published. The storefront uses the source listing.</p>
             <?php else: ?><p class="small text-muted">Reviewed by administrator #<?= (int)$review['reviewed_by'] ?> on <?= contentH(Timezone::toUserDateTime($review['reviewed_at'])) ?>.</p>
                 <p class="source-notes"><?= contentH($published['description']) ?></p>
+                <?php if (ProductContent::hasEvidenceClaims($published)): ?>
+                    <h3 class="h6">Reviewed listing facts <?= $state==='Source changed'?'(withheld pending review)':'' ?></h3>
+                    <dl class="row small"><?php foreach (['verified_fitment'=>'Verified fitment','included_components'=>'Included components','missing_components'=>'Missing components','visible_damage'=>'Damage / observed condition','fitment_evidence'=>'Private fitment evidence','condition_evidence'=>'Private condition evidence'] as $field=>$label): ?>
+                        <?php if (!empty($published[$field])): ?><dt class="col-sm-5"><?= contentH($label) ?></dt><dd class="col-sm-7 source-notes"><?= contentH($published[$field]) ?></dd><?php endif; ?>
+                    <?php endforeach; ?></dl>
+                <?php endif; ?>
                 <p class="small"><strong>Search title:</strong> <?= contentH($published['seo_title'] ?: 'Automatic') ?><br><strong>Search description:</strong> <?= contentH($published['seo_description'] ?: 'Description opening') ?></p>
             <?php endif; ?>
             <?php if ($history): ?><h3 class="h6 mt-4">Recent review activity</h3><ul class="small ps-3"><?php foreach ($history as $event): ?><li>Revision <?= (int)$event['revision'] ?> · <?= contentH($event['action']) ?> · Admin #<?= (int)$event['actor_id'] ?> · <?= contentH(Timezone::toUserDateTime($event['created_at'])) ?></li><?php endforeach; ?></ul><?php endif; ?>

@@ -5,6 +5,29 @@ namespace FAS\Utils;
 /** Editorial content is independent of source inventory and import writes. */
 final class ProductContent
 {
+    private const CONTENT_FIELDS = ['description'=>5000, 'seo_title'=>110, 'seo_description'=>160];
+    private const EVIDENCE_FIELDS = [
+        'verified_fitment'=>500, 'fitment_evidence'=>1000,
+        'included_components'=>500, 'missing_components'=>500, 'visible_damage'=>500,
+        'condition_evidence'=>1000,
+    ];
+    private const PUBLIC_EVIDENCE_FIELDS = [
+        'verified_fitment', 'included_components', 'missing_components', 'visible_damage',
+    ];
+
+    public static function editableFields(): array
+    {
+        return array_keys(self::CONTENT_FIELDS + self::EVIDENCE_FIELDS);
+    }
+
+    public static function hasEvidenceClaims(array $content): bool
+    {
+        foreach (self::PUBLIC_EVIDENCE_FIELDS as $field) {
+            if (isset($content[$field]) && $content[$field] !== '') return true;
+        }
+        return false;
+    }
+
     public static function installed(\PDO $db): bool
     {
         return (bool)$db->query("SELECT 1 FROM sqlite_master WHERE type='table' AND name='product_content_reviews'")->fetchColumn();
@@ -72,24 +95,37 @@ final class ProductContent
         return $data;
     }
 
-    public static function applyPublished(\PDO $db, array $products): array
+    public static function applyPublished(\PDO $db, array $products, bool $includeEvidenceFacts = false): array
     {
         if (!$products || !self::installed($db)) return $products;
         $ids = array_unique(array_map(static fn($p)=>(int)$p['id'], $products));
         $published = [];
         foreach (array_chunk($ids, 400) as $chunk) {
-            $query = $db->prepare('SELECT product_id,published_json FROM product_content_reviews WHERE published_json IS NOT NULL AND product_id IN ('.implode(',', array_fill(0,count($chunk),'?')).')');
+            $query = $db->prepare('SELECT product_id,published_json,source_hash FROM product_content_reviews WHERE published_json IS NOT NULL AND product_id IN ('.implode(',', array_fill(0,count($chunk),'?')).')');
             $query->execute($chunk);
             foreach ($query->fetchAll(\PDO::FETCH_ASSOC) as $row) {
-                $published[(int)$row['product_id']] = self::validate(self::decode($row['published_json']),true);
+                $published[(int)$row['product_id']] = [
+                    'content'=>self::validate(self::decode($row['published_json']),true),
+                    'source_hash'=>$row['source_hash'],
+                ];
             }
         }
         foreach ($products as &$product) {
             if (isset($published[(int)$product['id']])) {
-                $content = $published[(int)$product['id']];
+                $review = $published[(int)$product['id']];
+                $content = $review['content'];
                 $product['storefront_description'] = $content['description'];
                 $product['seo_title'] = $content['seo_title'];
                 $product['seo_description'] = $content['seo_description'];
+                // Legacy reviewed description remains published on source edits.
+                // Evidence-bound claims instead require the same current item
+                // identity and source snapshot. Private references never enter
+                // the public product data or its default feed projection.
+                if ($includeEvidenceFacts && self::hasEvidenceClaims($content)
+                    && trim((string)($product['sku'] ?? '')) !== ''
+                    && hash_equals($review['source_hash'], self::sourceHash($product))) {
+                    $product['reviewed_facts'] = array_intersect_key($content, array_fill_keys(self::PUBLIC_EVIDENCE_FIELDS,true));
+                }
             }
         }
         unset($product);
@@ -99,7 +135,7 @@ final class ProductContent
     public static function validate(array $input, bool $publishing): array
     {
         $data = [];
-        foreach (['description'=>5000, 'seo_title'=>110, 'seo_description'=>160] as $field=>$max) {
+        foreach (self::CONTENT_FIELDS + self::EVIDENCE_FIELDS as $field=>$max) {
             $value = $input[$field] ?? '';
             if (!is_string($value) || !mb_check_encoding($value,'UTF-8')) {
                 throw new \InvalidArgumentException('Enter valid text in each content field.');
@@ -111,11 +147,23 @@ final class ProductContent
             if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]|<\/?[a-z][^>]*>/i',$value)) {
                 throw new \InvalidArgumentException('Use plain text without HTML or control characters.');
             }
-            if ($field !== 'description') $value = preg_replace('/\s+/u',' ',$value);
+            if (in_array($field,['seo_title','seo_description'],true)) $value = preg_replace('/\s+/u',' ',$value);
+            // The optional fields are omitted when blank, preserving legacy JSON.
+            if (isset(self::EVIDENCE_FIELDS[$field]) && $value === '') continue;
             $data[$field] = $value;
         }
         if ($publishing && $data['description'] === '') {
             throw new \InvalidArgumentException('Add a verified product description before publishing.');
+        }
+        if ($publishing) {
+            $fitment = isset($data['verified_fitment']);
+            $condition = isset($data['included_components']) || isset($data['missing_components']) || isset($data['visible_damage']);
+            if ($fitment !== isset($data['fitment_evidence'])) {
+                throw new \InvalidArgumentException('Verified fitment requires a documented fitment reference, and a reference requires a fitment statement.');
+            }
+            if ($condition !== isset($data['condition_evidence'])) {
+                throw new \InvalidArgumentException('Reviewed item notes require a documented inspection or photo reference, and a reference requires item notes.');
+            }
         }
         return $data;
     }
@@ -135,6 +183,14 @@ final class ProductContent
             if (!$product) throw new \InvalidArgumentException('This active product is no longer available.');
             if (!hash_equals(self::sourceHash($product),$sourceHash)) {
                 throw new \DomainException('The source listing changed. Reload and compare the latest source before saving.');
+            }
+            if ($action === 'publish' && self::hasEvidenceClaims($data)) {
+                if (trim((string)($product['sku'] ?? '')) === '') {
+                    throw new \InvalidArgumentException('Evidence-bound facts require the current product SKU.');
+                }
+                if (($input['verified_evidence'] ?? '') !== '1') {
+                    throw new \InvalidArgumentException('Confirm that the documented evidence supports every reviewed fact for this exact item.');
+                }
             }
             $current = self::get($db,$id);
             if ((int)($current['revision'] ?? 0) !== $revision) {

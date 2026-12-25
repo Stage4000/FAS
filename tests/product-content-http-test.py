@@ -93,33 +93,115 @@ try:
     with sqlite3.connect(dbfile) as db:
         check("Long fixture note 0" in db.execute("SELECT description FROM products WHERE id=1").fetchone()[0],"Source text is preserved in inventory")
         check(db.execute("SELECT COUNT(*) FROM orders").fetchone()[0]==0,"Review does not create orders")
+    # Evidence-bound facts reuse the review record and exact item identity.
+    evidence_claims={
+        "verified_fitment":"Synthetic 2024 model variant A only",
+        "included_components":"Synthetic hardware included",
+        "missing_components":"Synthetic retaining clip missing",
+        "visible_damage":"Synthetic scratch < 2 mm",
+        "fitment_evidence":"PRIVATE FITMENT REFERENCE FIXTURE-001",
+        "condition_evidence":"PRIVATE CONDITION PHOTO FIXTURE-002",
+    }
+    visible_claims=[evidence_claims[k] for k in ("verified_fitment","included_components","missing_components")]
+    private_references=[evidence_claims[k] for k in ("fitment_evidence","condition_evidence")]
+    from xml.etree import ElementTree as ET
+    def feed_items(value):
+        return [ET.tostring(item) for item in ET.fromstring(value).findall("./channel/item")]
+    feed_before=feed_items(feed)
+    public_before=request(path,who=client())[2]
+    check('id="reviewed-listing-facts"' not in public_before,"Legacy MPN/condition never become verified evidence claims")
+    body,tokens=editor()
+    partial={**copy,"verified_fitment":evidence_claims["verified_fitment"]}
+    check(post({**tokens,**partial,"action":"draft"})[0]==303,"Incomplete evidence-bound draft may be saved privately")
+    check(evidence_claims["verified_fitment"] in editor()[0] and all(value not in request(path,who=client())[2] for value in visible_claims),
+          "Private claim draft is not emitted")
+    body,tokens=editor()
+    check(post({**tokens,**partial,"action":"publish","verified":"1","verified_evidence":"1"})[0]==422,"Fitment publication requires its documented reference")
+    missing_condition={**copy,**evidence_claims,"condition_evidence":""}
+    check(post({**tokens,**missing_condition,"action":"publish","verified":"1","verified_evidence":"1"})[0]==422,"Condition and included/missing claims require their documented reference")
+    malformed={**copy,**evidence_claims};malformed.pop("fitment_evidence")
+    check(post({**tokens,**malformed,"fitment_evidence[]":"synthetic","action":"draft"})[0]==422,"Evidence fields reject array input")
+    check(post({**tokens,**copy,**evidence_claims,"fitment_evidence":"<script>alert(1)</script>","action":"draft"})[0]==422,
+          "Private evidence also rejects HTML")
+    check(post({**tokens,**copy,**evidence_claims,"condition_evidence":"x"*1001,"action":"draft"})[0]==422,
+          "Private evidence has a bounded length")
+    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1"})[0]==422,"Evidence claims require explicit additional attestation")
+    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1","csrf_token":"bad"})[0]==403,
+          "Evidence claim publication still needs CSRF")
+    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==303,
+          "Evidence claims publish through existing authenticated verified editor")
+    evidence_page=request(path,who=client())[2]
+    check('id="reviewed-listing-facts"' in evidence_page and 'Verified fitment' in evidence_page and 'Reviewed item notes' in evidence_page,
+          "Public reviewed facts separated from original part number and description")
+    check(all(value in evidence_page for value in visible_claims) and "Synthetic scratch &lt; 2 mm" in evidence_page,
+          "Public reviewed claims are exact escaped statements")
+    check(all(value not in evidence_page for value in private_references),"Private evidence references never appear in public HTML")
+    # Before synthetic requests that deliberately type the fixture reference as a
+    # query, verify that publishing/reading the reviewed record never logs it.
+    fixture_log=(BASE/"server.log").read_text()
+    check(all(value not in fixture_log and urllib.parse.quote_plus(value) not in fixture_log for value in private_references),
+          "Evidence publication and readback do not write private references into PHP logs")
+    with sqlite3.connect(dbfile) as db:
+        history=json.dumps(db.execute("SELECT * FROM product_content_history ORDER BY id").fetchall())
+        check(all(value not in history for value in private_references),"Editorial audit contains only review metadata, never evidence references")
+    check(fixture.product_schema(evidence_page)==schema, "Product schema remains exact, with no added unverified feed claims")
+    for query in ["PRIVATE FITMENT REFERENCE FIXTURE-001","PRIVATE CONDITION PHOTO FIXTURE-002","Synthetic 2024 model variant A only"]:
+        result=request("/products?"+urllib.parse.urlencode({"search":query}),who=client())
+        check(result[0]==200 and "0 products found" in result[2],"Evidence and new facts do not alter storefront search matching")
+    evidence_feed=request("/google-merchant-feed.php",who=client())[2]
+    check(feed_items(evidence_feed)==feed_before and all(value not in evidence_feed for value in private_references+visible_claims),
+          "All Merchant item output stays exact; private references and evidence claims are not added to feed")
+    with sqlite3.connect(dbfile) as db:
+        sku=db.execute("SELECT sku FROM products WHERE id=1").fetchone()[0]
+        claim_review=db.execute("SELECT revision,published_json FROM product_content_reviews WHERE product_id=1").fetchone()
+        check(all(json.loads(claim_review[1])[k]==value for k,value in evidence_claims.items()),
+              "Documented evidence retained only in the separate review record")
+        db.execute("UPDATE products SET sku='' WHERE id=1")
+    try:
+        check('id="reviewed-listing-facts"' not in request(path,who=client())[2], "Identity change immediately withholds evidence-bound claims")
+        _,fresh_tokens=editor()
+        check(post({**fresh_tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==422,
+              "Missing SKU cannot establish an evidence-bound publication")
+        with sqlite3.connect(dbfile) as db:
+            check(db.execute("SELECT revision,published_json FROM product_content_reviews WHERE product_id=1").fetchone()==claim_review,
+                  "Rejected identity publication does not mutate prior review")
+    finally:
+        with sqlite3.connect(dbfile) as db:
+            db.execute("UPDATE products SET sku=? WHERE id=1",[sku])
+    check('id="reviewed-listing-facts"' in request(path,who=client())[2],"Exact current source snapshot re-exposes its already reviewed claims")
     body,tokens=editor()
     draft={**copy,"description":"Private replacement draft."}
     check(post({**tokens,**draft,"action":"draft"})[0]==303,"Further draft saves without withdrawing publication")
     check(copy["description"] in request(path)[2] and "Private replacement draft." not in request(path)[2],"Public page retains published revision")
+    check('id="reviewed-listing-facts"' in request(path,who=client())[2],"Unpublished replacement draft does not withdraw reviewed facts")
     check(post({**tokens,**draft,"action":"draft"})[0]==409,"Stale revision cannot overwrite another editor")
+    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==409,
+          "Stale revision cannot publish evidence-bound claims")
     body,tokens=editor()
     with sqlite3.connect(dbfile) as db:db.execute("UPDATE products SET description='Changed synthetic source after import' WHERE id=1")
-    status,_,conflict=post({**tokens,**copy,"action":"publish","verified":"1"})
+    status,_,conflict=post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})
     check(status==409 and field(conflict,"source_hash")==tokens["source_hash"],"Changed source rejects publication and preserves stale token")
     check("Source changed" in editor()[0] and copy["description"] in request(path)[2],"Source changes flag review while preserving published corrections")
+    stale_page=request(path,who=client())[2]
+    check('id="reviewed-listing-facts"' not in stale_page and all(value not in stale_page for value in visible_claims+private_references), "Changed source leaves legacy published description but withholds all evidence-bound facts")
     quality=request("/admin/product-quality.php?issue=source_changed")[2]
     check("Synthetic test part" in quality and "Review content" in quality,"Quality dashboard exposes changed-source review")
     body,tokens=editor()
     check(post({**tokens,**copy,"action":"withdraw"})[0]==422,"Withdrawal requires explicit confirmation")
     check(post({**tokens,**copy,"action":"withdraw","confirm_withdraw":"1"})[0]==303,"Withdrawal returns to source on explicit request")
     check("Changed synthetic source after import" in request(path)[2] and copy["seo_title"] not in request(path)[2],"Withdrawal clears description and metadata overrides")
+    check('id="reviewed-listing-facts"' not in request(path,who=client())[2],"Withdrawal removes any previously published evidence-bound facts")
     body,tokens=editor()
     invalid_status,_,invalid_body=post({**tokens,"description":"<script>alert(1)</script>","action":"draft"})
     check(invalid_status==422 and "&lt;script&gt;alert(1)&lt;/script&gt;" in invalid_body,"HTML content is rejected and escaped text remains available for correction")
     check(post({**tokens,"description":"x"*5001,"action":"draft"})[0]==422,"Description size is bounded")
     for role,active in [("viewer",1),("admin",0)]:
         with sqlite3.connect(dbfile) as db:db.execute("UPDATE admin_users SET role=?,is_active=? WHERE id=9001",[role,active])
-        check(request("/admin/product-content.php?id=1")[0]==403 and post({**tokens,**copy,"action":"draft"})[0]==403,"Inactive or non-admin account cannot read or write reviews")
+        check(request("/admin/product-content.php?id=1")[0]==403 and post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==403,"Inactive or non-admin account cannot read or write reviews")
     with sqlite3.connect(dbfile) as db:db.execute("UPDATE admin_users SET role='admin',is_active=1 WHERE id=9001")
     body,tokens=editor()
-    check(post({**tokens,**copy,"action":"publish","verified":"1"})[0]==403,"Access revocation clears previous password confirmation")
-    check(post({**tokens,**copy,"action":"publish","verified":"1","password":"Local-test-only"})[0]==303,"Restored administrator can confirm password again")
+    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==403,"Access revocation clears previous password confirmation, including evidence publication")
+    check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1","password":"Local-test-only"})[0]==303,"Restored administrator can confirm password again before evidence publication")
     with sqlite3.connect(dbfile) as db:
         valid=db.execute("SELECT published_json FROM product_content_reviews WHERE product_id=1").fetchone()[0]
         db.execute("UPDATE product_content_reviews SET published_json='corrupt' WHERE product_id=1")
