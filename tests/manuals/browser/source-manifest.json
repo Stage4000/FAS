@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "76dac7a87f0cefd2bc5465f0e50fb3f184dd2fef",
+    ".github/workflows/manual-reader-browser.yml": "ee8c06940ded9021adfeb9d4d7191860f7cc7dd8",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "4293c2d8db5a9c9266ec37c552231a4f695b03c9",
+    "tests/manuals/browser/reviewed_repository.py": "18a08b15099adafcc81c8e38588847419bf48199",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -558,7 +558,10 @@
     "tests/growth-price-http-test.py": "7a6dab549b9aec3baac6164e1e09aa72cb9a5088",
     "admin/merchant-feed-health.php": "0a6db989527b47361ea11ee60e569418be1976a5",
     "tests/merchant-health-price-http-test.py": "75ee5ac896081813f0a01fd8a7343b78beb3f9ff",
-    "tests/keyboard-browser/checkout-price-unavailable.cjs": "18a15932876c1a6bf33ab712437ffe81d0106d50"
+    "tests/keyboard-browser/checkout-price-unavailable.cjs": "18a15932876c1a6bf33ab712437ffe81d0106d50",
+    "src/models/Product.php": "92dfe4f3f6fc2ab7413c98051ffe5d589b6b7b05",
+    "tests/catalog-manufacturer-http-test.py": "de112a6bba1fede411c0f42858a4062991b165e3",
+    "tests/image-handoff-v2-writer-contract-test.php": "2ed67f062f996382c9d7d13335b73b8ffed59d2f"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1272,6 +1275,8 @@
     "tests/growth-price-http-test.py": "A",
     "tests/merchant-health-price-http-test.py": "A",
     "src/utils/Seo.php": "M",
-    "tests/keyboard-browser/checkout-price-unavailable.cjs": "A"
+    "tests/keyboard-browser/checkout-price-unavailable.cjs": "A",
+    "src/models/Product.php": "M",
+    "tests/catalog-manufacturer-http-test.py": "M"
   }
 }

@@ -9,7 +9,104 @@ function state(PDO $d,int $id):array {$q=$d->prepare('SELECT revision,acknowledg
 function rows(PDO $d,string $table):array{return $d->query('SELECT * FROM '.$table.' ORDER BY 1')->fetchAll(PDO::FETCH_ASSOC);}
 // Recover only the literal SQL string from the pinned writer source; never eval/include it.
 $product=file_get_contents(__DIR__.'/../src/models/Product.php');
-wc(hash('sha256',$product)==='5f1ce6c1e5119e53db7158ca3b92bfa4378c57c1bb8e9da5bf74f79e5e69ae9c','pinned Product source');
+// The reviewed search-only change does not alter the historical writer source.
+ // Check the current whole-file identity, then restore the three exact search hunks
+ // uniquely and require the complete prior SHA; extract SQL from actual current source.
+function reviewedWriterPreimage(string $source): ?string {
+ if(hash('sha256',$source)!=='92752a24aa565c421a1fa29694839e3e0c48e762fd9979081eaa280759c27bf8')return null;
+ $pairs=[
+ ['        $ranked = [];
+
+        foreach ($candidates as $product) {
+            $exactIdentifier = $this->matchesExactSearchIdentifier($product, (string)$search);
+            $score = $this->productSearchScore($product, (string)$search, false);
+            if ($score > 0 || $exactIdentifier) {
+                $ranked[] = [
+                    \'exact_identifier\' => $exactIdentifier,
+                    \'score\' => $score,
+                    \'product\' => $product,
+                ];
+','        $ranked = [];
+
+        foreach ($candidates as $product) {
+            $score = $this->productSearchScore($product, (string)$search, false);
+            if ($score > 0) {
+                $ranked[] = [
+                    \'score\' => $score,
+                    \'product\' => $product,
+                ];
+'],
+ ['        }
+
+        usort($ranked, function ($a, $b) {
+            if ($a[\'exact_identifier\'] !== $b[\'exact_identifier\']) {
+                return $b[\'exact_identifier\'] <=> $a[\'exact_identifier\'];
+            }
+            if ($a[\'score\'] !== $b[\'score\']) {
+                return $b[\'score\'] <=> $a[\'score\'];
+            }
+','        }
+
+        usort($ranked, function ($a, $b) {
+            if ($a[\'score\'] !== $b[\'score\']) {
+                return $b[\'score\'] <=> $a[\'score\'];
+            }
+'],
+ ['        return array_slice($products, ($page - 1) * $perPage, $perPage);
+    }
+
+    /**
+     * Part-number keyword matching accepts only hyphen/space variants of a
+     * complete source identifier. Model browsing and fitment remain separate.
+     */
+    private function normalizeExactSearchIdentifier(string $value): ?string
+    {
+        $value = trim($value);
+        if (!preg_match(\'/^[a-z0-9]+(?:[ -]+[a-z0-9]+)*$/iD\', $value)) {
+            return null;
+        }
+        $compact = strtolower(str_replace([\'-\', \' \'], \'\', $value));
+        return strlen($compact) >= 2 ? $compact : null;
+    }
+
+    private function matchesExactSearchIdentifier(array $product, string $search): bool
+    {
+        $needle = $this->normalizeExactSearchIdentifier($search);
+        if ($needle === null) {
+            return false;
+        }
+        $reviewed = \\FAS\\Utils\\ReviewedProductFacts::identifiers($product);
+        foreach ([$product[\'sku\'] ?? \'\', $reviewed[\'mpn\'] ?? $product[\'model\'] ?? \'\'] as $identifier) {
+            if ($this->normalizeExactSearchIdentifier((string)$identifier) === $needle) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function getSearchCandidateProductsByEbayCategory($cat1Id = null, $cat2Id = null, $cat3Id = null, $manufacturer = null, $includeHidden = false, $model = null, $homepageCategory = null): array
+    {
+        $manufacturerSql = \\FAS\\Utils\\ReviewedProductFacts::identifierSql(\'manufacturer\');
+','        return array_slice($products, ($page - 1) * $perPage, $perPage);
+    }
+
+    private function getSearchCandidateProductsByEbayCategory($cat1Id = null, $cat2Id = null, $cat3Id = null, $manufacturer = null, $includeHidden = false, $model = null, $homepageCategory = null): array
+    {
+        $manufacturerSql = \\FAS\\Utils\\ReviewedProductFacts::identifierSql(\'manufacturer\');
+'],
+ ];
+ foreach($pairs as [$after,$before]){
+  if(substr_count($source,$after)!==1)return null;
+  $source=str_replace($after,$before,$source,$count);
+  if($count!==1)return null;
+ }
+ return hash('sha256',$source)==='5f1ce6c1e5119e53db7158ca3b92bfa4378c57c1bb8e9da5bf74f79e5e69ae9c'?$source:null;
+}
+$prior=reviewedWriterPreimage($product);
+wc(is_string($prior)&&hash('sha256',$prior)==='5f1ce6c1e5119e53db7158ca3b92bfa4378c57c1bb8e9da5bf74f79e5e69ae9c','pinned Product source, exact historical writer preimage');
+wc(reviewedWriterPreimage($product."\n")===null,'mutated current Product source rejected');
+wc(reviewedWriterPreimage(substr($product,0,-1))===null,'truncated current Product source rejected');
+wc(reviewedWriterPreimage($prior)===null,'historical Product preimage cannot replace current reviewed source');
 wc(preg_match('/public function create\(\$data\).*?\$sql = "([^"]+)";/s',$product,$match)===1,'known create SQL');
 $create=$match[1];wc(substr_count($create,'?')===27,'27 writer parameters');
 foreach([0,1] as $recursive){

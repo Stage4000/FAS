@@ -1680,9 +1680,11 @@ class Product
         $ranked = [];
 
         foreach ($candidates as $product) {
+            $exactIdentifier = $this->matchesExactSearchIdentifier($product, (string)$search);
             $score = $this->productSearchScore($product, (string)$search, false);
-            if ($score > 0) {
+            if ($score > 0 || $exactIdentifier) {
                 $ranked[] = [
+                    'exact_identifier' => $exactIdentifier,
                     'score' => $score,
                     'product' => $product,
                 ];
@@ -1690,6 +1692,9 @@ class Product
         }
 
         usort($ranked, function ($a, $b) {
+            if ($a['exact_identifier'] !== $b['exact_identifier']) {
+                return $b['exact_identifier'] <=> $a['exact_identifier'];
+            }
             if ($a['score'] !== $b['score']) {
                 return $b['score'] <=> $a['score'];
             }
@@ -1703,6 +1708,35 @@ class Product
         }
 
         return array_slice($products, ($page - 1) * $perPage, $perPage);
+    }
+
+    /**
+     * Part-number keyword matching accepts only hyphen/space variants of a
+     * complete source identifier. Model browsing and fitment remain separate.
+     */
+    private function normalizeExactSearchIdentifier(string $value): ?string
+    {
+        $value = trim($value);
+        if (!preg_match('/^[a-z0-9]+(?:[ -]+[a-z0-9]+)*$/iD', $value)) {
+            return null;
+        }
+        $compact = strtolower(str_replace(['-', ' '], '', $value));
+        return strlen($compact) >= 2 ? $compact : null;
+    }
+
+    private function matchesExactSearchIdentifier(array $product, string $search): bool
+    {
+        $needle = $this->normalizeExactSearchIdentifier($search);
+        if ($needle === null) {
+            return false;
+        }
+        $reviewed = \FAS\Utils\ReviewedProductFacts::identifiers($product);
+        foreach ([$product['sku'] ?? '', $reviewed['mpn'] ?? $product['model'] ?? ''] as $identifier) {
+            if ($this->normalizeExactSearchIdentifier((string)$identifier) === $needle) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function getSearchCandidateProductsByEbayCategory($cat1Id = null, $cat2Id = null, $cat3Id = null, $manufacturer = null, $includeHidden = false, $model = null, $homepageCategory = null): array
