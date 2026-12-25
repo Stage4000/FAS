@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "07eb3e2edf7933dba4f5a244fd9bd1b65f72217a",
+    ".github/workflows/manual-reader-browser.yml": "122b774b85080bc9d0b28ff4801e08eb49187324",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "61f431ca6faa441146d794e3cc438a99bb9072a4",
+    "tests/manuals/browser/reviewed_repository.py": "840fc305b9f97e9e4eef99d5976c9364992e9ac3",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -555,7 +555,9 @@
     "includes/product-merchandising.php": "8644daa5803e0a7f7ad4a217954de4fb5176aa00",
     "tests/catalog-price-http-test.py": "0bddb9cc1e0bcd34808a8480701b767345ba72b1",
     "includes/growth.php": "13e2beb5ab4d7d192bfbcd8b09969f4dad5493b2",
-    "tests/growth-price-http-test.py": "7a6dab549b9aec3baac6164e1e09aa72cb9a5088"
+    "tests/growth-price-http-test.py": "7a6dab549b9aec3baac6164e1e09aa72cb9a5088",
+    "admin/merchant-feed-health.php": "0a6db989527b47361ea11ee60e569418be1976a5",
+    "tests/merchant-health-price-http-test.py": "75ee5ac896081813f0a01fd8a7343b78beb3f9ff"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1266,6 +1268,7 @@
     "includes/catalog-query.php": "M",
     "tests/catalog-price-http-test.py": "A",
     "includes/growth.php": "M",
-    "tests/growth-price-http-test.py": "A"
+    "tests/growth-price-http-test.py": "A",
+    "tests/merchant-health-price-http-test.py": "A"
   }
 }
