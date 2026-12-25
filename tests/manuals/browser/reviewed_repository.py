@@ -117,7 +117,7 @@ LATER_MAIN = {
     'tests/manuals/open-basedir-test.py': ('d11b25ea2f0910174e03ab979617bf0e7d991657', '9467e4707fb093aad4b75617822ecd02733a2e2b'),
     'tests/manuals/http-test.py': ('6f567d8620ed5539b3695aa0d530d58a5260b3df', '42183f78ac71c7487c0010fa64a32cad6b759368'),
     'tests/manuals/browser/fullsite-check.cjs': ('a25a99400363dbce57c18e534021feac78d6fb31', '00a7683b59282a607981511f4e9b7650e72b346a'),
-    '.github/workflows/manual-reader-browser.yml': ('986e6e55c67549df3308c5487d4fc81674683d4e', '2dd818c337bf3988ba922cf266a06e3ba84c8d99'),
+    '.github/workflows/manual-reader-browser.yml': ('986e6e55c67549df3308c5487d4fc81674683d4e', '27b8195ed6cbf089026ee9b239a523b949ecd982'),
     'tests/stale-inventory-csrf-http-test.py': ('b8026c225f21bd37615fc9ef939c96dfdfc81c63', '101597374abaf14b8c8a5c2622aa84a6caa4a4e8'),
     'tests/manuals/prepare-fixture.py': ('855b98ba3e76c549bcd18489db8478d24d053d1b', '57c0cd9c2e2c3607c4048029df876b727f1b9486'),
     'tests/banner-input-validation-http-test.py': ('6c8e5274bce727af794fdfbf21d7f17afa995139', '49eebfdf3c8e0b4ed3afcd36b59f03efd4e52a5f'),
@@ -389,8 +389,26 @@ def tree_hash(entries):
     return digest(root)
 
 
-# Exact FAS deployed checkout parity plus its narrowly reviewed fixtures.
+# Exact FAS deployed checkout parity and subsequent source-only capture settlement.
+# The previously reviewed process-order postimage was 53266eb67f1775795ba9c7dbdc078b33fddbdfd6;
+# the new process-order postimage and three explicit settlement paths below are source-only.
+# The prior Manuals postimage c94c98289a6501d46861df57ba213b8966be19bc is extended only
+# for the named Orders UI and tests; shipping evidence remains pinned by SHIPPING_ADMIN.
+SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9f1f10db', '6d148af5e50377c9edee18cf67fc7ddb2e5cd63b'), 'admin/shipping-readiness.php': ('e78beb765104fe84969bfd735bde8b00175c88a1', 'c3bf1a003b8a82e0bc0866dff0604777ce9f8eb4'), 'tests/shipping-label-http-test.py': ('17287d23eda0c9c54831b2a0413c5c6fca1b2fae', 'b5e0c593e8f50ee1359e921634d4e919068bdce0')}
+
+
+LATER_MAIN.update(SHIPPING_ADMIN)
+
 CHECKOUT_PARITY = {
+    'docs/ebay-trading-api-migration-preflight.md': (None, '98f54fe4b792c60c9503a3388c616d7adedcbc17'),
+    '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
+    'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
+    'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', 'c2078ed47ca64e913758c96d568a9ca19dd4bd99'),
+    'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', '277f20c9b209c38e8eba11a5b74cd70a1b388cb7'),
+    'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '84f3993f6e0d0d390be95a294d4791c47c254851'),
+    'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'b13cb81da365cd11d9ab72035ccd67f543c26a8f'),
+    'tests/admin-paid-pending-http-test.py': (None, '88beeb506d39ef004ceede12d4e25a27a68a73b7'),
     'tests/keyboard-browser/storage-unavailable.cjs': ('a7a8d948c2576793e763495209d023aae2b3212f', '2fd0b20ad1c15c287d244de8270e8682b935488e'),
     'tests/keyboard-browser/quantity.cjs': ('d2f7b5d3a01b25695b826100005dfa7bd20c0942', '198fcf9835a24e8aab76ee0ab3f350f351a4b3d8'),
     'tests/keyboard-browser/malformed-hydration.cjs': ('5802c9e4aded1dd267f9a9daa8fe545a00cec0f1', '89d9e6bee23b906ab93a8fd827334adbf9a16154'),
@@ -402,7 +420,8 @@ CHECKOUT_PARITY = {
     'tests/admin-product-browser/run.py': ('70dd938696cd6ab1b0ea3e83fc1dc3444066a6ac', '1fffde2f57c792adedca0a142b810f94925b2739'),
     'api/applepay.php': ('0d6f1071e86ae6e93e3988bb1bc9317ff4f2f992', 'a21ad42b642a5d1d46951ee85df0507f247a3f8b'),
     'api/googlepay.php': ('1cfd7a11155ada2388e631dfe84aa5ea39b7ed7f', '10fca849b71aaf65220f7ea0929a2ddc171849b6'),
-    'api/process-order.php': ('eccb0b3a4f4d6d41d87b7ee3be6f8ac57a75b7f4', '53266eb67f1775795ba9c7dbdc078b33fddbdfd6'),
+    'api/process-order.php': ('eccb0b3a4f4d6d41d87b7ee3be6f8ac57a75b7f4', 'e7211a9f8fdee81e9dff01a77dcbd83005ec32d5'),
+    'api/paypal-webhook.php': ('37c4fcf53ae50a24676927bbcb5fd13d0da1e769', 'fc2befce43db6c29cc02f96fd5a1ea69046a768c'),
     'api/product-check.php': ('00eee4a45e092137044ca858919213cdc8fd403e', '0ada0f612822d81dab30acb94083f7ca2ebb5550'),
     'api/shipping-rates.php': ('f2a560c4e9afd180c65c909191f26ffc7bc09fa3', 'f8f3087e0df83ffc5a933ba2c343a7a15991acaf'),
     'cart.php': ('d78ea31930a80ba5ca0550615455b36a6ebeb5b7', '1e3081e4aed0d637f62922354538d1901a51c94f'),
@@ -414,6 +433,8 @@ CHECKOUT_PARITY = {
     'public/js/applepay-checkout.js': ('7007e743128502c174a4148caa4629829bdc733c', 'a874b1597e586aa9a6d12318e83882481bda5300'),
     'public/js/cart-pricing.js': (None, '50d4dc76d7b44fa36e58b3b71fc34000e87074fb'),
     'public/js/googlepay-checkout.js': ('e1c919e2761621d274e177de9ef9fab93435e529', '21276f44c225df867a11bf45df10b15e88e4676c'),
+    'src/payments/PayPalCaptureFinalizer.php': (None, 'de076ee28060c533c13f28150958f3c5d981587d'),
+    'tests/paypal-capture-parity-http-test.py': (None, '636bdf35ed1d81ae96dfafe8d933efcb72218b11'),
     'src/payments/CheckoutPricing.php': ('dfc35b41b498e30a89860287fd79ddfc22aac9e0', '47351113f5a1fc289d54f76a7e1da71d1de3e40f'),
     'tests/cart-malformed-hydration-test.cjs': ('c8134ae1b797f5234fb6d851adfdab7817473b35', '28c6bc9930c3f0344f52f0d536324a8b3fe81e5e'),
     'tests/checkout-current-prices-test.cjs': (None, '9ab81c6eb3d2673e92eaf1d69abe76b2ea6d8d83'),
@@ -498,7 +519,7 @@ def load_policy(root):
         changes[path] = 'M' if path in main else 'A'
     require(manifest['allowed_changes'] == changes, 'Exact changed path/status map required')
     sources = manifest['source_blobs']
-    require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES | set(CHECKOUT_PARITY)) - {MANIFEST},
+    require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES | set(CHECKOUT_PARITY) | set(SHIPPING_ADMIN)) - {MANIFEST},
             'Exact source pin keys required')
     for path, oid in sources.items():
         require(isinstance(oid, str) and re.fullmatch('[0-9a-f]{40}', oid), 'Invalid source pin')

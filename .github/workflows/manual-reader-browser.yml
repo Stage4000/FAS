@@ -35,6 +35,16 @@ jobs:
           fetch-depth: 60
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /admin/order-details.php
+            /docs/ebay-trading-api-migration-preflight.md
+            /.htaccess
+            /src/integrations/EasyShipAPI.php
+            /tests/easyship-log-privacy-test.py
+            /admin/orders.php
+            /tests/admin-accounts-http-test.py
+            /tests/admin-paid-pending-http-test.py
+            /admin/shipping-readiness.php
+            /tests/shipping-label-http-test.py
             /tests/keyboard-browser/heading-policy-test.cjs
             /tests/keyboard-browser/heading-policy.cjs
             /tests/keyboard-browser/heading.cjs
@@ -42,6 +52,9 @@ jobs:
             /api/applepay.php
             /api/googlepay.php
             /api/process-order.php
+            /api/paypal-webhook.php
+            /src/payments/PayPalCaptureFinalizer.php
+            /tests/paypal-capture-parity-http-test.py
             /api/product-check.php
             /api/shipping-rates.php
             /cart.php
