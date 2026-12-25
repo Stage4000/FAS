@@ -268,7 +268,7 @@
     "src/utils/Timezone.php": "1eff96f5f9de5c8231b44af662f11d291ba71567",
     "tests/manuals/backend-test.php": "cb0ace1b44b6a4019d32b5205a39f37c309f789a",
     "tests/manuals/browser/README.md": "bead506ec7c36e22d29094fc351cda731344451a",
-    "tests/manuals/browser/check.cjs": "d204c4cc71a3c4f01c836489d7fa4c14afecd7c8",
+    "tests/manuals/browser/check.cjs": "da02b384bd9f40ddc9b142667f00130d85220dd3",
     "tests/manuals/browser/dependency_check.py": "33b3fdf534449a450504bbd892f623738c2501ed",
     "tests/manuals/browser/fixture-check.py": "24911426c4600199c9a4bce82e54d1d1a12aac47",
     "tests/manuals/browser/fullsite-check.cjs": "00a7683b59282a607981511f4e9b7650e72b346a",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "f20c8c074d76ff7518d4512d7281367af82bb882",
+    "tests/manuals/browser/reviewed_repository.py": "0be80246b992e4442e911472ce888ab544210d89",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -543,7 +543,8 @@
     "docs/easyship-verified-parcel-acceptance.md": "c6df2a5335441f2982715f02a19dd251c87ad2ae",
     "tests/easyship-measurement-baseline-test.py": "8f1adc670422a0beee5d6432b8771f780be7eae4",
     "admin/error-monitor.php": "79183824675b8b99155f18adc448accf50325335",
-    "src/utils/ErrorMonitor.php": "e41b51edc28b73284fbfe4b88602e038dc4cdf6d"
+    "src/utils/ErrorMonitor.php": "e41b51edc28b73284fbfe4b88602e038dc4cdf6d",
+    "tests/manuals/browser/curl-opacity-check.cjs": "b3276cf15971f6be209c9983add36b7dcfadcb03"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1244,6 +1245,7 @@
     "docs/easyship-verified-parcel-acceptance.md": "A",
     "tests/easyship-measurement-baseline-test.py": "A",
     "admin/error-monitor.php": "M",
-    "src/utils/ErrorMonitor.php": "M"
+    "src/utils/ErrorMonitor.php": "M",
+    "tests/manuals/browser/curl-opacity-check.cjs": "A"
   }
 }

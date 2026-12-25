@@ -72,6 +72,15 @@ async function measure(p,label){
   summary.measurements.push({label,...value});
 }
 
+// Synthetic distinct page colors prove the visible reverse face is opaque,
+// with an injected missing-texture negative control. Existing actual backend
+// reader, natural motion, fullscreen and pixel diagnostics remain unchanged.
+for(const fault of [false,true])test(`synthetic-curl-reverse-opacity-${fault?'negative':'normal'}`,async p=>{
+  const {curlOpacityCase}=require('./curl-opacity-check.cjs');
+  const observation=await curlOpacityCase(p,base,php,fault);
+  summary.measurements.push({label:'synthetic-curl-reverse-opacity',...observation});
+},{viewport:{width:1440,height:1000},reducedMotion:'no-preference',publicRoute:true});
+
 test('embedded-table-of-contents',async p=>{
   await p.addInitScript(()=>{
     window.__outlineRequests=0;
