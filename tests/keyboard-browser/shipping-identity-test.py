@@ -34,6 +34,16 @@ for path, (before, after, blocks) in s.CATALOG_PRICING_PINS.items():
         for bad in (pre_finder, data+b'changed', data[:-1]):
             reject(lambda b=bad: s.restore_pre_model_finder(b))
         data = pre_finder
+    if path == 'includes/product-merchandising.php':
+        check(h.sha256(data) == s.RELATED_MERCHANDISING_AFTER)
+        pre_related = s.restore_pre_related_merchandising(data)
+        check(h.sha256(pre_related) == s.RELATED_MERCHANDISING_BEFORE == after)
+        current, prior = s.RELATED_MERCHANDISING_BLOCK
+        check(pre_related.count(prior) == 1)
+        check(pre_related.replace(prior, current, 1) == data)
+        for bad in (pre_related, data+b'changed', data[:-1]):
+            reject(lambda b=bad: s.restore_pre_related_merchandising(b))
+        data = pre_related
     check(h.sha256(data) == after)
     restored = s.restore_pre_catalog_pricing(path, data)
     check(h.sha256(restored) == before)
@@ -59,7 +69,8 @@ check(s.later_heading_preimage('product.php', presentation) == s.restore_pre_det
 # editorial presentation; the original editorial inverse remains mandatory.
 current = presentation
 transitions = []
-for expected in ('e60fa1b01ed113b170346fa3a2a4e4d8cb7f9c7f3b308213ac10645d6c29df91',
+for expected in ('a0f6b017659648986d37b05b1c14509d96d99f5aaf74d35b844a4aebae073b0a',
+                 'e60fa1b01ed113b170346fa3a2a4e4d8cb7f9c7f3b308213ac10645d6c29df91',
                  '74090eea774998fbb885aecb637ccbc34bd7961283a180be45d59be3e87c351e'):
     check(h.sha256(current) == expected)
     before, blocks = s.PRODUCT_PRESENTATION_PINS[expected]
@@ -87,13 +98,16 @@ for current, prior in s.DETAIL_PRICE_BLOCKS:
 check(rebuilt == detail)
 # Pair the historical detail and merchandising dependencies without changing runtime.
 merchandising = raw['includes/product-merchandising.php']
-prior_merchandising = s.restore_pre_catalog_pricing('includes/product-merchandising.php', merchandising)
+pre_related_merchandising = s.restore_pre_related_merchandising(merchandising)
+prior_merchandising = s.restore_pre_catalog_pricing('includes/product-merchandising.php', pre_related_merchandising)
 check(s.later_heading_preimage('product.php', detail) == prior_detail)
 check(s.later_heading_preimage('includes/product-merchandising.php', merchandising) == prior_merchandising)
+check(s.later_heading_preimage('includes/product-merchandising.php', pre_related_merchandising) == prior_merchandising)
 check(b'fasProductDisplayPrice(' in detail and b'function fasProductDisplayPrice(' in merchandising)
 check(b'fasProductDisplayPrice(' not in prior_detail and b'function fasProductDisplayPrice(' not in prior_merchandising)
 check(h.sha256(raw['product.php']) == s.PRODUCT_PRESENTATION_AFTER)
-check(h.sha256(raw['includes/product-merchandising.php']) == s.CATALOG_PRICING_PINS['includes/product-merchandising.php'][1])
+check(h.sha256(raw['includes/product-merchandising.php']) == s.RELATED_MERCHANDISING_AFTER)
+check(h.sha256(pre_related_merchandising) == s.CATALOG_PRICING_PINS['includes/product-merchandising.php'][1])
 for bad in [prior_detail, detail + b'changed', detail[:-1]]:
     reject(lambda bad=bad: s.restore_pre_detail_price(bad))
 live_cart_sha256 = h.sha256(raw["cart.php"])

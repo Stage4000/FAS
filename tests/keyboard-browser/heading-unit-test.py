@@ -71,17 +71,31 @@ for variant, source in {
     rejected(lambda:h.browser_checkout_cart(variant, cart_shell, runtime['cart.php']))
     rejected(lambda:h.browser_checkout_cart(variant, same_shell, runtime['cart.php']+b'changed'))
     rejected(lambda:h.browser_checkout_cart(variant, dict(same_shell, **{'cart.php':same_shell['cart.php']+b'changed'}), runtime['cart.php']))
-    contact_shell=h.browser_listing_contact(variant,cart_shell,runtime['product.php'])
+    contact_runtime=h.related_prior_product(runtime['product.php'])
+    contact_shell=h.browser_listing_contact(variant,cart_shell,contact_runtime)
     check({p for p in cart_shell if contact_shell[p]!=cart_shell[p]}=={'product.php'})
     check(h.sha256(contact_shell['product.php'])==h.BROWSER_CONTACT_COMPARISON_HASHES[variant][1])
     cta,prior=h.contact_cta_block()
     check(contact_shell['product.php'].count(cta)==1 and contact_shell['product.php'].replace(cta,prior,1)==cart_shell['product.php'])
-    check(h.sha256(h.pre_contact_product(runtime['product.php']))==h.CONTACT_CTA_PRIOR_SHA256)
-    rejected(lambda:h.browser_listing_contact(variant,contact_shell,runtime['product.php']))
-    rejected(lambda:h.browser_listing_contact(variant,cart_shell,runtime['product.php']+b'changed'))
-    rejected(lambda:h.browser_listing_contact(variant,dict(cart_shell,**{'product.php':cart_shell['product.php']+b'changed'}),runtime['product.php']))
-    rejected(lambda:h.pre_contact_product(h.pre_contact_product(runtime['product.php'])))
-    rejected(lambda:h.pre_contact_product(runtime['product.php'][:-1]))
+    check(h.sha256(h.pre_contact_product(contact_runtime))==h.CONTACT_CTA_PRIOR_SHA256)
+    rejected(lambda:h.browser_listing_contact(variant,contact_shell,contact_runtime))
+    rejected(lambda:h.browser_listing_contact(variant,cart_shell,contact_runtime+b'changed'))
+    rejected(lambda:h.browser_listing_contact(variant,dict(cart_shell,**{'product.php':cart_shell['product.php']+b'changed'}),contact_runtime))
+    rejected(lambda:h.pre_contact_product(h.pre_contact_product(contact_runtime)))
+    rejected(lambda:h.pre_contact_product(contact_runtime[:-1]))
+    related_shell=h.browser_related_inventory(variant,contact_shell,runtime['product.php'],runtime['includes/product-merchandising.php'])
+    check({p for p in contact_shell if contact_shell[p]!=related_shell[p]}=={'product.php','includes/product-merchandising.php'})
+    hashes=h.BROWSER_RELATED_COMPARISON_HASHES[variant]
+    check(h.sha256(related_shell['product.php'])==hashes[1])
+    check(h.sha256(related_shell['includes/product-merchandising.php'])==hashes[3])
+    check(h.sha256(h.related_prior_product(runtime['product.php']))==h.CONTACT_CTA_RUNTIME_SHA256)
+    check(h.sha256(h.related_product_without_cta(runtime['product.php']))==h.RELATED_WITHOUT_CTA_SHA256)
+    rejected(lambda:h.related_prior_product(contact_runtime))
+    rejected(lambda:h.related_prior_product(runtime['product.php']+b'changed'))
+    rejected(lambda:h.related_product_without_cta(runtime['product.php'][:-1]))
+    rejected(lambda:h.browser_related_inventory(variant,related_shell,runtime['product.php'],runtime['includes/product-merchandising.php']))
+    rejected(lambda:h.browser_related_inventory(variant,contact_shell,runtime['product.php'],runtime['includes/product-merchandising.php']+b'changed'))
+    rejected(lambda:h.browser_related_inventory(variant,dict(contact_shell,**{'includes/product-merchandising.php':contact_shell['includes/product-merchandising.php']+b'changed'}),runtime['product.php'],runtime['includes/product-merchandising.php']))
 
     check(same_shell['includes/footer.php'].count(h.shipping_identity.SUPPORT_FOOTER_NEW) == 2)
     check(same_shell['includes/footer.php'].replace(public_link, b'', 1).replace(
@@ -191,6 +205,37 @@ for mutation in ('missing','href','visibility','nonvertical','unexpected-offset'
     elif mutation=='style':row['visual'][1]['style']['fontSize']='22px'
     elif mutation=='overflow':row['overflow']=True
     check(bool(h.evaluate_contact_causal(causal_prior,altered)))
+# Independent related-only negative controls. The original compare_visuals
+# and CTA causal fixtures above retain every original predicate.
+def related_row(key,added):
+    delta=30 if '1440' in key else 53
+    width=430
+    def heading(text,y,w=100):
+        return {'text':text,'tag':'H3','visible':True,'style':{'fontSize':'20px'},'rect':{'x':0,'y':y,'width':w,'height':20}}
+    label='Other available parts' if added else 'Popular Parts Shoppers Also View'
+    names=['Synthetic test part 02','Synthetic test part 03','Synthetic test part 04'] if added else ['Synthetic test part 10','Synthetic test part 11','Synthetic test part 12']
+    ids=['2','3','4'] if added else ['10','11','12']
+    rows=[heading('Upstream',0),heading(label,100,width+(191 if added and '1440' in key else 0))]
+    rows += [heading(title,200+i*30+(delta if added else 0)) for i,title in enumerate(names)]
+    rows.append(heading('Downstream',400+(delta if added else 0)))
+    return {'key':key,'visual':rows,'overflow':False,'listingCTA':[{'href':'/contact?part=1','visible':True,'rect':{'x':0,'y':25,'width':100,'height':47},'marginTop':16,'marginBottom':0}],
+        'relatedInventory':{'label':label,'section':{'x':0,'y':90,'width':100,'height':300+(delta if added else 0)},
+            'help':{'text':'Suggestions use listed identifiers or catalog categories when available, not confirmed vehicle fitment.','rect':{'x':0,'y':120,'width':100,'height':delta-8},'marginTop':8,'marginBottom':0,'visible':True} if added else None,
+            'cards':[{'id':id,'text':title} for id,title in zip(ids,names)]}}
+related_prior={'rows':[related_row(k,False) for k in product_keys],'semantic_failures':[],'infrastructure_failures':[]}
+related_current={'rows':[related_row(k,True) for k in product_keys]}
+check(h.evaluate_related_causal(related_prior,related_current)==[])
+for mutation in ('label','ids','help','shift','upstream','cta','style','overflow'):
+    altered=copy.deepcopy(related_current);row=altered['rows'][0]
+    if mutation=='label':row['relatedInventory']['label']='Wrong'
+    elif mutation=='ids':row['relatedInventory']['cards'][0]['id']='9'
+    elif mutation=='help':row['relatedInventory']['help']['visible']=False
+    elif mutation=='shift':row['visual'][-1]['rect']['y']+=2
+    elif mutation=='upstream':row['visual'][0]['rect']['y']+=2
+    elif mutation=='cta':row['listingCTA'][0]['href']='/contact?part=2'
+    elif mutation=='style':row['visual'][2]['style']['fontSize']='22px'
+    elif mutation=='overflow':row['overflow']=True
+    check(bool(h.evaluate_related_causal(related_prior,altered)))
 for variant in ['baseline','residual-restored']:
     for code in (set(required)|h.RESIDUAL_CODES if variant=='baseline' else h.RESIDUAL_CODES):
         bad=copy.deepcopy(reports);bad[variant]['semantic_failures']=[f for f in bad[variant]['semantic_failures'] if f['code']!=code]

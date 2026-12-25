@@ -202,7 +202,10 @@ try:
         check('/gallery/responsive/' in b and 'loading="lazy"' in b,surface+" includes responsive lazy images")
         buttons=re.findall(r'<button[^>]*class="[^"]*add-to-cart[^"]*"[^>]*>',b,re.S)
         target=[b for b in buttons if 'data-id="2"' in b]
-        check(target and "disabled" in target[0],surface+" disables sold out purchase")
+        if surface=="related products":
+            check(not target,"Available related inventory no longer recommends sold out parts")
+        else:
+            check(target and "disabled" in target[0],surface+" disables sold out purchase")
     status,_,feed=request("/google-merchant-feed.php")
     check(status==200 and "<g:condition>new</g:condition>" in feed,"Feed uses matching new condition")
     check("<g:mpn>N/A</g:mpn>" not in feed and "<g:mpn>2203143</g:mpn>" in feed,"Feed omits placeholders and retains real part number")
@@ -248,6 +251,68 @@ try:
             check(schema['offers']['availability'].endswith('/InStock') and 'shippingDetails' in schema['offers'],"Valid availability and free shipping facts retained %d"%pid)
     with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
         check(db.execute("SELECT id,price,sale_price,website_override_cents,quantity FROM products WHERE id>=7 ORDER BY id").fetchall()==before,"Detail rendering never rewrites authoritative price or inventory")
+    # Related inventory must not depend on a small recent/popular sample. All
+    # rows below are synthetic; public identities, source data and stock stay intact.
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        template=dict(zip([r[1] for r in db.execute("PRAGMA table_info(products)")],
+                          db.execute("SELECT * FROM products WHERE id=1").fetchone()))
+        template.update(description="Related synthetic fixture notes",manufacturer="Fixture brand",model="EXACT-44",
+                        ebay_store_cat1_id=111,ebay_store_cat2_id=112,ebay_store_cat3_id=113,
+                        ebay_store_cat1_name="Root fixture",ebay_store_cat2_name="Assembly fixture",
+                        ebay_store_cat3_name="Shared leaf name",is_active=1,show_on_website=1,quantity=1,
+                        created_at="2024-01-01",website_override_cents=None)
+        def related_fixture(pid,**changes):
+            item=dict(template,id=pid,sku="REL-%d"%pid,name="Synthetic related %d"%pid,**{})
+            item.update(changes)
+            db.execute("INSERT INTO products(%s) VALUES(%s)" % (",".join(item),",".join("?" for _ in item)),list(item.values()))
+        related_fixture(9100,quantity=0)
+        related_fixture(9101)
+        related_fixture(9102,model="DIFFERENT")
+        related_fixture(9103,model="DIFFERENT",ebay_store_cat1_id=211,ebay_store_cat2_id=212,ebay_store_cat3_id=213,
+                        manufacturer="Different brand",created_at="2026-12-02")
+        related_fixture(9104,model="DIFFERENT",ebay_store_cat3_id=114)
+        related_fixture(9105,quantity=0,created_at="2026-12-03")
+        related_fixture(9106,show_on_website=0,created_at="2026-12-03")
+        related_fixture(9107,is_active=0,created_at="2026-12-03")
+        related_fixture(9108,website_override_cents="invalid",created_at="2026-12-03")
+        # More than one bounded SQL page of unusable exact-price candidates.
+        for rid in range(9300,9355):
+            related_fixture(rid,website_override_cents="invalid",created_at="2026-12-03")
+        for rid in range(9200,9225):
+            related_fixture(rid,manufacturer="Different brand",model="DIFFERENT",
+                            ebay_store_cat1_id=211,ebay_store_cat2_id=212,ebay_store_cat3_id=213,
+                            created_at="2026-12-%02d"%(rid-9199))
+        related_before=db.execute("SELECT * FROM products ORDER BY id").fetchall()
+    status,_,related_detail=request('/product/9100/synthetic-related-9100')
+    check(status==200 and product_schema(related_detail)["offers"]["availability"].endswith("/OutOfStock"),
+          "Sold reference remains a truthful public out-of-stock listing")
+    related_section=related_detail.split('Related Inventory',1)[1].split('</section>',1)[0]
+    related_ids=[int(x) for x in re.findall(r'data-id="(\d+)"',related_section)]
+    check(related_ids==[9101,9102,9104],
+          "Exact source identifier outside recent sample first, followed by deepest shared category ancestry: "+str(related_ids))
+    check('Other available parts' in related_section and 'Popular Parts Shoppers Also View' not in related_section
+          and "not confirmed vehicle fitment" in related_section,
+          "Alternative section describes available inventory, not inferred co-view or compatibility")
+    check('data-price=' in related_section and 'Price unavailable' not in related_section and 'Out of stock' not in related_section,
+          "Only actually available price-valid alternatives are offered")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==related_before,"Related inventory never rewrites source rows")
+    status,_,repeat_related=request('/product/9100/synthetic-related-9100')
+    repeat_ids=[int(x) for x in re.findall(r'data-id="(\d+)"',repeat_related.split('Related Inventory',1)[1].split('</section>',1)[0])]
+    check(status==200 and repeat_ids==related_ids,"Related inventory order remains stable on repeated request")
+    # An empty available catalog must not fabricate alternatives; the
+    # sold reference itself remains visible. Only the disposable fixture is changed.
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        quantities=db.execute("SELECT id,quantity FROM products").fetchall()
+        db.execute("UPDATE products SET quantity=0")
+    try:
+        status,_,empty_related=request('/product/9100/synthetic-related-9100')
+        check(status==200 and 'Related Inventory' not in empty_related and product_schema(empty_related)["offers"]["availability"].endswith("/OutOfStock"),
+              "No available alternatives: hide section, retain truthful sold reference")
+    finally:
+        with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+            db.executemany("UPDATE products SET quantity=? WHERE id=?",[(qty,pid) for pid,qty in quantities])
+            check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==related_before,"Fixture quantities restored exactly")
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
             "fixture":str(BASE),"server_pid":server.pid,"production_verified":False}
     (ROOT/"audit/seo-presentation-local.json").write_text(json.dumps(report,indent=2)+"\n")
