@@ -392,13 +392,19 @@ def tree_hash(entries):
 # Exact FAS deployed checkout parity and subsequent source-only capture settlement.
 # The previously reviewed process-order postimage was 53266eb67f1775795ba9c7dbdc078b33fddbdfd6;
 # the new process-order postimage and three explicit settlement paths below are source-only.
+# The prior Manuals postimage c94c98289a6501d46861df57ba213b8966be19bc is extended only
+# for the named Orders UI and tests; shipping evidence remains pinned by SHIPPING_ADMIN.
 SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9f1f10db', '6d148af5e50377c9edee18cf67fc7ddb2e5cd63b'), 'admin/shipping-readiness.php': ('e78beb765104fe84969bfd735bde8b00175c88a1', 'c3bf1a003b8a82e0bc0866dff0604777ce9f8eb4'), 'tests/shipping-label-http-test.py': ('17287d23eda0c9c54831b2a0413c5c6fca1b2fae', 'b5e0c593e8f50ee1359e921634d4e919068bdce0')}
 
 
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', 'c94c98289a6501d46861df57ba213b8966be19bc'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '95248df963b334c4153f9b4d63fb3e80bec200cf'),
+    'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', '7fbd0f06121cb68a33e87ed3bba2512dda83057c'),
+    'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', 'f918e3e70511dba11615c71aca3f195974b0cab6'),
+    'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'b13cb81da365cd11d9ab72035ccd67f543c26a8f'),
+    'tests/admin-paid-pending-http-test.py': (None, 'ec51b1bbdac3b40e5247126ffe5baebddde9cfd7'),
     'tests/keyboard-browser/storage-unavailable.cjs': ('a7a8d948c2576793e763495209d023aae2b3212f', '2fd0b20ad1c15c287d244de8270e8682b935488e'),
     'tests/keyboard-browser/quantity.cjs': ('d2f7b5d3a01b25695b826100005dfa7bd20c0942', '198fcf9835a24e8aab76ee0ab3f350f351a4b3d8'),
     'tests/keyboard-browser/malformed-hydration.cjs': ('5802c9e4aded1dd267f9a9daa8fe545a00cec0f1', '89d9e6bee23b906ab93a8fd827334adbf9a16154'),
