@@ -105,7 +105,16 @@ $freeShippingCount = 0;
 $saleCount = 0;
 
 foreach ($products as $product) {
-    $priceInfo = getEffectivePrice((float)($product['price'] ?? 0), !empty($product['sale_price']) ? (float)$product['sale_price'] : null);
+    try {
+        $priceInfo = getProductEffectivePrice($product);
+    } catch (RuntimeException $error) {
+        if (!isset($product['website_override_cents'])) {
+            throw $error;
+        }
+        // Invalid explicit overrides already appear in the builder's skipped
+        // receipt; preserve the diagnostic row without advertising a price.
+        $priceInfo = null;
+    }
     if (!empty($priceInfo['on_sale'])) {
         $saleCount++;
     }
@@ -321,11 +330,13 @@ body[data-theme="dark"] .table th {
 </div>
 </td>
 <td>
-<?php if (!empty($audit['price_info']['on_sale'])): ?>
+<?php if ($audit['price_info'] === null): ?>
+<span class="fw-semibold text-muted">Price unavailable</span>
+<?php elseif (!empty($audit['price_info']['on_sale'])): ?>
 <span class="fw-semibold text-danger">$<?php echo number_format((float)$audit['price_info']['effective_price'], 2); ?></span>
 <span class="small text-muted text-decoration-line-through">$<?php echo number_format((float)$audit['price_info']['original_price'], 2); ?></span>
 <?php else: ?>
-<span class="fw-semibold">$<?php echo number_format((float)($product['price'] ?? 0), 2); ?></span>
+<span class="fw-semibold">$<?php echo number_format((float)$audit['price_info']['effective_price'], 2); ?></span>
 <?php endif; ?>
 </td>
 <td><time class="fas-local-time" datetime="<?php echo mfhSafe(gmdate('c', strtotime((string)($product['updated_at'] ?? $product['created_at'] ?? 'now')))); ?>" data-format="datetime"><?php echo mfhSafe($product['updated_at'] ?? $product['created_at'] ?? ''); ?></time></td>
