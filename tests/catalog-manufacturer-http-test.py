@@ -168,6 +168,78 @@ try:
             check('src="'+expected+'"' in rendered, 'Listing renders selected product photo: '+endpoint)
         with sqlite3.connect(SYNTHETIC_DB) as db:
             check(db.execute('SELECT image_url,images FROM products WHERE id=29').fetchone()==(primary,gallery), 'Listing reads do not mutate source images')
+    # Exact source part numbers and SKU take precedence in keyword search;
+    # existing model browse punctuation and source identity remain distinct.
+    from urllib.parse import urlencode
+    with sqlite3.connect(SYNTHETIC_DB) as db:
+        rows=[
+            (100,'Exact hyphen sample','Synthetic part only','SYN-100','MNP-AB-44122-Q',1,1,3),
+            (101,'Exact space sample','Synthetic part only','SYN-101','MNP AB 44122 Q',1,1,3),
+            (102,'Exact compact sample','Synthetic part only','SYN-102','MNPAB44122Q',1,1,3),
+            (103,'MNPAB44122Q MNP AB 44122 Q text mention','Synthetic reference','SYN-103','Other',1,1,3),
+            (104,'Slash sample','Synthetic part only','SYN-104','MNP/AB/44122/Q',1,1,3),
+            (105,'Hidden exact sample','Synthetic part only','SYN-105','MNPAB44122Q',1,0,3),
+            (106,'Inactive exact sample','Synthetic part only','SYN-106','MNPAB44122Q',0,1,3),
+            (107,'Other category exact sample','Synthetic part only','SYN-107','MNPAB44122Q',1,1,4),
+            (108,'Exact SKU sample','Synthetic part only','ZS-88242-X','Other',1,1,3),
+            (109,'ZS88242X ZS 88242 X text mention','Synthetic reference','SYN-109','Other',1,1,3),
+            (110,'Prefix-only model sample','Synthetic part only','SYN-110','MNPAB44122QZZ',1,1,3),
+            # Exercise the existing source-owned reviewed identifier using only
+            # the exact repository fixture key and an otherwise synthetic row.
+            (6305,'Reviewed identifier fixture','Synthetic part only','10171 FAS','Legacy123',1,1,3),
+            (120,'PWR128101 text mention','Synthetic reference','SYN-120','Other',1,1,3),
+        ]
+        rows.extend((i,'MNPAB44122Q text mention '+str(i),'Synthetic reference','SYN-'+str(i),'Other',1,1,3)
+                    for i in range(200,230))
+        db.executemany("""INSERT INTO products(id,name,description,sku,model,is_active,show_on_website,ebay_store_cat1_id,
+            price,category,manufacturer,quantity,free_shipping,images,source,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,100,'other','Synthetic Make',1,0,'[]','manual','2026-01-01','2026-01-01')""",rows)
+        inventory=db.execute('SELECT id,sku,model,manufacturer,ebay_store_cat1_id FROM products ORDER BY id').fetchall()
+    def ordered_products(html):
+        # A card has repeated links; preserve the first appearance in the actual grid.
+        return list(dict.fromkeys(int(v) for v in re.findall(r'href="/product/(\d+)/',html)))
+    def catalog(endpoint,params):
+        body=get(endpoint+urlencode(params))
+        return json.loads(body)['html'] if endpoint.startswith('/api') else body
+    for endpoint in ['/products?', '/api/products.php?']:
+        for query in ['mnpab44122q','MNP-AB-44122-Q','mnp ab 44122 q','MNP - AB 44122-Q']:
+            rendered=catalog(endpoint,{'search':query,'manufacturer':'Synthetic Make','cat1':3})
+            ids=ordered_products(rendered)
+            check(set(ids[:3])=={100,101,102},'Full exact source identifiers precede title/prefix/slash mentions: '+endpoint+' '+query+' '+str(ids))
+            check(not ({105,106,107}&set(ids)), 'Search preserves visibility and category scope')
+            check(len(ids)==len(set(ids)), 'No duplicate card identity')
+        # More than one page of ordinary text mentions may still be useful, but
+        # must not displace the complete identifier matches from the first page.
+        params={'search':'mnpab44122q','manufacturer':'Synthetic Make','cat1':3}
+        first=catalog(endpoint,params); second=catalog(endpoint,dict(params,page=2))
+        first_ids,second_ids=ordered_products(first),ordered_products(second)
+        counts=[int(re.search(r'(\d+) products found',html).group(1)) for html in [first,second]]
+        check(counts[0]==counts[1] and counts[0]>24 and not set(first_ids)&set(second_ids)
+              and len(set(first_ids+second_ids))==counts[0], 'Exact identifier ranking and count preserve complete stable pagination')
+        for query in ['ZS88242X','ZS-88242-X','ZS 88242 X']:
+            rendered=catalog(endpoint,{'search':query,'manufacturer':'Synthetic Make','cat1':3})
+            check(ordered_products(rendered)[0]==108,'Exact SKU ranks ahead of title match: '+endpoint+' '+query)
+        # The existing model browse selector remains exact, unlike keyword identifier search.
+        for model,expected in [('MNP-AB-44122-Q',100),('MNP AB 44122 Q',101),('MNPAB44122Q',102),('MNP/AB/44122/Q',104)]:
+            rendered=catalog(endpoint,{'manufacturer':'Synthetic Make','cat1':3,'model':model})
+            check(ordered_products(rendered)==[expected],'Exact model filter preserves its original distinct source key')
+        slash_params={'search':'MNP/AB/44122/Q','manufacturer':'Synthetic Make','cat1':3}
+        slash_ids=ordered_products(catalog(endpoint,slash_params))+ordered_products(catalog(endpoint,dict(slash_params,page=2)))
+        check(104 in slash_ids,'Ordinary punctuation-sensitive search remains available')
+        for query in ['pwr128101','PWR128-101','PWR128 101']:
+            rendered=catalog(endpoint,{'search':query,'cat1':3})
+            check(ordered_products(rendered)[0]==6305,'Reviewed source identifier is authoritative over imported legacy MPN')
+        with sqlite3.connect(SYNTHETIC_DB) as db:
+            db.execute("UPDATE products SET sku='SYN-6305' WHERE id=6305")
+        try:
+            rendered=catalog(endpoint,{'search':'PWR128101','cat1':3})
+            check(6305 not in ordered_products(rendered),'Changed source SKU does not reuse an unbound reviewed MPN')
+        finally:
+            with sqlite3.connect(SYNTHETIC_DB) as db:
+                db.execute("UPDATE products SET sku='10171 FAS' WHERE id=6305")
+    with sqlite3.connect(SYNTHETIC_DB) as db:
+        check(db.execute('SELECT id,sku,model,manufacturer,ebay_store_cat1_id FROM products ORDER BY id').fetchall()==inventory,
+              'Search never mutates source product identity or manufacturer/category')
     print('PASS',checks,'catalog label HTTP assertions; synthetic inventory only')
 finally:
     if '--keep' in sys.argv:
