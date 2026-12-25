@@ -144,7 +144,7 @@ class ErrorMonitor
                 $this->cleanText($context['request_method'] ?? ($_SERVER['REQUEST_METHOD'] ?? null), 20),
                 $this->cleanText($context['ip_address'] ?? $requestIp, 64),
                 $this->cleanText($context['user_agent'] ?? ($_SERVER['HTTP_USER_AGENT'] ?? null), 500),
-                $this->cleanText($context['session_id'] ?? $this->currentSessionId(), 128),
+                self::sessionReference($context['session_id'] ?? $this->currentSessionId()),
                 $this->cleanText($context['order_id'] ?? null, 100),
                 $this->cleanText($context['paypal_order_id'] ?? null, 100),
                 isset($context['product_id']) ? (int)$context['product_id'] : null,
@@ -370,12 +370,33 @@ class ErrorMonitor
         return $ip === 'unknown' ? null : $ip;
     }
 
+    /** A session correlation label is never a reusable session credential. */
+    private static function sessionReference($value): ?string
+    {
+        if (!is_string($value) || $value === '') {
+            return null;
+        }
+
+        return 'sha256:' . hash('sha256', $value);
+    }
+
+    /** Older rows may still hold raw identifiers; display only the same reference. */
+    public static function displaySessionReference($value): ?string
+    {
+        if (is_string($value) && preg_match('/^sha256:[0-9a-f]{64}$/D', $value)) {
+            return $value;
+        }
+
+        return self::sessionReference($value);
+    }
+
     private function currentSessionId(): ?string
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             return session_id() ?: null;
         }
 
-        return $_COOKIE['fas_session_id'] ?? null;
+        $label = $_COOKIE['fas_session_id'] ?? null;
+        return is_string($label) ? $label : null;
     }
 }

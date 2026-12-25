@@ -1,6 +1,6 @@
 """Multi-admin lifecycle against an isolated SQLite site. No real accounts or email."""
 from pathlib import Path
-import http.cookiejar, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile, time
+import hashlib, http.cookiejar, json, os, re, shutil, socket, sqlite3, subprocess, sys, tempfile, time
 import urllib.request, urllib.error, urllib.parse
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,6 +17,18 @@ shutil.copy2(ROOT/'src/config/config.example.php', SITE/'src/config/config.php')
 shutil.copytree(ROOT/'gallery/favicons', SITE/'gallery/favicons')
 shutil.copy2(ROOT/'gallery/FLIPANDSTRIP.COM_d00a_018a.jpg',SITE/'gallery/FLIPANDSTRIP.COM_d00a_018a.jpg')
 (SITE/'access-probe.php').write_text("<?php require __DIR__.'/includes/storefront-access.php'; require __DIR__.'/src/payments/ApplePayContext.php'; echo json_encode(['preview'=>fasCanViewHiddenProducts(),'wallet'=>\\FAS\\Payments\\ApplePayContext::allowed(['enabled'=>true,'admin_only'=>true])]);",encoding='utf-8')
+# Test-only recording entry point; production code and auth remain unchanged.
+(SITE/'monitor-session-fixture.php').write_text(r'''<?php
+require __DIR__.'/admin/auth.php';
+require __DIR__.'/src/utils/ErrorMonitor.php';
+$auth=new AdminAuth();
+$auth->requireLogin();
+$db=\FAS\Config\Database::getInstance()->getConnection();
+$monitor=new \FAS\Utils\ErrorMonitor($db);
+$monitor->record(\FAS\Utils\ErrorMonitor::AREA_CHECKOUT,'Fixture active admin session');
+header('Content-Type: application/json');
+echo json_encode(['sid'=>session_id()]);
+''',encoding='utf-8')
 DB = SITE/'database/flipandstrip.db'
 OWNER_PASSWORD = 'Owner-test-only-123'
 SECOND_PASSWORD = 'Second-test-only-123'
@@ -66,6 +78,56 @@ try:
     check(request(PATH)[0]==302,'Anonymous account management redirects to login')
     check(request('/admin/init-admin.php')[0]==404,'Initial administrator setup cannot run over HTTP')
     check(login(owner,'owner-fixture',OWNER_PASSWORD)[0]==302,'Existing administrator signs in')
+    check(request('/admin/error-monitor.php',who=client())[0]==302,
+          'Anonymous error monitor access remains denied')
+    first=request('/monitor-session-fixture.php')
+    second_event=request('/monitor-session-fixture.php')
+    sid=json.loads(first[2])['sid']
+    check(first[0]==200 and second_event[0]==200 and sid
+          and json.loads(second_event[2])['sid']==sid,
+          'Recording preserves the same authorized PHP session')
+    reference=lambda value:'sha256:'+hashlib.sha256(value.encode()).hexdigest()
+    rows=sql("SELECT session_id, metadata FROM error_monitor_events WHERE message='Fixture active admin session'")
+    check(len(rows)==2 and all(row[0]==reference(sid) and sid not in str(row) for row in rows),
+          'Active PHP session is stored as a stable one-way reference, never a raw token')
+    supplied='synthetic-client-session-token'
+    payload=json.dumps({'message':'Fixture browser session','session_id':supplied}).encode()
+    req=urllib.request.Request(ORIGIN+'/api/log-client-error.php',data=payload,
+                               headers={'Content-Type':'application/json','Origin':'https://flipandstrip.com'})
+    with owner.open(req,timeout=15) as response:
+        check(response.status==200 and json.loads(response.read())['success'],
+              'Real browser collector accepts a synthetic session label')
+    stored=sql("SELECT session_id,metadata FROM error_monitor_events WHERE message='Fixture browser session'")
+    check(len(stored)==1 and stored[0][0]==reference(supplied) and supplied not in str(stored[0]),
+          'Explicit browser session label cannot be persisted raw')
+    # The origin value is a fixture header, not a network request; the collector
+    # still runs on loopback and keeps its actual origin/security checks.
+    bad=urllib.request.Request(ORIGIN+'/api/log-client-error.php',data=payload,
+                               headers={'Content-Type':'application/json','Origin':'https://example.invalid'})
+    try:
+        owner.open(bad,timeout=15)
+        check(False,'Untrusted collector origin rejected')
+    except urllib.error.HTTPError as exc:
+        check(exc.code==403,'Untrusted collector origin rejected')
+    cookie='synthetic-analytics-cookie'
+    fallback=urllib.request.Request(ORIGIN+'/api/log-client-error.php',
+        data=json.dumps({'message':'Fixture cookie label'}).encode(),
+        headers={'Content-Type':'application/json','Cookie':'fas_session_id='+cookie})
+    with urllib.request.urlopen(fallback,timeout=15) as result:
+        check(result.status==200 and json.loads(result.read())['success'],
+              'Existing analytics-cookie correlation fallback works')
+    check(sql("SELECT session_id FROM error_monitor_events WHERE message='Fixture cookie label'")==[(reference(cookie),)],
+          'Analytics cookie fallback is also stored one-way')
+    legacy='synthetic-legacy-session-token'
+    with sqlite3.connect(DB) as db:
+        db.execute("INSERT INTO error_monitor_events(area,message,session_id) VALUES('checkout','Fixture legacy session',?)",[legacy])
+    status,headers,monitor=request('/admin/error-monitor.php')
+    check(status==200 and all(value not in monitor for value in [sid,supplied,legacy,cookie])
+          and all(reference(value) in monitor for value in [sid,supplied,legacy,cookie]),
+          'Authorized monitor renders stable references instead of current or legacy tokens')
+    check(sql("SELECT session_id FROM error_monitor_events WHERE message='Fixture legacy session'")==[(legacy,)],
+          'Legacy history remains unchanged in storage')
+    check(request('/admin/orders.php')[0]==200,'Existing authenticated session remains usable')
     status, _, guidance = request('/admin/orders.php')
     check(status == 200 and 'PayPal REST webhook' in guidance and
           'Do not register this URL as a legacy IPN listener.' in guidance,

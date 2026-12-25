@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "55c1783f31a73e767e8bc3a65f4dc50226f159bf",
+    ".github/workflows/manual-reader-browser.yml": "59378f38c0e2b975e7c590be65fcb8a207907a44",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "2caa48ffe4d86b8ba20df42c8aefb9e7b37de52e",
+    "tests/manuals/browser/reviewed_repository.py": "f20c8c074d76ff7518d4512d7281367af82bb882",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -521,7 +521,7 @@
     "src/payments/PayPalCaptureFinalizer.php": "de076ee28060c533c13f28150958f3c5d981587d",
     "tests/paypal-capture-parity-http-test.py": "636bdf35ed1d81ae96dfafe8d933efcb72218b11",
     "admin/orders.php": "277f20c9b209c38e8eba11a5b74cd70a1b388cb7",
-    "tests/admin-accounts-http-test.py": "b13cb81da365cd11d9ab72035ccd67f543c26a8f",
+    "tests/admin-accounts-http-test.py": "a860ad41baf6491219cfa3876168161f8fc15749",
     "tests/admin-paid-pending-http-test.py": "88beeb506d39ef004ceede12d4e25a27a68a73b7",
     ".htaccess": "cb49058bbd78656f9d11f7447fcf38f8cb6d91a7",
     "src/integrations/EasyShipAPI.php": "2ee418ba519507ea97db087b5f039da53ed623a1",
@@ -541,7 +541,9 @@
     "tests/keyboard-browser/select-contrast.cjs": "b73d2dcc5ec88d10544d2689c0d885c1900309f5",
     "tests/keyboard-browser/storage-identity-test.py": "767db5d687d3e7387bce4613dcece7f005cad677",
     "docs/easyship-verified-parcel-acceptance.md": "c6df2a5335441f2982715f02a19dd251c87ad2ae",
-    "tests/easyship-measurement-baseline-test.py": "8f1adc670422a0beee5d6432b8771f780be7eae4"
+    "tests/easyship-measurement-baseline-test.py": "8f1adc670422a0beee5d6432b8771f780be7eae4",
+    "admin/error-monitor.php": "79183824675b8b99155f18adc448accf50325335",
+    "src/utils/ErrorMonitor.php": "e41b51edc28b73284fbfe4b88602e038dc4cdf6d"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1240,6 +1242,8 @@
     "tests/keyboard-browser/select-contrast.cjs": "A",
     "tests/keyboard-browser/storage-identity-test.py": "M",
     "docs/easyship-verified-parcel-acceptance.md": "A",
-    "tests/easyship-measurement-baseline-test.py": "A"
+    "tests/easyship-measurement-baseline-test.py": "A",
+    "admin/error-monitor.php": "M",
+    "src/utils/ErrorMonitor.php": "M"
   }
 }
