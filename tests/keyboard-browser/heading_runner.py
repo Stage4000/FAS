@@ -258,6 +258,22 @@ def restore_pre_notification_form(path, data):
 NAVBAR_PALETTE_SHA256 = '43a2d0ccd6d7a0e2da3fce7bdafb6631237f5b8e76a9be1c0fb5362fd6a918da'
 NAVBAR_PALETTE_MARKER = b'/* The Bootstrap SVG keeps its original color'
 
+# Historical heading comparisons restore only the exact separately reviewed native select CSS.
+SELECT_CONTRAST_SHA256 = 'bc2226c32c3fc011fefd14890c01d2363ec962de3fe74c4f82b48f9081476199'
+SELECT_CONTRAST_BLOCKS = (b'}\n\n/* Native select controls have a visible boundary and chevron in either theme. */\n[data-theme="dark"] .form-select {\n    border-color: #a0a0a0;\n    color-scheme: dark;\n    --bs-form-select-bg-img: url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 16 16\'%3E%3Cpath fill=\'none\' stroke=\'%23e6e6e6\' stroke-linecap=\'round\' stroke-linejoin=\'round\' stroke-width=\'2\' d=\'m2 5 6 6 6-6\'/%3E%3C/svg%3E");\n',
+    b'}\n\n.form-select {\n    border-color: #767676;\n    color-scheme: light;\n}\n\n.form-select:focus-visible {\n    outline: 3px solid var(--primary-color);\n    outline-offset: 2px;\n}\n\n[data-theme="dark"] .form-select:focus {\n    border-color: #ff708c;\n}\n\n[data-theme="dark"] .form-select:focus-visible {\n    outline-color: #ff708c;\n}\n\n@media (forced-colors: active) {\n    .form-select {\n        appearance: auto;\n        background-image: none;\n        border-color: ButtonText;\n    }\n\n    [data-theme="dark"] .form-select {\n        border-color: ButtonText;\n    }\n\n    .form-select:disabled {\n        border-color: GrayText;\n    }\n\n    .form-select:focus-visible,\n    [data-theme="dark"] .form-select:focus-visible {\n        outline-color: Highlight;\n    }\n')
+
+def restore_pre_select_contrast(data):
+    if sha256(data) != SELECT_CONTRAST_SHA256:
+        raise ValueError('Exact reviewed native select contrast required')
+    for block in SELECT_CONTRAST_BLOCKS:
+        if data.count(block) != 1:
+            raise ValueError('Exact native select restoration blocks required')
+        data = data.replace(block, b'', 1)
+    if sha256(data) != NAVBAR_PALETTE_SHA256:
+        raise ValueError('Native select restoration must equal exact preimage')
+    return data
+
 
 def restore_pre_navbar_palette(data):
     if sha256(data) != NAVBAR_PALETTE_SHA256:
@@ -293,6 +309,8 @@ def heading_identity_bytes(path, data):
         data = restore_pre_live_checkout_cart(data)
     if path == 'product.php' and sha256(data) == GALLERY_FOCUS_SHA256:
         data = restore_pre_gallery_focus(data)
+    if path == 'public/css/style.css' and sha256(data) == SELECT_CONTRAST_SHA256:
+        data = restore_pre_select_contrast(data)
     if path == 'public/css/style.css' and sha256(data) == NAVBAR_PALETTE_SHA256:
         data = restore_pre_navbar_palette(data)
     if path == 'index.php' and sha256(data) == HERO_AFTER_SHA256:
@@ -520,7 +538,7 @@ def verify_candidate(manifest, candidate):
         if entry['path'] == 'products.php' and entry['candidate_sha256'] == CATALOG_PREIMAGE_SHA256 and sha256(candidate[entry['path']]) != ZERO_SEARCH_HASHES['products.php'][0]:
             raise ValueError('Exact reviewed catalog candidate required')
         if entry['path'] == 'public/css/style.css' and entry['candidate_sha256'] == CATALOG_SCROLL_BEFORE_SHA256:
-            if sha256(candidate[entry['path']]) not in {CATALOG_SCROLL_AFTER_SHA256, NAVBAR_PALETTE_SHA256}:
+            if sha256(candidate[entry['path']]) not in {CATALOG_SCROLL_AFTER_SHA256, NAVBAR_PALETTE_SHA256, SELECT_CONTRAST_SHA256}:
                 raise ValueError('Exact reviewed catalog CSS candidate required')
         if entry['path'] == 'product.php' and entry['candidate_sha256'] == SHARE_PREIMAGE_SHA256 and sha256(candidate['product.php']) != GALLERY_FIXED_SHA256:
             raise ValueError('Exact reviewed gallery candidate required')

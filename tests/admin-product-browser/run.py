@@ -140,7 +140,7 @@ def verify_candidate(*, compatibility=None) -> dict:
         require(git("rev-parse", "HEAD:" + path) == expected, "Reviewed storage blob mismatch: " + path)
     reviewed_navbar = {
         'includes/header.php': 'e847d822770ad8b58985ed203f63f72348380a7d',
-        'public/css/style.css': '19a38b3a107f051c128b269d442d656cb0a28666',
+        'public/css/style.css': 'badd0ac9c969605abc8cbfe33d75af2802d7806c',
     }
     # Exact postimages from merged main, in addition to the historical pins.
     reviewed_later_runtime = {
@@ -168,8 +168,10 @@ def verify_candidate(*, compatibility=None) -> dict:
                 expected_after = reviewed_later_runtime[path]
                 require(compatibility["overlay"].get(path, {}).get("sha") == expected_after,
                         "Reviewed later runtime overlay mismatch: " + path)
-            else:
-                expected_after = reviewed_navbar.get(path, expected_after)
+            elif path in reviewed_navbar:
+                expected_after = reviewed_navbar[path]
+                require(compatibility["overlay"].get(path, {}).get("sha") == expected_after,
+                        "Reviewed navbar/runtime presentation overlay mismatch: " + path)
         require(git("rev-parse", "HEAD:" + path) == expected_after,
                 "Reviewed runtime candidate mismatch")
     if compatibility is not None:

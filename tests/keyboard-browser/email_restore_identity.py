@@ -20,6 +20,8 @@ def verify_runtime(root):
   if hashlib.sha256((root/path).read_bytes()).hexdigest()!=entry['after_sha256']:raise ValueError('Exact reviewed email runtime required: '+path)
   baseline(path)
 
+CHECKOUT_ROUTE = "if ($p==='/checkout') { if ($_SERVER['REQUEST_METHOD']!=='GET' || ($_SERVER['QUERY_STRING'] ?? '')!=='') { http_response_code(404); echo 'Fixture route not found'; return true; } require $_SERVER['DOCUMENT_ROOT'].'/checkout.php'; return true; }\nif ($p==='/checkout.php') { http_response_code(404); echo 'Fixture route not found'; return true; }\n"
+
 def verify_fixture_contract(data):
  source=data.decode() if isinstance(data,bytes) else data
  m=manifest();before=gzip.decompress(base64.b64decode(m['fixture_baseline_gzip_b64'],validate=True))
@@ -42,6 +44,6 @@ def verify_fixture_contract(data):
   return copies,folders,pages,routers
  a,b=projection(old),projection(new)
  if a[0]!=b[0] or a[1]!=b[1]:raise ValueError('Fixture copy/API/filter boundaries changed')
- if a[2]!=[['index.php','products.php','product.php','404.php','cart.php']] or b[2]!=[a[2][0]+['recover-cart.php']]:raise ValueError('Only exact recover root-page copy addition allowed')
- if len(a[3])!=1 or len(b[3])!=1 or b[3][0].count(RECOVER_ROUTE)!=1 or b[3][0].replace(RECOVER_ROUTE,'',1)!=a[3][0]:raise ValueError('Only exact GET/noquery recover route addition allowed')
- return {'copied_extra':['recover-cart.php'],'api_files':['api/products.php'],'restore_api_copied':False,'recover_document':'GET /recover-cart.php, no query','previous_copy_filters_router_preserved':True}
+ if a[2]!=[['index.php','products.php','product.php','404.php','cart.php']] or b[2]!=[a[2][0]+['recover-cart.php','checkout.php']]:raise ValueError('Only exact recover and checkout root-page copy additions allowed')
+ if len(a[3])!=1 or len(b[3])!=1 or b[3][0].count(RECOVER_ROUTE)!=1 or b[3][0].count(CHECKOUT_ROUTE)!=1 or b[3][0].replace(RECOVER_ROUTE,'',1).replace(CHECKOUT_ROUTE,'',1)!=a[3][0]:raise ValueError('Only exact GET/noquery recover and checkout route additions allowed')
+ return {'copied_extra':['recover-cart.php','checkout.php'],'api_files':['api/products.php'],'restore_api_copied':False,'recover_document':'GET /recover-cart.php, no query','checkout_document':'GET /checkout, no query','previous_copy_filters_router_preserved':True}

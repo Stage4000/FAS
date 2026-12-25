@@ -36,6 +36,14 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /tests/keyboard-browser/catalog-scroll-identity.cjs
+            /tests/keyboard-browser/catalog-scroll-policy-test.cjs
+            /tests/keyboard-browser/email-restore-guard-test.py
+            /tests/keyboard-browser/email_restore_identity.py
+            /tests/keyboard-browser/malformed-identity-test.py
+            /tests/keyboard-browser/run.py
+            /tests/keyboard-browser/select-contrast.cjs
+            /tests/keyboard-browser/storage-identity-test.py
             /contact.php
             /tests/footer-credit-test.py
             /tests/seo-presentation-http-test.py

@@ -22,7 +22,12 @@ original=e.MANIFEST_SHA256;e.MANIFEST_SHA256='0'*64;reject(lambda:e.manifest());
 runner=(Path(__file__).parent/'run.py').read_text();receipt=e.verify_fixture_contract(runner);check(receipt['restore_api_copied'] is False);check(receipt['api_files']==['api/products.php'])
 # Copy paths, recursive filters, and recover route remain independently bounded.
 mutations=[
- runner.replace("'cart.php', 'recover-cart.php']","'cart.php', 'api/growth.php']",1),
+ runner.replace(e.CHECKOUT_ROUTE,''),
+ runner.replace(e.CHECKOUT_ROUTE,e.CHECKOUT_ROUTE.replace("$_SERVER['REQUEST_METHOD']!=='GET'", 'false')),
+ runner.replace(e.CHECKOUT_ROUTE,e.CHECKOUT_ROUTE.replace("($_SERVER['QUERY_STRING'] ?? '')!==''", 'false')),
+ runner.replace(e.CHECKOUT_ROUTE,e.CHECKOUT_ROUTE.replace("'/checkout.php'", "'/api/process-order.php'")),
+ runner.replace("'recover-cart.php', 'checkout.php'", "'recover-cart.php', 'api/process-order.php'",1),
+ runner.replace("'cart.php', 'recover-cart.php', 'checkout.php']","'cart.php', 'api/growth.php', 'checkout.php']",1),
  runner.replace("['src', 'includes', 'public']","['src', 'includes', 'public', 'api']",1),
  runner.replace("'config*.php', 'uploads'","'uploads'",1),
  runner.replace("ROOT / 'api/products.php'","ROOT / 'api/growth.php'",1),
