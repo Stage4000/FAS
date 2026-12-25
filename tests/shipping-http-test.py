@@ -370,6 +370,28 @@ try:
                       "Malformed cart rejected before quoting: "+route+" "+repr(items))
                 check(not legacy_marker.exists() and len(calls())==before_provider,
                       "Malformed cart never reaches either mocked provider: "+route)
+            # Destination values are address text, not structured JSON or booleans.
+            # Use the real quote/session code and preserve the estimator's defaults.
+            for field,value in [
+                ("address1",["Synthetic Street"]), ("city",{"name":"Test City"}),
+                ("state",["CA"]), ("zip",{"value":"90210"}), ("country",True),
+            ] + ([("address2",["Suite 2"])] if route=="shipping-rates.php" else []):
+                legacy_marker.unlink(missing_ok=True)
+                before_provider=len(calls())
+                rejected=request("/api/"+route,{**cart,"address":{**address,field:value}})
+                check(rejected[0]==400 and isinstance(rejected[2],dict)
+                      and rejected[2].get("success") is False,
+                      "Malformed destination rejected before quoting: "+route+" "+field)
+                check(not legacy_marker.exists() and len(calls())==before_provider,
+                      "Malformed destination never reaches either mocked provider: "+route+" "+field)
+            # Full canonical text and estimate defaults/legacy text destinations stay valid.
+            legacy_marker.unlink(missing_ok=True)
+            legitimate={**address,"address2":"Suite 2","zip":"90210-1234"}
+            if route=="shipping-estimate.php":
+                legitimate={"state":"Ontario","zip":"M5V 3A8","country":"CA","city":"Toronto"}
+            accepted=request("/api/"+route,{**cart,"address":legitimate})
+            check(accepted[0]==200 and accepted[2].get("success") is True and legacy_marker.exists(),
+                  "Legitimate destination text compatibility retained: "+route)
             # Retain canonical alias/string compatibility and bounded duplicate quantities.
             legacy_marker.unlink(missing_ok=True)
             valid=request("/api/"+route,{**cart,"items":[{"id":"1","quantity":"1"},{"product_id":1,"quantity":2}]})

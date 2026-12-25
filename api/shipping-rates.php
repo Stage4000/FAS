@@ -97,6 +97,13 @@ if (!is_array($input['items']) || empty($input['items']) || count($input['items'
 }
 
 $requiredAddressFields = ['address1', 'city', 'state', 'zip', 'country'];
+// The saved quote requires text values. Reject structured/mistyped
+// addresses before catalog work or a carrier request, without altering destination rules.
+foreach (array_merge($requiredAddressFields, ['address2']) as $field) {
+    if (isset($input['address'][$field]) && !is_string($input['address'][$field])) {
+        fasShippingRatesError(400, 'Enter a valid shipping address');
+    }
+}
 foreach ($requiredAddressFields as $field) {
     if (empty($input['address'][$field])) {
         fasShippingRatesError(400, 'Missing required address field: ' . $field);
