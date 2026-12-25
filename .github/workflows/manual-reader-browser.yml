@@ -36,6 +36,9 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /.htaccess
+            /src/integrations/EasyShipAPI.php
+            /tests/easyship-log-privacy-test.py
             /admin/orders.php
             /tests/admin-accounts-http-test.py
             /tests/admin-paid-pending-http-test.py

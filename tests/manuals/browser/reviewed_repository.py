@@ -400,7 +400,10 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '95248df963b334c4153f9b4d63fb3e80bec200cf'),
+    '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
+    'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
+    'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '964c9eae0c85f28a658ad0b4b3f4096f29993995'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', '277f20c9b209c38e8eba11a5b74cd70a1b388cb7'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '84f3993f6e0d0d390be95a294d4791c47c254851'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'b13cb81da365cd11d9ab72035ccd67f543c26a8f'),

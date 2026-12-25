@@ -13,7 +13,6 @@ class EasyShipAPI
     private $apiUrl = 'https://public-api.easyship.com/2024-09';
     private $maxRetries = 3;
     private $timeout = 30;
-    private $logFile;
     
     public function __construct($config = null)
     {
@@ -28,9 +27,6 @@ class EasyShipAPI
         $easyshipConfig = $config['easyship'];
         $this->apiKey = $easyshipConfig['api_key'];
         $this->platformName = $easyshipConfig['platform_name'];
-        
-        // Set log file path
-        $this->logFile = __DIR__ . '/../../log.txt';
         
         // Validate configuration
         if (empty($this->apiKey) || strpos($this->apiKey, 'YOUR_') === 0) {
@@ -104,7 +100,7 @@ class EasyShipAPI
             return null;
             
         } catch (\Exception $e) {
-            error_log('EasyShip getShippingRates error: ' . $e->getMessage());
+            error_log('EasyShip rate request failed');
             return null;
         }
     }
@@ -159,7 +155,7 @@ class EasyShipAPI
             return ['success' => false, 'error' => $response['message'] ?? 'Failed to create shipment'];
             
         } catch (\Exception $e) {
-            error_log('EasyShip createShipment error: ' . $e->getMessage());
+            error_log('EasyShip shipment request failed');
             return ['success' => false, 'error' => $e->getMessage()];
         }
     }
@@ -188,7 +184,7 @@ class EasyShipAPI
             // Note: In production, all products should have weight specified
             $weight = isset($item['weight']) && $item['weight'] > 0 ? $item['weight'] : $defaultWeight;
             if (!isset($item['weight']) || $item['weight'] <= 0) {
-                error_log("EasyShip: Using default weight ({$defaultWeight} lbs) for item: {$item['name']}");
+                error_log('EasyShip: using default item weight');
             }
             
             $sku = isset($item['sku']) ? substr($item['sku'], 0, 100) : '';
@@ -271,7 +267,7 @@ class EasyShipAPI
                 ];
             } else {
                 // Log unexpected format for debugging
-                error_log('EasyShip: Unexpected rate format - missing courier_service: ' . json_encode($rate));
+                error_log('EasyShip: unexpected rate format (missing courier_service)');
             }
         }
         
@@ -373,9 +369,10 @@ class EasyShipAPI
     {
         $url = $this->apiUrl . $endpoint;
         $retries = 0;
-        $lastError = null;
         
         while ($retries < $this->maxRetries) {
+            $httpCode = null;
+            $failure = 'request_error';
             try {
                 $ch = curl_init();
                 curl_setopt($ch, CURLOPT_URL, $url);
@@ -400,67 +397,44 @@ class EasyShipAPI
                     }
                 }
                 
-                // Log request
-                $this->logToFile("========== EASYSHIP API REQUEST ==========\n");
-                $this->logToFile("Time: " . date('Y-m-d H:i:s') . "\n");
-                $this->logToFile("Method: $method\n");
-                $this->logToFile("URL: $url\n");
-                if ($jsonData) {
-                    $this->logToFile("Payload:\n" . $jsonData . "\n");
-                }
-                
+                $this->logRequestEvent('request', $method, $endpoint, $retries + 1);
+
                 $response = curl_exec($ch);
                 $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 $curlError = curl_error($ch);
                 curl_close($ch);
                 
-                // Log response
-                $this->logToFile("Response Code: $httpCode\n");
+                $this->logRequestEvent('response', $method, $endpoint, $retries + 1, $httpCode,
+                    $curlError ? 'transport_error' : null);
                 if ($curlError) {
-                    $this->logToFile("cURL Error: $curlError\n");
+                    $failure = 'transport_error';
+                    throw new \RuntimeException('EasyShip transport failed');
                 }
-                $this->logToFile("Response Body:\n" . $response . "\n");
-                $this->logToFile("=========================================\n\n");
-                
-                if ($curlError) {
-                    throw new \Exception('cURL error: ' . $curlError);
-                }
-                
+
                 $responseData = json_decode($response, true);
                 
                 if ($httpCode >= 200 && $httpCode < 300) {
                     return $responseData;
                 }
                 
-                // Handle error responses
-                $errorMessage = 'HTTP ' . $httpCode;
-                if ($responseData && isset($responseData['message'])) {
-                    $errorMessage .= ': ' . $responseData['message'];
-                }
-                if ($responseData && isset($responseData['errors'])) {
-                    $errorMessage .= ' - ' . json_encode($responseData['errors']);
-                }
-                
-                // Don't retry on client errors (4xx)
+                $failure = 'http_error';
+                // Preserve provider error responses for the existing caller;
+                // never persist provider bodies, error strings or addresses.
                 if ($httpCode >= 400 && $httpCode < 500) {
-                    error_log('EasyShip API client error: ' . $errorMessage);
-                    return $responseData ?: ['error' => $errorMessage];
+                    $this->logRequestEvent('client_error', $method, $endpoint, $retries + 1, $httpCode, $failure);
+                    return $responseData ?: ['error' => 'HTTP ' . $httpCode];
                 }
-                
-                throw new \Exception($errorMessage);
-                
+
+                throw new \RuntimeException('EasyShip HTTP ' . $httpCode);
+
             } catch (\Exception $e) {
-                $lastError = $e->getMessage();
                 $retries++;
-                
                 if ($retries < $this->maxRetries) {
-                    // Exponential backoff: 1s, 2s, 4s
+                    $this->logRequestEvent('retry', $method, $endpoint, $retries, $httpCode, $failure);
+                    // Preserve the existing backoff and client-error behavior.
                     sleep(pow(2, $retries - 1));
-                    error_log('EasyShip API request retry ' . $retries . '/' . $this->maxRetries . ': ' . $lastError);
-                    $this->logToFile("Retrying request (attempt " . ($retries + 1) . ")...\n\n");
                 } else {
-                    error_log('EasyShip API request failed after ' . $this->maxRetries . ' retries: ' . $lastError);
-                    $this->logToFile("Request failed after " . $this->maxRetries . " retries: $lastError\n\n");
+                    $this->logRequestEvent('failed', $method, $endpoint, $retries, $httpCode, $failure);
                 }
             }
         }
@@ -469,14 +443,23 @@ class EasyShipAPI
     }
     
     /**
-     * Log message to log file
+     * Bounded request diagnostics only. The PHP error log receives no raw URL,
+     * credentials, request payload, provider body, exception or customer data.
      */
-    private function logToFile($message)
+    private function logRequestEvent($event, $method, $endpoint, $attempt, $httpStatus = null, $failure = null)
     {
-        try {
-            file_put_contents($this->logFile, $message, FILE_APPEND | LOCK_EX);
-        } catch (\Exception $e) {
-            error_log('Failed to write to EasyShip log file: ' . $e->getMessage());
+        $record = [
+            'event' => $event,
+            'method' => $method === 'POST' ? 'POST' : 'other',
+            'endpoint' => in_array($endpoint, ['/rates', '/shipments'], true) ? $endpoint : 'other',
+            'attempt' => (int)$attempt,
+        ];
+        if ($httpStatus !== null) {
+            $record['http_status'] = (int)$httpStatus;
         }
+        if ($failure !== null) {
+            $record['failure'] = $failure;
+        }
+        error_log('EasyShip request ' . json_encode($record, JSON_UNESCAPED_SLASHES));
     }
 }
