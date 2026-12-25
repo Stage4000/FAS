@@ -47,6 +47,8 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
         (5,'FIX-CANCELLED','failed','cancelled','Fixture cancelled'),
         (6,'FIX-PAIDPENDING2','completed','pending','<Fixture paid second>'),
         (7,'FIX-COMPLETE','completed','completed','Fixture completed'),
+        (8,'FIX-SHIPPED','completed','shipped','Fixture shipped'),
+        (9,'FIX-DELIVERED','completed','delivered','Fixture delivered'),
     ]
     with sqlite3.connect(dbfile) as db:
         db.executescript((ROOT/'database/schema.sqlite.sql').read_text())
@@ -111,6 +113,9 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
             check(rows(request(href+'?status=processing')[1])=={'FIX-PROCESSING'},'Processing filter unchanged')
             check(rows(request(href+'?status=completed')[1])=={'FIX-COMPLETE'},'Completed filter unchanged')
             check(rows(request(href+'?status=cancelled')[1])=={'FIX-REFUNDED','FIX-CANCELLED'},'Cancellation filter unchanged')
+            check(rows(request(href+'?status=shipped')[1])=={'FIX-SHIPPED'},'Legacy shipped scalar filter remains exact')
+            check(rows(request(href+'?status=delivered')[1])=={'FIX-DELIVERED'},'Legacy delivered scalar filter remains exact')
+            check(not rows(request(href+'?status=unrecognized')[1]),'Unknown scalar filter returns no orders, not All')
             check(rows(request(href+'?status=paid_pending&search='+urllib.parse.quote('fixture-6@example.invalid'))[1])=={'FIX-PAIDPENDING2'},'Payment filter combines with search')
             empty=request(href+'?status=paid_pending&search=FIX-PROCESSING')[1]
             check(not rows(empty) and 'No orders found' in empty,'No matches preserve empty state')

@@ -24,9 +24,7 @@ $siteUrl = $config['site']['url'] ?? 'https://yoursite.com';
 
 // Get filter parameters
 $status = $_GET['status'] ?? 'all';
-if (!is_string($status) || !in_array($status, ['all', 'pending', 'paid_pending', 'processing', 'completed', 'cancelled'], true)) {
-    $status = 'all';
-}
+if (!is_string($status)) $status = 'all';
 $search = $_GET['search'] ?? '';
 if (!is_string($search)) $search = '';
 

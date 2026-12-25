@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "cc6c417530f97eb764eadd9968760c3fc4a180e4",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "0e53bb12a1e624575ef9a9b46cd40b7f986779f2",
+    "tests/manuals/browser/reviewed_repository.py": "06f012a8c50fa87a39e9ba8fe9c466a08d94ec53",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -520,9 +520,9 @@
     "api/paypal-webhook.php": "fc2befce43db6c29cc02f96fd5a1ea69046a768c",
     "src/payments/PayPalCaptureFinalizer.php": "de076ee28060c533c13f28150958f3c5d981587d",
     "tests/paypal-capture-parity-http-test.py": "636bdf35ed1d81ae96dfafe8d933efcb72218b11",
-    "admin/orders.php": "7fbd0f06121cb68a33e87ed3bba2512dda83057c",
+    "admin/orders.php": "da45fe793038d5f808e5e7dff730c8ffa71d2c47",
     "tests/admin-accounts-http-test.py": "b13cb81da365cd11d9ab72035ccd67f543c26a8f",
-    "tests/admin-paid-pending-http-test.py": "ec51b1bbdac3b40e5247126ffe5baebddde9cfd7"
+    "tests/admin-paid-pending-http-test.py": "3d2abc6da8974269b90b3428ad170ee5009ee31b"
   },
   "allowed_changes": {
     "admin/index.php": "M",
