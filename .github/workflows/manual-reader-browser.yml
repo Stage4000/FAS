@@ -45,6 +45,9 @@ jobs:
             /api/applepay.php
             /api/googlepay.php
             /api/process-order.php
+            /api/paypal-webhook.php
+            /src/payments/PayPalCaptureFinalizer.php
+            /tests/paypal-capture-parity-http-test.py
             /api/product-check.php
             /api/shipping-rates.php
             /cart.php
