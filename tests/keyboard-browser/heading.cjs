@@ -6,17 +6,19 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {chromium} = require('playwright');
 const {SEARCH_EMPTY, SEARCH_FULL, allowedCatalogFetch, allowedDocument, allowedLocalAsset, allowedCachedType} = require('./heading-policy.cjs');
-const [origin, assetsArg, outputArg] = process.argv.slice(2);
+const [origin, assetsArg, outputArg, mode='full'] = process.argv.slice(2);
 assert(origin && assetsArg && outputArg);
 assert.equal(new URL(origin).hostname, '127.0.0.1');
 const assets = path.resolve(assetsArg), output = path.resolve(outputArg);
+assert(mode==='full'||(mode==='cta-prior'&&path.basename(output)==='cta-prior'),'reviewed heading browser mode');
 const manifest = JSON.parse(fs.readFileSync(path.join(assets, 'manifest.json')));
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 for (const entry of Object.values(manifest)) assert.equal(digest(fs.readFileSync(path.join(assets, entry.file))), entry.sha256);
 const rows = [], semantic_failures = [], infrastructure_failures = [], gbp_footer = [];
 const GBP_URL = 'https://www.google.com/maps/place/Flip+and+Strip+Parts/data=!4m2!3m1!1s0x0:0xacc822ae250ccdb1';
-const surfaces = [['home','/'], ['catalog','/products'], ['empty',`/products?search=${SEARCH_EMPTY}`],
+const allSurfaces = [['home','/'], ['catalog','/products'], ['empty',`/products?search=${SEARCH_EMPTY}`],
     ['product','/product/1/synthetic-test-part'], ['cart','/cart'], ['cart-populated','/cart']];
+const surfaces = mode==='cta-prior' ? allSurfaces.filter(([surface])=>surface==='product') : allSurfaces;
 
 // Use the real navbar control and native keys, as in the passing navbar suite.
 // Restore the mobile menu before measuring headings; never click the hidden legacy toggle.
@@ -166,7 +168,12 @@ function observe(surface) {
             style:Object.fromEntries(['fontSize','fontWeight','lineHeight','marginTop','marginBottom','color'].map(k=>[k,s[k]])),
             rect:{x:r.x,y:r.y,width:r.width,height:r.height}};
     });
-    return {assertions,calls,visual,theme:document.documentElement.getAttribute('data-theme')||'light',
+    const listingCTA=[...document.querySelectorAll('a')].filter(el=>normalized(el)==='Ask about this part').map(el=>{
+        const rect=el.getBoundingClientRect(),s=getComputedStyle(el);
+        return {visible:exposed(el),href:el.getAttribute('href'),marginTop:parseFloat(s.marginTop),marginBottom:parseFloat(s.marginBottom),
+            rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}};
+    });
+    return {assertions,calls,visual,listingCTA,theme:document.documentElement.getAttribute('data-theme')||'light',
         overflow:document.documentElement.scrollWidth > innerWidth+1};
 }
 

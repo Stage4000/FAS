@@ -71,6 +71,17 @@ for variant, source in {
     rejected(lambda:h.browser_checkout_cart(variant, cart_shell, runtime['cart.php']))
     rejected(lambda:h.browser_checkout_cart(variant, same_shell, runtime['cart.php']+b'changed'))
     rejected(lambda:h.browser_checkout_cart(variant, dict(same_shell, **{'cart.php':same_shell['cart.php']+b'changed'}), runtime['cart.php']))
+    contact_shell=h.browser_listing_contact(variant,cart_shell,runtime['product.php'])
+    check({p for p in cart_shell if contact_shell[p]!=cart_shell[p]}=={'product.php'})
+    check(h.sha256(contact_shell['product.php'])==h.BROWSER_CONTACT_COMPARISON_HASHES[variant][1])
+    cta,prior=h.contact_cta_block()
+    check(contact_shell['product.php'].count(cta)==1 and contact_shell['product.php'].replace(cta,prior,1)==cart_shell['product.php'])
+    check(h.sha256(h.pre_contact_product(runtime['product.php']))==h.CONTACT_CTA_PRIOR_SHA256)
+    rejected(lambda:h.browser_listing_contact(variant,contact_shell,runtime['product.php']))
+    rejected(lambda:h.browser_listing_contact(variant,cart_shell,runtime['product.php']+b'changed'))
+    rejected(lambda:h.browser_listing_contact(variant,dict(cart_shell,**{'product.php':cart_shell['product.php']+b'changed'}),runtime['product.php']))
+    rejected(lambda:h.pre_contact_product(h.pre_contact_product(runtime['product.php'])))
+    rejected(lambda:h.pre_contact_product(runtime['product.php'][:-1]))
 
     check(same_shell['includes/footer.php'].count(h.shipping_identity.SUPPORT_FOOTER_NEW) == 2)
     check(same_shell['includes/footer.php'].replace(public_link, b'', 1).replace(
@@ -159,6 +170,27 @@ reports['baseline']['semantic_failures']=[{'code':c} for c in required+sorted(h.
 reports['residual-restored']['semantic_failures']=[{'code':c} for c in sorted(h.RESIDUAL_CODES)]
 reports['cart-parent-restored']['semantic_failures']=[{'code':'CART_PARENT'}]
 check(h.evaluate_reports(reports)==[])
+# Separate causal CTA proof rejects unexpected changes without altering the
+# original historical comparison or its existing report mutation cases.
+product_keys=sorted(k for k in h.EXPECTED_KEYS if k.startswith('product-'))
+def cta_row(key,added):
+    upstream={'text':'Upstream','tag':'H2','visible':True,'style':{'fontSize':'20px'},'rect':{'x':0,'y':0,'width':100,'height':20}}
+    downstream={'text':'Downstream','tag':'H2','visible':True,'style':{'fontSize':'20px'},'rect':{'x':0,'y':100+(63 if added else 0),'width':100,'height':20}}
+    return {'key':key,'visual':[upstream,downstream],'listingCTA':[{'visible':True,'href':'/contact?part=1','rect':{'x':0,'y':50,'height':47,'width':100},'marginTop':16,'marginBottom':0}] if added else [],'overflow':False}
+causal_prior={'rows':[cta_row(k,False) for k in product_keys],'semantic_failures':[],'infrastructure_failures':[]}
+causal_current={'rows':[cta_row(k,True) for k in product_keys]}
+check(h.evaluate_contact_causal(causal_prior,causal_current)==[])
+for mutation in ('missing','href','visibility','nonvertical','unexpected-offset','style','overflow'):
+    altered=copy.deepcopy(causal_current)
+    row=altered['rows'][0]
+    if mutation=='missing':row['listingCTA']=[]
+    elif mutation=='href':row['listingCTA'][0]['href']='/contact?part=2'
+    elif mutation=='visibility':row['listingCTA'][0]['visible']=False
+    elif mutation=='nonvertical':row['visual'][1]['rect']['width']=102
+    elif mutation=='unexpected-offset':row['visual'][1]['rect']['y']+=2
+    elif mutation=='style':row['visual'][1]['style']['fontSize']='22px'
+    elif mutation=='overflow':row['overflow']=True
+    check(bool(h.evaluate_contact_causal(causal_prior,altered)))
 for variant in ['baseline','residual-restored']:
     for code in (set(required)|h.RESIDUAL_CODES if variant=='baseline' else h.RESIDUAL_CODES):
         bad=copy.deepcopy(reports);bad[variant]['semantic_failures']=[f for f in bad[variant]['semantic_failures'] if f['code']!=code]

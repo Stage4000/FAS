@@ -64,7 +64,7 @@ router=BASE/"router.php"
 router.write_text("""<?php
 $p=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
 if(preg_match('~^/product/([0-9]+)(?:/[^/]+)?$~',$p,$m)){$_GET['id']=$m[1];require $_SERVER['DOCUMENT_ROOT'].'/product.php';return true;}
-if(in_array($p,['/products','/cart','/checkout'],true)){require $_SERVER['DOCUMENT_ROOT'].$p.'.php';return true;}
+if(in_array($p,['/products','/cart','/checkout','/contact'],true)){require $_SERVER['DOCUMENT_ROOT'].$p.'.php';return true;}
 if($p==='/without-animation-library'){
     $_SERVER['REQUEST_URI']='/products'; ob_start();require $_SERVER['DOCUMENT_ROOT'].'/products.php';$body=ob_get_clean();
     echo preg_replace('~<script src="https://unpkg.com/aos[^"]+"></script>~','',$body);return true;
@@ -116,6 +116,51 @@ try:
               "Public presentation never rewrites stored banner data")
     status,headers,body=request("/product/1/synthetic-test-part")
     check(status==200,"Product detail renders")
+    check('href="/contact?part=1"' in body and 'Ask about this part' in body,
+          "Public in-stock listing includes a contextual contact CTA")
+    def inquiry_snapshot():
+        with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+            return db.execute("SELECT * FROM products ORDER BY id").fetchall()
+    inquiry_before=inquiry_snapshot()
+    status,_,contact=request('/contact?part=1')
+    check(status==200 and 'id="part-inquiry-context"' in contact and 'Synthetic test part' in contact
+          and 'href="/product/1/synthetic-test-part"' in contact and 'TEST-1' in contact,
+          "Actual Contact page resolves visible listing and SKU with return link")
+    check('id="subject" name="subject" value="Part question: listing #1 (SKU TEST-1)" required' in contact,
+          "Context pre-fills editable subject while preserving required field")
+    check('id="message" name="message" rows="5" required></textarea>' in contact
+          and 'id="contact-fields" disabled' in contact and 'action="/api/contact-form.php"' in contact,
+          "Message stays blank; existing required input and guarded form submit unchanged")
+    for query in ['', '?part=999999999', '?part%5B%5D=1', '?part=-1', '?part=1.5', '?part=2']:
+        code,_,generic=request('/contact'+query)
+        check(code==200 and 'id="part-inquiry-context"' not in generic and 'Part question: listing #' not in generic,
+              "Generic Contact never discloses invalid, missing or sold-out context: "+query)
+    check(inquiry_snapshot()==inquiry_before,"Context GETs do not rewrite listing inventory")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        original=db.execute("SELECT sku,name,show_on_website,is_active FROM products WHERE id=1").fetchone()
+        hostile='<svg id="fixture-inquiry-boundary"> & quote'
+        db.execute("UPDATE products SET sku=?,name=? WHERE id=1",(hostile,hostile))
+    try:
+        hostile_before=inquiry_snapshot()
+        status,_,hostile_contact=request('/contact?part=1')
+        check(status==200 and 'id="part-inquiry-context"' in hostile_contact
+              and hostile not in hostile_contact and '&lt;svg id=&quot;fixture-inquiry-boundary&quot;&gt; &amp; quote' in hostile_contact,
+              "Hostile listing identity is escaped in HTML and prefilled subject")
+        check(inquiry_snapshot()==hostile_before,"Escaping inquiry context preserves original source identity")
+        for field in ['show_on_website','is_active']:
+            with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+                db.execute("UPDATE products SET "+field+"=0 WHERE id=1")
+            status,_,private=request('/contact?part=1')
+            check(status==200 and 'id="part-inquiry-context"' not in private
+                  and 'fixture-inquiry-boundary' not in private and 'Part question: listing #' not in private,
+                  "Contact withholds nonpublic product identity: "+field)
+            with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+                db.execute("UPDATE products SET "+field+"=1 WHERE id=1")
+    finally:
+        with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+            db.execute("UPDATE products SET sku=?,name=?,show_on_website=?,is_active=? WHERE id=1",original)
+    check(inquiry_snapshot()==inquiry_before,"Fixture identity restored after private and hostile cases")
+    status,_,body=request("/product/1/synthetic-test-part")
     check(body.index('<h1')<body.index('class="product-gallery"')<body.index('class="product-purchase-column"')<body.index('class="product-details"'),"Mobile DOM prioritizes product identity and purchase controls")
     detail_section=body.split('class="product-details"',1)[1].split('</section>',1)[0]
     check(detail_section.count('Long fixture note ')==40,"All original listing notes retained")
@@ -138,6 +183,7 @@ try:
     buy=re.search(r'<button[^>]*product-buy-now[^>]*>',sold,re.S)[0]
     add=re.search(r'<button[^>]*product-detail-add-to-cart[^>]*>',sold,re.S)[0]
     check("disabled" in buy and "disabled" in add,"Sold out detail purchase controls disabled")
+    check('href="/contact?part=2"' not in sold,"Sold out detail keeps general support without unavailable inquiry context")
     missing_status,_,missing=request("/product/999999999")
     check(missing_status==404,"Missing products remain 404")
     status,_,catalog=request("/products")

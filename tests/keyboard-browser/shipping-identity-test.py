@@ -54,11 +54,28 @@ check(h.sha256(detail) == s.DETAIL_PRICE_AFTER)
 for bad in (detail, presentation+b'changed', presentation[:-1]):
     reject(lambda b=bad: s.restore_pre_product_presentation(b))
 check(s.later_heading_preimage('product.php', presentation) == s.restore_pre_detail_price(detail))
-# Reconstruct the exact current source from its exact prior presentation.
+# Reconstruct each finite reviewed presentation from its exact preimage.
+# The current contact CTA transition is independently pinned to the verified
+# editorial presentation; the original editorial inverse remains mandatory.
+current = presentation
+transitions = []
+for expected in ('e60fa1b01ed113b170346fa3a2a4e4d8cb7f9c7f3b308213ac10645d6c29df91',
+                 '74090eea774998fbb885aecb637ccbc34bd7961283a180be45d59be3e87c351e'):
+    check(h.sha256(current) == expected)
+    before, blocks = s.PRODUCT_PRESENTATION_PINS[expected]
+    transitions.append((current, blocks))
+    for after, prior in blocks:
+        check(current.count(after) == 1)
+        current = current.replace(after, prior, 1)
+    check(h.sha256(current) == before)
+    reject(lambda b=current: s.restore_pre_product_presentation(b))
+check(current == detail)
 rebuilt_presentation = detail
-for current, prior in reversed(s.PRODUCT_PRESENTATION_PINS[s.PRODUCT_PRESENTATION_AFTER][1]):
-    check(rebuilt_presentation.count(prior) == 1)
-    rebuilt_presentation = rebuilt_presentation.replace(prior, current, 1)
+for expected, blocks in reversed(transitions):
+    for after, prior in reversed(blocks):
+        check(rebuilt_presentation.count(prior) == 1)
+        rebuilt_presentation = rebuilt_presentation.replace(prior, after, 1)
+    check(rebuilt_presentation == expected)
 check(rebuilt_presentation == presentation)
 prior_detail = s.restore_pre_detail_price(detail)
 check(h.sha256(prior_detail) == s.DETAIL_PRICE_BEFORE == h.LIVE_CHECKOUT_PRODUCT_SHA256)

@@ -816,6 +816,88 @@ def browser_checkout_cart(variant, source, runtime_cart):
     return dict(source, **{'cart.php': cart})
 
 
+# Forward only the exact reviewed listing CTA into the three already-pinned
+# historical geometry controls. The original semantic negative controls and
+# one-pixel geometry comparison still apply without normalization.
+CONTACT_CTA_RUNTIME_SHA256 = 'e60fa1b01ed113b170346fa3a2a4e4d8cb7f9c7f3b308213ac10645d6c29df91'
+CONTACT_CTA_PRIOR_SHA256 = '74090eea774998fbb885aecb637ccbc34bd7961283a180be45d59be3e87c351e'
+BROWSER_CONTACT_COMPARISON_HASHES = {
+    'baseline': ('5938e2e531aeee4af48e67c6fe56d52ce88185313b655bfcb9b64aaeeb76747d', '7eefe893a78c53e683aba8d966f0fea1a4f652caedebe5d1d20b330465549038'),
+    'cart-parent-restored': ('fb0ce83a48bfe12f98d3eb1929a954dbea2a02c126c2ae1748a8be7af6d06a4a', '6bcaec837c6279478bc98af3ae835bb9a499991d3e2b0247724b2a4089d296bf'),
+    'residual-restored': ('fb0ce83a48bfe12f98d3eb1929a954dbea2a02c126c2ae1748a8be7af6d06a4a', '6bcaec837c6279478bc98af3ae835bb9a499991d3e2b0247724b2a4089d296bf'),
+}
+
+def contact_cta_block():
+    before, blocks = shipping_identity.PRODUCT_PRESENTATION_PINS[CONTACT_CTA_RUNTIME_SHA256]
+    if before != CONTACT_CTA_PRIOR_SHA256 or len(blocks) != 1:
+        raise ValueError('Exact reviewed single contact CTA transition required')
+    return blocks[0]
+
+def pre_contact_product(runtime_product):
+    if sha256(runtime_product) != CONTACT_CTA_RUNTIME_SHA256:
+        raise ValueError('Exact current listing CTA product required')
+    current, prior = contact_cta_block()
+    if runtime_product.count(current) != 1:
+        raise ValueError('Exact current listing CTA context required')
+    result = runtime_product.replace(current, prior, 1)
+    if sha256(result) != CONTACT_CTA_PRIOR_SHA256:
+        raise ValueError('Exact pre-CTA product required')
+    return result
+
+def browser_listing_contact(variant, source, runtime_product):
+    pre_contact_product(runtime_product)
+    before, expected = BROWSER_CONTACT_COMPARISON_HASHES[variant]
+    product = source['product.php']
+    current, prior = contact_cta_block()
+    if sha256(product) != before or product.count(prior) != 1 or current in product:
+        raise ValueError('Exact historical listing CTA anchor required: ' + variant)
+    product = product.replace(prior, current, 1)
+    if sha256(product) != expected:
+        raise ValueError('Exact listing CTA comparison postimage required: ' + variant)
+    return dict(source, **{'product.php': product})
+
+def evaluate_contact_causal(prior, candidate):
+    # Independent actual-current product before/after one exact CTA insertion.
+    # This never replaces the original all-target compare_visuals predicate.
+    expected = {k for k in EXPECTED_KEYS if k.startswith('product-')}
+    if prior.get('infrastructure_failures') or prior.get('semantic_failures'):
+        return ['CTA prior actual product fixture failed']
+    left = {r['key']:r for r in prior.get('rows',[])}
+    right = {r['key']:r for r in candidate.get('rows',[]) if r['key'].startswith('product-')}
+    if set(left) != expected or set(right) != expected or len(prior.get('rows',[])) != len(expected):
+        return ['CTA comparison view identity mismatch']
+    failures = []
+    for key in sorted(expected):
+        old, new = left[key], right[key]
+        cta = new.get('listingCTA',[])
+        if old.get('listingCTA') != [] or len(cta) != 1 or old.get('overflow') or new.get('overflow'):
+            failures.append(key+': CTA count/overflow mismatch');continue
+        button=cta[0]
+        if (not button.get('visible') or button.get('href') != '/contact?part=1'
+                or button['rect']['height'] <= 0 or button['rect']['width'] <= 0):
+            failures.append(key+': raw actual CTA visibility or destination mismatch');continue
+        expected_offset=button['rect']['height']+button['marginTop']+button['marginBottom']
+        bottom=button['rect']['y']+button['rect']['height']
+        if expected_offset <= 0 or len(old['visual']) != len(new['visual']):
+            failures.append(key+': CTA geometry or heading count mismatch');continue
+        upstream=downstream=0
+        for i,(a,b) in enumerate(zip(old['visual'],new['visual'])):
+            if {k:v for k,v in a.items() if k!='rect'} != {k:v for k,v in b.items() if k!='rect'}:
+                failures.append(f'{key}:{i}: CTA changed heading content/style/visibility/tag')
+            if any(abs(a['rect'][k]-b['rect'][k])>1 for k in ('x','width','height')):
+                failures.append(f'{key}:{i}: CTA changed nonvertical geometry')
+            shift=b['rect']['y']-a['rect']['y']
+            if b['rect']['y'] > bottom:
+                downstream+=1;expected_shift=expected_offset
+            else:
+                upstream+=1;expected_shift=0
+            if abs(shift-expected_shift)>1:
+                failures.append(f'{key}:{i}: CTA-only downstream offset mismatch')
+        if not upstream or not downstream:
+            failures.append(key+': CTA comparison needs upstream and downstream headings')
+    return failures
+
+
 def run_heading_variants(root, site, origin, assets, output):
     suite = root / 'tests/keyboard-browser'
     manifest = json.loads((suite / 'heading-sources.json').read_text())
@@ -833,6 +915,8 @@ def run_heading_variants(root, site, origin, assets, output):
     }
     visual_controls = {v: browser_manuals_link(v, source, runtime_candidate['includes/footer.php']) for v, source in browser_controls.items()}
     visual_controls = {v: browser_checkout_cart(v, source, runtime_candidate['cart.php'])
+                       for v, source in visual_controls.items()}
+    visual_controls = {v: browser_listing_contact(v, source, runtime_candidate['product.php'])
                        for v, source in visual_controls.items()}
     heading_output = output / 'headings'
     heading_output.mkdir()
@@ -855,6 +939,8 @@ def run_heading_variants(root, site, origin, assets, output):
                 'form_readiness_sha256': {v: {p: sha256(source[p]) for p in FORM_READINESS_ANCHORS}
                                           for v, source in browser_controls.items()},
                 'cart_price_comparison_sha256': {v: sha256(source['cart.php']) for v, source in visual_controls.items()},
+                'contact_cta_comparison_sha256': {v:sha256(source['product.php']) for v,source in visual_controls.items()},
+                'contact_cta_prior_runtime_sha256': sha256(pre_contact_product(runtime_candidate['product.php'])),
                 'manuals_link_comparison_sha256': {v: sha256(source['includes/footer.php']) for v, source in visual_controls.items()},
                 'synthetic_seed_sha256': sha256(seed),
                 'checkout':verify_checkout(root),
@@ -866,8 +952,9 @@ def run_heading_variants(root, site, origin, assets, output):
                 'state_reset':'Identical inventory via SQLite backup; fresh synthetic security/growth stores and isolated PHP sessions for each variant; no active browser between variants.',
                 'scope': 'synthetic local PHP rendering only; no deployment/provider acceptance'}
     actual = {p:(runtime_candidate[p] if p in shipping_identity.LATER_HEADING_BYTES else b) for p,b in candidate.items()}
+    prior_actual = dict(actual, **{'product.php':pre_contact_product(runtime_candidate['product.php'])})
     try:
-        for variant, source in [('candidate', actual), *visual_controls.items()]:
+        for variant, source in [('candidate', actual), *visual_controls.items(), ('cta-prior',prior_actual)]:
             for path, data in source.items():
                 (site / path).write_bytes(data)
             # SQLite backup API handles journal/WAL state; never copy only a live main DB.
@@ -879,7 +966,9 @@ def run_heading_variants(root, site, origin, assets, output):
             log_offset=php_log.stat().st_size
             cache_history=site.parent/'php-runtime.jsonl'
             cache_offset=cache_history.stat().st_size
-            result = subprocess.run(['node', str(suite/'heading.cjs'), origin, str(assets), str(directory)], check=False)
+            command=['node',str(suite/'heading.cjs'),origin,str(assets),str(directory)]
+            if variant == 'cta-prior': command.append('cta-prior')
+            result = subprocess.run(command,check=False)
             cache_bytes=cache_history.read_bytes()[cache_offset:]
             (directory/'php-runtime.jsonl').write_bytes(cache_bytes)
             cache_receipts=[json.loads(line) for line in cache_bytes.splitlines()]
@@ -899,6 +988,7 @@ def run_heading_variants(root, site, origin, assets, output):
             (site/path).write_bytes(data)
         verify_candidate(manifest, {p: (site/p).read_bytes() for p in EXPECTED_PATHS})
     failures += evaluate_reports(reports)
+    failures += evaluate_contact_causal(reports.get('cta-prior',{}),reports.get('candidate',{}))
     (heading_output/'acceptance.json').write_text(json.dumps({**identity, 'passed':not failures,
         'failures':failures, 'expected_negative_controls':VARIANTS[1:],
         'candidate_restored':True}, indent=2)+'\n')
