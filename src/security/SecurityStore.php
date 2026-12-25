@@ -112,9 +112,34 @@ final class SecurityStore
                 }
             }
         }
-        $this->run("INSERT OR IGNORE INTO security_meta VALUES ('secret', ?)", [bin2hex(random_bytes(32))]);
-        $this->run("INSERT OR IGNORE INTO security_meta VALUES ('active','0')");
-        $this->secret = $this->run("SELECT value FROM security_meta WHERE name='secret'")->fetchColumn();
+        // Initialized requests need a read, not redundant writes contending with
+        // the actual rate-budget transaction. Missing rows still require storage.
+        $metadata = $this->readMetadata();
+        if (!isset($metadata['secret'], $metadata['active'])) {
+            if (!isset($metadata['secret'])) {
+                $this->run("INSERT OR IGNORE INTO security_meta VALUES ('secret', ?)", [bin2hex(random_bytes(32))]);
+            }
+            if (!isset($metadata['active'])) {
+                $this->run("INSERT OR IGNORE INTO security_meta VALUES ('active','0')");
+            }
+            $metadata = $this->readMetadata();
+        }
+        if (!isset($metadata['secret'], $metadata['active'])) {
+            throw new \RuntimeException('Invalid security metadata.');
+        }
+        $this->secret = $metadata['secret'];
+    }
+
+    private function readMetadata(): array
+    {
+        $metadata = $this->run("SELECT name,value FROM security_meta WHERE name IN ('secret','active')")
+            ->fetchAll(\PDO::FETCH_KEY_PAIR);
+        if ((array_key_exists('secret', $metadata) && (!is_string($metadata['secret'])
+                || preg_match('/\A[0-9a-fA-F]{64}\z/', $metadata['secret']) !== 1))
+            || (array_key_exists('active', $metadata) && !in_array($metadata['active'], ['0','1'], true))) {
+            throw new \RuntimeException('Invalid security metadata.');
+        }
+        return $metadata;
     }
 
     public function run(string $sql, array $args = []): \PDOStatement
