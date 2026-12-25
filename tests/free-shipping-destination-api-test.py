@@ -45,7 +45,11 @@ class ShippingRateService {
 class ErrorMonitor {const AREA_SHIPPING='shipping'; function __construct($db){} function record(...$args){$GLOBALS['trace']['errors']++;} function recordThrowable(...$args){$GLOBALS['trace']['errors']++;}}
 """,
  'src/payments/ApplePayContext.php': """<?php namespace FAS\\Payments;
-class ApplePayContext { static function rememberShipping($input,$rates,$snapshot){$GLOBALS['trace']['quotes']++; return 'synthetic-quote';} }
+require_once __DIR__.'/FixtureRealApplePayContext.php';
+class ApplePayContext {
+ static function cart(array $items){return FixtureRealApplePayContext::cart($items);}
+ static function rememberShipping($input,$rates,$snapshot){$GLOBALS['trace']['quotes']++; return 'synthetic-quote';}
+}
 """,
  'includes/security.php': """<?php
 function fas_security_guard(...$args){$GLOBALS['trace']['security_calls']++;}
@@ -88,6 +92,12 @@ with tempfile.TemporaryDirectory(prefix='fas-destination-api-') as tmp:
     for rel, content in stubs.items():
         target=site/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_text(content)
     shutil.copyfile(RULES,site/'src/utils/ShippingRules.php')
+    # Keep the actual canonical validator; only quote persistence is inert.
+    canonical_source=(ROOT/'src/payments/ApplePayContext.php').read_text()
+    declaration='final class ApplePayContext'
+    assert canonical_source.count(declaration)==1
+    (site/'src/payments/FixtureRealApplePayContext.php').write_text(
+        canonical_source.replace(declaration,'final class FixtureRealApplePayContext',1))
     (site/'run.php').write_text('''<?php
 $GLOBALS['fixture']=json_decode(file_get_contents(__DIR__.'/case.json'),true,512,JSON_THROW_ON_ERROR);
 $GLOBALS['trace']=['provider_calls'=>[],'warehouse_calls'=>0,'errors'=>0,'quotes'=>0,'security_calls'=>0];

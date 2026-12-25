@@ -349,6 +349,39 @@ try:
                           {"items":mixedCart["items"],"address":{"city":"Test City","state":"CA","zip":"90210"}})[2]
     check(mixedEstimate["success"] and mixedEstimate["lowest_rate"]["total_charge"]==9,
           "Mixed pre-checkout estimate checks that a full-cart direct service exists")
+    # Canonical input errors must be rejected before even the mocked provider.
+    (BASE/"legacy-mode").touch()
+    legacy_marker=BASE/"legacy-called"
+    try:
+        for route in ["shipping-rates.php","shipping-estimate.php"]:
+            invalid=[
+                [{"id":[1],"quantity":1}], [{"id":True,"quantity":1}],
+                [{"id":1.5,"quantity":1}], [{"id":"1junk","quantity":1}],
+                [{"id":1,"quantity":True}], [{"id":1,"quantity":1.5}],
+                [{"id":1,"quantity":999},{"product_id":"1","quantity":1}],
+            ]
+            if route=="shipping-rates.php":
+                invalid.append([{"id":1}])
+            for items in invalid:
+                legacy_marker.unlink(missing_ok=True)
+                before_provider=len(calls())
+                rejected=request("/api/"+route,{**cart,"items":items})
+                check(rejected[0]==400 and rejected[2].get("success") is False,
+                      "Malformed cart rejected before quoting: "+route+" "+repr(items))
+                check(not legacy_marker.exists() and len(calls())==before_provider,
+                      "Malformed cart never reaches either mocked provider: "+route)
+            # Retain canonical alias/string compatibility and bounded duplicate quantities.
+            legacy_marker.unlink(missing_ok=True)
+            valid=request("/api/"+route,{**cart,"items":[{"id":"1","quantity":"1"},{"product_id":1,"quantity":2}]})
+            check(valid[0]==200 and valid[2].get("success") is True and legacy_marker.exists(),
+                  "Valid string/alias and duplicate aggregate quote preserved: "+route)
+            if route=="shipping-estimate.php":
+                legacy_marker.unlink(missing_ok=True)
+                default_estimate=request("/api/"+route,{**cart,"items":[{"id":1}]})
+                check(default_estimate[0]==200 and default_estimate[2].get("success") is True
+                      and legacy_marker.exists(),"Estimate still defaults omitted quantity to one")
+    finally:
+        (BASE/"legacy-mode").unlink()
     for route in ["shipping-rates.php","shipping-estimate.php"]:
         check(request("/api/"+route,{**cart,"items":[{"id":1,"quantity":0}]})[0]==400,"Invalid quantity rejected before carrier work: "+route)
         check(request("/api/"+route,{**cart,"items":cart["items"]*101})[0]==400,"Cart expansion bounded before carrier work: "+route)

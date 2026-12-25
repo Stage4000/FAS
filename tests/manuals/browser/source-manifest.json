@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "c2078ed47ca64e913758c96d568a9ca19dd4bd99",
+    ".github/workflows/manual-reader-browser.yml": "c56cb47bf7e20177aee0a719a1c7339e09db1449",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -347,12 +347,12 @@
     "tests/manuals/reader-search-focus-test.cjs": "f2182c97697dc37a116f5ffa08205ac612d3017b",
     ".github/workflows/admin-product-acceptance.yml": "574c6bf56dd35bbbd0ace2b685a519d3c27a5956",
     ".github/workflows/keyboard-browser.yml": "f54de9d9bc8cc359a6e2282239b7443f66235a1d",
-    "tests/admin-product-browser/run.py": "1fffde2f57c792adedca0a142b810f94925b2739",
+    "tests/admin-product-browser/run.py": "0b691d77bbd5cbd6be8394564cc7e62e5989139c",
     "tests/keyboard-browser/heading_runner.py": "ff4403396ab45a02da10b7b14a9a76821377501e",
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "cc6c417530f97eb764eadd9968760c3fc4a180e4",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "acd1c172338e9bad46d2aced7239721016c62b1e",
+    "tests/manuals/browser/reviewed_repository.py": "9b2de7b4b789c3da23c01e04953e7fd9350d6f57",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -492,7 +492,7 @@
     "api/googlepay.php": "10fca849b71aaf65220f7ea0929a2ddc171849b6",
     "api/process-order.php": "e7211a9f8fdee81e9dff01a77dcbd83005ec32d5",
     "api/product-check.php": "0ada0f612822d81dab30acb94083f7ca2ebb5550",
-    "api/shipping-rates.php": "f8f3087e0df83ffc5a933ba2c343a7a15991acaf",
+    "api/shipping-rates.php": "811cbf9569f7c3acb9214dbd3024b3a0464ede41",
     "cart.php": "1e3081e4aed0d637f62922354538d1901a51c94f",
     "includes/checkout-diagnostics.php": "1becabf9bd0007c12020dd0f4b4c8970d51db766",
     "includes/sale-helper.php": "1fe194007d10d865231271d844c2dceafc40f2bd",
@@ -506,7 +506,7 @@
     "tests/checkout-forget-lifecycle-test.cjs": "e6eb439c6cfafe12344813a1ed4636f7814d59d5",
     "tests/checkout-order-start-test.cjs": "6ba85607d6a56d75c74cc84127bbd15754a0ce33",
     "tests/checkout-sitewide-sale-test.php": "2380022937c713f6b84420c1a8910a4357b9f4a8",
-    "tests/free-shipping-destination-api-test.py": "9e45e8336a7b005cf190a1d00412cca5f8b757d0",
+    "tests/free-shipping-destination-api-test.py": "37b95da0870e154020b4473d04075f2add842e46",
     "tests/paypal-client-test.cjs": "a788a8579854495ace7408efb334c84394ce4cbc",
     "tests/product-gallery-identity-test.py": "389102970734d9df2731442b74ec76ed57b565f5",
     "tests/keyboard-browser/storage_identity.py": "8abc10d55094aa8edf196f7a8217b2c308267b50",
@@ -526,7 +526,9 @@
     ".htaccess": "cb49058bbd78656f9d11f7447fcf38f8cb6d91a7",
     "src/integrations/EasyShipAPI.php": "2ee418ba519507ea97db087b5f039da53ed623a1",
     "tests/easyship-log-privacy-test.py": "4894489a6da583a7cfa724f541f116dc54d4f44d",
-    "docs/ebay-trading-api-migration-preflight.md": "98f54fe4b792c60c9503a3388c616d7adedcbc17"
+    "docs/ebay-trading-api-migration-preflight.md": "98f54fe4b792c60c9503a3388c616d7adedcbc17",
+    "api/shipping-estimate.php": "b6be3015a50596d823fc839965d01e4782c2a0e3",
+    "tests/shipping-http-test.py": "754459847a4260599e8c68ce784c1abe328a069a"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1214,6 +1216,7 @@
     ".htaccess": "M",
     "src/integrations/EasyShipAPI.php": "M",
     "tests/easyship-log-privacy-test.py": "A",
-    "docs/ebay-trading-api-migration-preflight.md": "A"
+    "docs/ebay-trading-api-migration-preflight.md": "A",
+    "tests/shipping-http-test.py": "M"
   }
 }
