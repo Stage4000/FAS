@@ -550,7 +550,8 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-2 mb-4">
             <div>
                 <p class="text-danger text-uppercase fw-semibold small mb-1">Related Inventory</p>
-                <h2 class="h3 mb-0">Popular Parts Shoppers Also View</h2>
+                <h2 class="h3 mb-0">Other available parts</h2>
+                <p class="small text-muted mb-0 mt-2">Suggestions use listed identifiers or catalog categories when available, not confirmed vehicle fitment.</p>
             </div>
             <a href="/products" class="btn btn-outline-danger">Browse All Parts</a>
         </div>

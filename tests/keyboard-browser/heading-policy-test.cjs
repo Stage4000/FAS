@@ -35,7 +35,7 @@ console.log(JSON.stringify({checks,passed:true,scope:'pure request policy only'}
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const source=fs.readFileSync(__dirname+'/heading.cjs','utf8');
-const observeSource=source.slice(source.indexOf('function observe(surface)'),source.indexOf('\n(async()=>'));
+const observeSource=source.slice(source.indexOf('function observe({surface,relatedHeading})'),source.indexOf('\n(async()=>'));
 let checks=0;
 function run(surface,restore=[],missing=null,attribute=null,omit=null){
  const make=(text,tag='H2',code=null)=>({textContent:text,tagName:tag,code,
@@ -68,7 +68,7 @@ function run(surface,restore=[],missing=null,attribute=null,omit=null){
   return found.filter(n=>n.code!==missing);
  },querySelector:()=>null,documentElement:{getAttribute:()=> 'light',scrollWidth:390}};
  const ctx={document,Node:{DOCUMENT_POSITION_FOLLOWING:4},innerWidth:390,getComputedStyle:()=>({visibility:'visible',display:'block'})};
- vm.createContext(ctx);return JSON.parse(JSON.stringify(vm.runInContext((omit?observeSource.replace(','+omit,''):observeSource)+';observe('+JSON.stringify(surface)+')',ctx)));
+ vm.createContext(ctx);return JSON.parse(JSON.stringify(vm.runInContext((omit?observeSource.replace(','+omit,''):observeSource)+';observe('+JSON.stringify({surface,relatedHeading:'Popular Parts Shoppers Also View'})+')',ctx)));
 }
 const codes=['CART_EMPTY_STATUS','CART_SUMMARY','CART_SHIPPING','CART_PAYMENT_LABEL','CART_ITEM','SELLER_IDENTITY'];
 const residualFailures=r=>r.assertions.filter(a=>!a.ok&&codes.includes(a.code)).map(a=>a.code);

@@ -188,69 +188,102 @@ function fasBestSellingProducts(\PDO $db, Product $productModel, int $limit = 8,
     return array_slice($products, 0, $limit);
 }
 
+/** Known source identifiers are not a guarantee of vehicle fitment. */
+function fasRelatedSourceIdentifiers(array $product): array
+{
+    $identifiers = \FAS\Utils\ProductIdentifierOutput::forProduct(
+        $product, (string)($product['manufacturer'] ?? ''), (string)($product['model'] ?? '')
+    );
+    $normalize = static function (string $value): string {
+        $value = strtolower(trim($value));
+        return in_array($value, ['', 'n/a', 'na', 'unknown', 'none', 'not applicable', 'does not apply'], true) ? '' : $value;
+    };
+    return [$normalize($identifiers['brand']), $normalize($identifiers['mpn'])];
+}
+
 function fasRelatedMerchandisingProducts(\PDO $db, Product $productModel, array $product, int $limit = 4): array
 {
+    if ($limit <= 0) {
+        return [];
+    }
     $currentId = (int)($product['id'] ?? 0);
-    $category = fasProductCategoryLabel($product);
-    $reviewed = \FAS\Utils\ReviewedProductFacts::identifiers($product);
-    $manufacturer = trim((string)($reviewed['brand'] ?? $product['manufacturer'] ?? ''));
-    $model = trim((string)($reviewed['mpn'] ?? $product['model'] ?? ''));
-    $searchText = strtolower(Seo::cleanText(implode(' ', [
-        $product['name'] ?? '',
-        $product['sku'] ?? '',
-        $product['description'] ?? '',
-        $category,
-        $manufacturer,
-        $model,
-    ])));
-    $ranked = fasAnalyticsRankedProducts($db, $productModel, $limit * 5, [$currentId]);
-    $scored = [];
-
-    foreach ($ranked as $candidate) {
-    $candidateCategory = fasProductCategoryLabel($candidate);
-    $candidateReviewed = \FAS\Utils\ReviewedProductFacts::identifiers($candidate);
-    $candidateManufacturer = trim((string)($candidateReviewed['brand'] ?? $candidate['manufacturer'] ?? ''));
-    $candidateModel = trim((string)($candidateReviewed['mpn'] ?? $candidate['model'] ?? ''));
-    $candidateText = strtolower(Seo::cleanText(implode(' ', [
-        $candidate['name'] ?? '',
-        $candidate['sku'] ?? '',
-        $candidate['description'] ?? '',
-        $candidateCategory,
-        $candidateManufacturer,
-        $candidateModel,
-    ])));
-    $score = 0;
-
-    if ($manufacturer !== '' && strcasecmp($candidateManufacturer, $manufacturer) === 0) {
-    $score += 35;
+    [$manufacturer, $model] = fasRelatedSourceIdentifiers($product);
+    $manufacturerSql = \FAS\Utils\ReviewedProductFacts::identifierSql('manufacturer');
+    $modelSql = \FAS\Utils\ReviewedProductFacts::identifierSql('model');
+    $tiers = [];
+    // Look up exact source identity across the active catalog, not only a
+    // small recency/popularity sample. A held identifier cannot claim a match.
+    if ($manufacturer !== '' && $model !== '') {
+        $tiers[] = [
+            "LOWER(TRIM({$manufacturerSql})) = ? AND LOWER(TRIM({$modelSql})) = ?",
+            [$manufacturer, $model],
+            static function (array $candidate) use ($manufacturer, $model): bool {
+                return fasRelatedSourceIdentifiers($candidate) === [$manufacturer, $model];
+            },
+        ];
     }
-    if ($model !== '' && strcasecmp($candidateModel, $model) === 0) {
-    $score += 40;
+    // Match complete category ancestry by stored identifiers, deepest first.
+    $categoryConditions = [];
+    $categoryParams = [];
+    $categoryTiers = [];
+    foreach ([1, 2, 3] as $level) {
+        $id = filter_var($product['ebay_store_cat'.$level.'_id'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+        if ($id === false) {
+            break;
+        }
+        $categoryConditions[] = 'ebay_store_cat'.$level.'_id = ?';
+        $categoryParams[] = $id;
+        $categoryTiers[] = [implode(' AND ', $categoryConditions), $categoryParams, null];
     }
-    if ($category !== '' && strcasecmp($candidateCategory, $category) === 0) {
-    $score += 25;
+    $tiers = array_merge($tiers, array_reverse($categoryTiers));
+    if ($manufacturer !== '') {
+        $tiers[] = [
+            "LOWER(TRIM({$manufacturerSql})) = ?", [$manufacturer],
+            static function (array $candidate) use ($manufacturer): bool {
+                return fasRelatedSourceIdentifiers($candidate)[0] === $manufacturer;
+            },
+        ];
     }
-    foreach (preg_split('/\s+/', $searchText, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $token) {
-    if (strlen($token) >= 4 && strpos($candidateText, $token) !== false) {
-    $score += 3;
+    // A broader remainder is explicitly other available stock, not a
+    // compatibility claim or a shopper co-view claim.
+    $tiers[] = ['1 = 1', [], null];
+    $selected = [];
+    $selectedIds = [];
+    foreach ($tiers as [$predicate, $params, $match]) {
+        $exclude = array_merge([$currentId], array_column($selected, 'id'));
+        $excludeSql = implode(',', array_fill(0, count($exclude), '?'));
+        // Keep the fallback memory bounded even for a large catalog; skip
+        // malformed explicit prices without hiding a later valid match.
+        $batchSize = 50;
+        for ($offset = 0; ; $offset += $batchSize) {
+            $statement = $db->prepare("SELECT * FROM products
+                WHERE is_active = 1 AND show_on_website = 1 AND quantity > 0
+                AND id NOT IN ({$excludeSql}) AND ({$predicate})
+                ORDER BY created_at DESC, id ASC LIMIT {$batchSize} OFFSET {$offset}");
+            $statement->execute(array_merge($exclude, $params));
+            $read = 0;
+            try {
+                while ($candidate = $statement->fetch(\PDO::FETCH_ASSOC)) {
+                    $read++;
+                    $candidateId = (int)$candidate['id'];
+                    if (isset($selectedIds[$candidateId]) || (int)($candidate['quantity'] ?? 0) <= 0
+                        || ($match !== null && !$match($candidate))
+                        || fasProductDisplayPrice($candidate) === null) {
+                        continue;
+                    }
+                    $selected[] = $candidate;
+                    $selectedIds[$candidateId] = true;
+                    if (count($selected) >= $limit) {
+                        return $selected;
+                    }
+                }
+            } finally {
+                $statement->closeCursor();
+            }
+            if ($read < $batchSize) {
+                break;
+            }
+        }
     }
-    }
-
-    if ($score > 0) {
-    $candidate['_related_score'] = $score;
-    $scored[] = $candidate;
-    }
-    }
-
-    usort($scored, function ($a, $b) {
-    return ($b['_related_score'] ?? 0) <=> ($a['_related_score'] ?? 0);
-    });
-    $related = array_slice($scored, 0, $limit);
-
-    if (count($related) < $limit) {
-    $fallbackExclude = array_merge([$currentId], array_column($related, 'id'));
-        $related = array_merge($related, $productModel->getRelatedVisible($product, $limit - count($related), $fallbackExclude));
-    }
-
-    return array_slice($related, 0, $limit);
+    return $selected;
 }

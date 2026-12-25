@@ -10,7 +10,8 @@ const [origin, assetsArg, outputArg, mode='full'] = process.argv.slice(2);
 assert(origin && assetsArg && outputArg);
 assert.equal(new URL(origin).hostname, '127.0.0.1');
 const assets = path.resolve(assetsArg), output = path.resolve(outputArg);
-assert(mode==='full'||(mode==='cta-prior'&&path.basename(output)==='cta-prior'),'reviewed heading browser mode');
+assert(mode==='full'||(['cta-prior','related-prior'].includes(mode)&&path.basename(output)===mode),'reviewed heading browser mode');
+const relatedHeading=mode==='related-prior'?'Popular Parts Shoppers Also View':'Other available parts';
 const manifest = JSON.parse(fs.readFileSync(path.join(assets, 'manifest.json')));
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 for (const entry of Object.values(manifest)) assert.equal(digest(fs.readFileSync(path.join(assets, entry.file))), entry.sha256);
@@ -18,7 +19,7 @@ const rows = [], semantic_failures = [], infrastructure_failures = [], gbp_foote
 const GBP_URL = 'https://www.google.com/maps/place/Flip+and+Strip+Parts/data=!4m2!3m1!1s0x0:0xacc822ae250ccdb1';
 const allSurfaces = [['home','/'], ['catalog','/products'], ['empty',`/products?search=${SEARCH_EMPTY}`],
     ['product','/product/1/synthetic-test-part'], ['cart','/cart'], ['cart-populated','/cart']];
-const surfaces = mode==='cta-prior' ? allSurfaces.filter(([surface])=>surface==='product') : allSurfaces;
+const surfaces = mode==='full' ? allSurfaces : allSurfaces.filter(([surface])=>surface==='product');
 
 // Use the real navbar control and native keys, as in the passing navbar suite.
 // Restore the mobile menu before measuring headings; never click the hidden legacy toggle.
@@ -65,7 +66,7 @@ async function setSiteTheme(page, theme, width) {
 }
 
 // Read-only DOM observation. No styles, attributes, handlers, or content are replaced.
-function observe(surface) {
+function observe({surface,relatedHeading}) {
     const headings = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')];
     const normalized = el => el.textContent.replace(/\s+/g, ' ').trim();
     const assertions = [];
@@ -124,7 +125,7 @@ function observe(surface) {
     }
     if (surface === 'product') {
         for (const text of ['Buy With Confidence','Part Facts','Product Details & Notes']) level(text,2,'PRODUCT_SECTION');
-        calls.related=shared('Popular Parts Shoppers Also View','SHARED_PARENT');
+        calls.related=shared(relatedHeading,'SHARED_PARENT');
     }
     if (surface === 'cart') {
         const parent=level('Popular Parts Shoppers Are Viewing',2,'CART_PARENT');
@@ -173,7 +174,14 @@ function observe(surface) {
         return {visible:exposed(el),href:el.getAttribute('href'),marginTop:parseFloat(s.marginTop),marginBottom:parseFloat(s.marginBottom),
             rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}};
     });
-    return {assertions,calls,visual,listingCTA,theme:document.documentElement.getAttribute('data-theme')||'light',
+    const bounds=el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}};
+    const relatedLabel=surface==='product'?byText(relatedHeading)[0]:null;
+    const relatedSection=relatedLabel?.closest('section');
+    const relatedHelp=relatedSection?[...relatedSection.querySelectorAll('p')].find(el=>normalized(el).includes('not confirmed vehicle fitment.')):null;
+    const relatedInventory=relatedSection?{label:normalized(relatedLabel),section:bounds(relatedSection),
+        help:relatedHelp?{text:normalized(relatedHelp),rect:bounds(relatedHelp),visible:exposed(relatedHelp),marginTop:parseFloat(getComputedStyle(relatedHelp).marginTop),marginBottom:parseFloat(getComputedStyle(relatedHelp).marginBottom)}:null,
+        cards:[...relatedSection.querySelectorAll('.card-title.text-truncate')].map(el=>({text:normalized(el),id:el.closest('.card')?.querySelector('[data-id]')?.getAttribute('data-id')}))}:null;
+    return {assertions,calls,visual,listingCTA,relatedInventory,theme:document.documentElement.getAttribute('data-theme')||'light',
         overflow:document.documentElement.scrollWidth > innerWidth+1};
 }
 
@@ -215,7 +223,7 @@ function observe(surface) {
                 async function collect(label){
                     await page.evaluate(()=>document.fonts.ready);
                     await page.waitForTimeout(400); // Allow real theme/heading transitions to settle.
-                    const observation=await page.evaluate(observe,label);
+                    const observation=await page.evaluate(observe,{surface:label,relatedHeading});
                     assert.equal(observation.theme,theme,'actual site theme');
                     assert(!observation.overflow,'no horizontal overflow');
                     assert(!/(?:Fatal error|Warning|Notice|Deprecated):/.test(await page.locator('body').innerText()),'no PHP diagnostics');

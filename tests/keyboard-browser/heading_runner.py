@@ -898,6 +898,134 @@ def evaluate_contact_causal(prior, candidate):
     return failures
 
 
+# Exact related-selection and heading/copy transitions for the matched
+# historical geometry layer. Keep historical card rendering/tag differences.
+RELATED_PRODUCT_CURRENT_SHA256 = 'a0f6b017659648986d37b05b1c14509d96d99f5aaf74d35b844a4aebae073b0a'
+RELATED_WITHOUT_CTA_SHA256 = 'de2348e793d339f1b2a00b672c04074184ce108a72f1048094853ef53183ec16'
+BROWSER_RELATED_COMPARISON_HASHES = {
+    'baseline': ('7eefe893a78c53e683aba8d966f0fea1a4f652caedebe5d1d20b330465549038','bfd52e54e1f610a558b8ee279a3c94057aed31edbf2be88d76989e05749cc1cb',
+                 '8767cba3dfe0be6e4968094e52427e359c44bc85b0407a9423623154e7080113','2df51082ccba3c32acdbd27d5486cc2ccd41ae185d63edfb35c7605945bcbc98'),
+    'cart-parent-restored': ('6bcaec837c6279478bc98af3ae835bb9a499991d3e2b0247724b2a4089d296bf','5d7dd867357636f422bf7e3dbc12e0e0ad95b484a2c6a76f24c19ba538564e8b',
+                             '860f407a9688a6f31b86de3975192497c83e64f436a035c3d30ed17eaebb138a','ead65b0ccc0434455ff614e95ae33ec2d7e674b58139592cafd6418901b7b8fd'),
+    'residual-restored': ('6bcaec837c6279478bc98af3ae835bb9a499991d3e2b0247724b2a4089d296bf','5d7dd867357636f422bf7e3dbc12e0e0ad95b484a2c6a76f24c19ba538564e8b',
+                          '860f407a9688a6f31b86de3975192497c83e64f436a035c3d30ed17eaebb138a','ead65b0ccc0434455ff614e95ae33ec2d7e674b58139592cafd6418901b7b8fd'),
+}
+
+def related_product_block():
+    before,blocks=shipping_identity.PRODUCT_PRESENTATION_PINS[RELATED_PRODUCT_CURRENT_SHA256]
+    if before!=CONTACT_CTA_RUNTIME_SHA256 or len(blocks)!=1:
+        raise ValueError('Exact related product presentation transition required')
+    return blocks[0]
+
+def related_prior_product(product):
+    if sha256(product)!=RELATED_PRODUCT_CURRENT_SHA256:
+        raise ValueError('Exact current related product required')
+    current,prior=related_product_block()
+    if product.count(current)!=1:
+        raise ValueError('Exact related heading/copy context required')
+    restored=product.replace(current,prior,1)
+    if sha256(restored)!=CONTACT_CTA_RUNTIME_SHA256:
+        raise ValueError('Exact prior related product required')
+    return restored
+
+def related_product_without_cta(product):
+    # Preserve the new related selection/copy on BOTH faces of the existing CTA
+    # causal comparison. Prove the two exact independent changes commute.
+    old=related_prior_product(product)
+    prior_without_cta=pre_contact_product(old)
+    current,prior=contact_cta_block()
+    if product.count(current)!=1:
+        raise ValueError('Exact current CTA context required with related copy')
+    no_cta=product.replace(current,prior,1)
+    related,related_prior=related_product_block()
+    if (sha256(no_cta)!=RELATED_WITHOUT_CTA_SHA256 or no_cta.count(related)!=1
+            or no_cta.replace(related,related_prior,1)!=prior_without_cta):
+        raise ValueError('Exact related product without CTA required')
+    return no_cta
+
+def browser_related_inventory(variant,source,runtime_product,runtime_merchandising):
+    related_prior_product(runtime_product)
+    shipping_identity.restore_pre_related_merchandising(runtime_merchandising)
+    p_before,p_after,m_before,m_after=BROWSER_RELATED_COMPARISON_HASHES[variant]
+    product=source['product.php'];merch=source['includes/product-merchandising.php']
+    if sha256(product)!=p_before or sha256(merch)!=m_before:
+        raise ValueError('Exact historical related comparison sources required: '+variant)
+    current,prior=related_product_block()
+    if product.count(prior)!=1 or current in product or runtime_product.count(current)!=1:
+        raise ValueError('Exact historical related paragraph context required')
+    product=product.replace(prior,current,1)
+    # Only the canonical availability-price helper needed by the new selector,
+    # not later card rendering or heading changes from the pricing transition.
+    helper,helper_prior=shipping_identity.CATALOG_PRICING_PINS['includes/product-merchandising.php'][2][0]
+    if (b'function fasProductDisplayPrice(' not in helper or merch.count(helper_prior)!=1
+            or helper in merch or runtime_merchandising.count(helper)!=1):
+        raise ValueError('Exact canonical price helper context required')
+    merch=merch.replace(helper_prior,helper,1)
+    selected,selected_prior=shipping_identity.RELATED_MERCHANDISING_BLOCK
+    if merch.count(selected_prior)!=1 or selected in merch or runtime_merchandising.count(selected)!=1:
+        raise ValueError('Exact historical related selector context required')
+    merch=merch.replace(selected_prior,selected,1)
+    if sha256(product)!=p_after or sha256(merch)!=m_after:
+        raise ValueError('Exact related comparison postimages required')
+    return dict(source,**{'product.php':product,'includes/product-merchandising.php':merch})
+
+def evaluate_related_causal(prior,candidate):
+    # Separate actual before/after evidence: only explicitly reviewed label,
+    # helper and seeded available recommendation identities may differ.
+    expected={k for k in EXPECTED_KEYS if k.startswith('product-')}
+    if prior.get('infrastructure_failures') or prior.get('semantic_failures'):
+        return ['Related prior actual product fixture failed']
+    left={r['key']:r for r in prior.get('rows',[])}
+    right={r['key']:r for r in candidate.get('rows',[]) if r['key'].startswith('product-')}
+    if set(left)!=expected or set(right)!=expected or len(prior.get('rows',[]))!=len(expected):
+        return ['Related comparison view identity mismatch']
+    errors=[]
+    old_label='Popular Parts Shoppers Also View';new_label='Other available parts'
+    old_names=['Synthetic test part 10','Synthetic test part 11','Synthetic test part 12']
+    new_names=['Synthetic test part 02','Synthetic test part 03','Synthetic test part 04']
+    help_text='Suggestions use listed identifiers or catalog categories when available, not confirmed vehicle fitment.'
+    for key in sorted(expected):
+        a,b=left[key],right[key];old=a.get('relatedInventory');new=b.get('relatedInventory')
+        if not old or not new or a.get('overflow') or b.get('overflow') or a.get('listingCTA')!=b.get('listingCTA') or len(a.get('listingCTA',[]))!=1:
+            errors.append(key+': related layout/CTA state mismatch');continue
+        if old.get('label')!=old_label or new.get('label')!=new_label or old.get('help') is not None:
+            errors.append(key+': related label mismatch');continue
+        if ([c['id'] for c in old['cards']]!=['10','11','12'] or [c['text'] for c in old['cards']]!=old_names
+                or [c['id'] for c in new['cards']]!=['2','3','4'] or [c['text'] for c in new['cards']]!=new_names):
+            errors.append(key+': related seeded product identity mismatch');continue
+        help=new.get('help')
+        if not help or not help['visible'] or help['text']!=help_text:
+            errors.append(key+': related qualification missing');continue
+        offset=help['rect']['height']+help['marginTop']+help['marginBottom']
+        if offset<=0 or any(abs(old['section'][k]-new['section'][k])>1 for k in ('x','y','width')) or abs(new['section']['height']-old['section']['height']-offset)>1:
+            errors.append(key+': related section offset mismatch')
+        if len(a['visual'])!=len(b['visual']):
+            errors.append(key+': related heading count mismatch');continue
+        upstream=downstream=label_count=card_count=0
+        for i,(x,y) in enumerate(zip(a['visual'],b['visual'])):
+            old_text,new_text=x['text'],y['text']
+            is_label=old_text==old_label
+            is_card=old_text in old_names
+            expected_text=new_label if is_label else (new_names[old_names.index(old_text)] if is_card else old_text)
+            if new_text!=expected_text or {k:v for k,v in x.items() if k not in ('rect','text')}!={k:v for k,v in y.items() if k not in ('rect','text')}:
+                errors.append(f'{key}:{i}: unrelated heading content/style/visibility/tag changed')
+            expected_width=(191 if '1440' in key else 0) if is_label else 0
+            if (abs(y['rect']['width']-x['rect']['width']-expected_width)>1
+                    or any(abs(y['rect'][k]-x['rect'][k])>1 for k in ('x','height'))):
+                errors.append(f'{key}:{i}: unrelated nonvertical geometry changed')
+            if is_label: label_count+=1
+            if is_card: card_count+=1
+            if y['rect']['y']>help['rect']['y']+help['rect']['height']:
+                downstream+=1;expected_shift=offset
+            else:
+                upstream+=1;expected_shift=0
+            if abs(y['rect']['y']-x['rect']['y']-expected_shift)>1:
+                errors.append(f'{key}:{i}: unrelated vertical geometry changed')
+        if label_count!=1 or card_count!=3 or not upstream or not downstream:
+            errors.append(key+': related causal targets incomplete')
+    return errors
+
+
 def run_heading_variants(root, site, origin, assets, output):
     suite = root / 'tests/keyboard-browser'
     manifest = json.loads((suite / 'heading-sources.json').read_text())
@@ -916,8 +1044,11 @@ def run_heading_variants(root, site, origin, assets, output):
     visual_controls = {v: browser_manuals_link(v, source, runtime_candidate['includes/footer.php']) for v, source in browser_controls.items()}
     visual_controls = {v: browser_checkout_cart(v, source, runtime_candidate['cart.php'])
                        for v, source in visual_controls.items()}
-    visual_controls = {v: browser_listing_contact(v, source, runtime_candidate['product.php'])
-                       for v, source in visual_controls.items()}
+    visual_controls = {v:browser_listing_contact(v,source,related_prior_product(runtime_candidate['product.php']))
+                       for v,source in visual_controls.items()}
+    contact_controls = visual_controls
+    visual_controls = {v:browser_related_inventory(v,source,runtime_candidate['product.php'],runtime_candidate['includes/product-merchandising.php'])
+                       for v,source in visual_controls.items()}
     heading_output = output / 'headings'
     heading_output.mkdir()
     reports = {}; failures = []
@@ -939,8 +1070,11 @@ def run_heading_variants(root, site, origin, assets, output):
                 'form_readiness_sha256': {v: {p: sha256(source[p]) for p in FORM_READINESS_ANCHORS}
                                           for v, source in browser_controls.items()},
                 'cart_price_comparison_sha256': {v: sha256(source['cart.php']) for v, source in visual_controls.items()},
-                'contact_cta_comparison_sha256': {v:sha256(source['product.php']) for v,source in visual_controls.items()},
-                'contact_cta_prior_runtime_sha256': sha256(pre_contact_product(runtime_candidate['product.php'])),
+                'contact_cta_comparison_sha256': {v:sha256(source['product.php']) for v,source in contact_controls.items()},
+                'contact_cta_prior_runtime_sha256': sha256(related_product_without_cta(runtime_candidate['product.php'])),
+                'related_prior_runtime_sha256': {'product.php':sha256(related_prior_product(runtime_candidate['product.php'])),
+                    'includes/product-merchandising.php':sha256(shipping_identity.restore_pre_related_merchandising(runtime_candidate['includes/product-merchandising.php']))},
+                'related_comparison_sha256': {v:{p:sha256(source[p]) for p in ('product.php','includes/product-merchandising.php')} for v,source in visual_controls.items()},
                 'manuals_link_comparison_sha256': {v: sha256(source['includes/footer.php']) for v, source in visual_controls.items()},
                 'synthetic_seed_sha256': sha256(seed),
                 'checkout':verify_checkout(root),
@@ -952,9 +1086,11 @@ def run_heading_variants(root, site, origin, assets, output):
                 'state_reset':'Identical inventory via SQLite backup; fresh synthetic security/growth stores and isolated PHP sessions for each variant; no active browser between variants.',
                 'scope': 'synthetic local PHP rendering only; no deployment/provider acceptance'}
     actual = {p:(runtime_candidate[p] if p in shipping_identity.LATER_HEADING_BYTES else b) for p,b in candidate.items()}
-    prior_actual = dict(actual, **{'product.php':pre_contact_product(runtime_candidate['product.php'])})
+    prior_actual = dict(actual, **{'product.php':related_product_without_cta(runtime_candidate['product.php'])})
+    related_prior = dict(actual,**{'product.php':related_prior_product(runtime_candidate['product.php']),
+        'includes/product-merchandising.php':shipping_identity.restore_pre_related_merchandising(runtime_candidate['includes/product-merchandising.php'])})
     try:
-        for variant, source in [('candidate', actual), *visual_controls.items(), ('cta-prior',prior_actual)]:
+        for variant, source in [('candidate', actual), *visual_controls.items(), ('cta-prior',prior_actual), ('related-prior',related_prior)]:
             for path, data in source.items():
                 (site / path).write_bytes(data)
             # SQLite backup API handles journal/WAL state; never copy only a live main DB.
@@ -967,7 +1103,7 @@ def run_heading_variants(root, site, origin, assets, output):
             cache_history=site.parent/'php-runtime.jsonl'
             cache_offset=cache_history.stat().st_size
             command=['node',str(suite/'heading.cjs'),origin,str(assets),str(directory)]
-            if variant == 'cta-prior': command.append('cta-prior')
+            if variant in ('cta-prior','related-prior'): command.append(variant)
             result = subprocess.run(command,check=False)
             cache_bytes=cache_history.read_bytes()[cache_offset:]
             (directory/'php-runtime.jsonl').write_bytes(cache_bytes)
@@ -989,6 +1125,7 @@ def run_heading_variants(root, site, origin, assets, output):
         verify_candidate(manifest, {p: (site/p).read_bytes() for p in EXPECTED_PATHS})
     failures += evaluate_reports(reports)
     failures += evaluate_contact_causal(reports.get('cta-prior',{}),reports.get('candidate',{}))
+    failures += evaluate_related_causal(reports.get('related-prior',{}),reports.get('candidate',{}))
     (heading_output/'acceptance.json').write_text(json.dumps({**identity, 'passed':not failures,
         'failures':failures, 'expected_negative_controls':VARIANTS[1:],
         'candidate_restored':True}, indent=2)+'\n')
