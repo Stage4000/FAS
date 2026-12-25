@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "59378f38c0e2b975e7c590be65fcb8a207907a44",
+    ".github/workflows/manual-reader-browser.yml": "8fb57fb477c80c59b6e1b9207130961f40b9e8b7",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "0be80246b992e4442e911472ce888ab544210d89",
+    "tests/manuals/browser/reviewed_repository.py": "af57a632d848ed3d4171d433a4ae122058852606",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -544,7 +544,9 @@
     "tests/easyship-measurement-baseline-test.py": "8f1adc670422a0beee5d6432b8771f780be7eae4",
     "admin/error-monitor.php": "79183824675b8b99155f18adc448accf50325335",
     "src/utils/ErrorMonitor.php": "e41b51edc28b73284fbfe4b88602e038dc4cdf6d",
-    "tests/manuals/browser/curl-opacity-check.cjs": "b3276cf15971f6be209c9983add36b7dcfadcb03"
+    "tests/manuals/browser/curl-opacity-check.cjs": "b3276cf15971f6be209c9983add36b7dcfadcb03",
+    "src/payments/ApplePayFactory.php": "ddfc738cd5d50cc227b781eba16c0586740351c5",
+    "tests/wallet-override-price-http-test.py": "a569f47413bd38ca97c02b488e57af6ae721800e"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1246,6 +1248,8 @@
     "tests/easyship-measurement-baseline-test.py": "A",
     "admin/error-monitor.php": "M",
     "src/utils/ErrorMonitor.php": "M",
-    "tests/manuals/browser/curl-opacity-check.cjs": "A"
+    "tests/manuals/browser/curl-opacity-check.cjs": "A",
+    "src/payments/ApplePayFactory.php": "M",
+    "tests/wallet-override-price-http-test.py": "A"
   }
 }
