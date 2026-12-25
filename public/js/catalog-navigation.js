@@ -91,3 +91,73 @@ function fasApplyCatalogMetadata(metadata) {
         document.head.appendChild(script);
     });
 }
+
+/* Narrow a long native model list locally, without changing catalog query state. */
+const fasModelFinderStates = new WeakMap();
+
+function fasDetachModelFinder(select) {
+    const state = fasModelFinderStates.get(select);
+    if (!state) return;
+    const selected = select.value;
+    const fragment = document.createDocumentFragment();
+    state.options.forEach(option => fragment.appendChild(option));
+    select.replaceChildren(fragment);
+    select.value = selected;
+    state.wrapper.remove();
+    fasModelFinderStates.delete(select);
+}
+
+function fasAttachModelFinder(select) {
+    if (!select || select.disabled || fasModelFinderStates.has(select)) return;
+    const options = Array.from(select.options);
+    const choices = options.filter(option => option.value !== '');
+    if (choices.length < 12) return;
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'mb-2';
+    const label = document.createElement('label');
+    label.className = 'form-label small fw-semibold mb-1';
+    label.htmlFor = 'modelFilterFinder';
+    label.textContent = 'Find a model or part number';
+    const input = document.createElement('input');
+    input.className = 'form-control form-control-sm';
+    input.type = 'search';
+    input.id = 'modelFilterFinder';
+    input.placeholder = 'Type to narrow the list';
+    input.setAttribute('aria-controls', select.id);
+    input.setAttribute('aria-describedby', 'modelFilterFinderStatus');
+    const status = document.createElement('p');
+    status.id = 'modelFilterFinderStatus';
+    status.className = 'form-text mb-1';
+    status.setAttribute('role', 'status');
+    wrapper.append(label, input, status);
+
+    const normalize = value => value.trim().toLowerCase();
+    const compact = value => normalize(value).replace(/[ -]+/g, '');
+    const catalogLabel = select.parentElement.querySelector('label[for="modelFilter"]');
+    select.parentElement.insertBefore(wrapper, catalogLabel || select);
+    fasModelFinderStates.set(select, {options, wrapper});
+
+    function render() {
+        const selected = select.value;
+        const needle = normalize(input.value);
+        const shortNeedle = compact(input.value);
+        const matches = new Set(choices.filter(option => {
+            const label = normalize(option.textContent);
+            return !needle || label.includes(needle) || (shortNeedle && compact(option.textContent).includes(shortNeedle));
+        }));
+        const fragment = document.createDocumentFragment();
+        const retainedSelection = !!selected && choices.some(option => option.value === selected && !matches.has(option));
+        options.forEach(option => {
+            if (!option.value || option.value === selected || matches.has(option)) {
+                fragment.appendChild(option);
+            }
+        });
+        select.replaceChildren(fragment);
+        select.value = selected; // Never select a search match or trigger navigation.
+        status.textContent = `Showing ${matches.size} of ${choices.length} options.` +
+            (retainedSelection ? ' Your selected option remains visible.' : '');
+    }
+    input.addEventListener('input', render);
+    render();
+}

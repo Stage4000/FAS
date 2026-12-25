@@ -19,11 +19,16 @@ def reject(callback):
  raise AssertionError('Unexpected source was accepted')
 new=candidate['products.php'];catalog_preimage=h.shipping_identity.later_heading_preimage('products.php',new)
 check(catalog_preimage != new)
-check(h.sha256(new)==h.shipping_identity.CATALOG_PRICING_PINS['products.php'][1])
-pre_pricing=h.shipping_identity.restore_pre_catalog_pricing('products.php',new)
+check(h.sha256(new)==h.shipping_identity.MODEL_FINDER_AFTER)
+pre_finder=h.shipping_identity.restore_pre_model_finder(new)
+check(h.sha256(pre_finder)==h.shipping_identity.MODEL_FINDER_BEFORE)
+check(h.sha256(pre_finder)==h.shipping_identity.CATALOG_PRICING_PINS['products.php'][1])
+for invalid in (pre_finder,new+b'changed',new[:-1]):
+ reject(lambda b=invalid:h.shipping_identity.restore_pre_model_finder(b))
+pre_pricing=h.shipping_identity.restore_pre_catalog_pricing('products.php',pre_finder)
 check(h.sha256(pre_pricing)==h.shipping_identity.LATER_HEADING_BYTES['products.php'][1])
 check(h.sha256(pre_pricing)==h.shipping_identity.CATALOG_PRICING_PINS['products.php'][0])
-for invalid in (pre_pricing, new+b'changed', new[:-1]):
+for invalid in (pre_pricing, pre_finder+b'changed', pre_finder[:-1]):
  reject(lambda b=invalid:h.shipping_identity.restore_pre_catalog_pricing('products.php',b))
 check(h.sha256(catalog_preimage)==h.shipping_identity.LATER_HEADING_BYTES['products.php'][0])
 prior=h.restore_pre_notification_form('products.php',catalog_preimage);published=h.restore_pre_zero_search('products.php',prior);old=h.restore_pre_catalog_review(published)

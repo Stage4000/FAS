@@ -196,6 +196,8 @@ require $_SERVER['DOCUMENT_ROOT'].'/404.php';
                     origin, str(args.assets.resolve()), str(output)]).returncode)
                 results.append(subprocess.run(['node', str(ROOT/'tests/keyboard-browser/checkout-price-unavailable.cjs'),
                     origin, str(args.assets.resolve()), str(output)]).returncode)
+                from model_finder_fixture import run as run_model_finder
+                results.append(run_model_finder(ROOT, site, origin, args.assets.resolve(), output))
                 if any(results):
                     raise RuntimeError(f'Keyboard acceptance failed: {results}; inspect both reports')
             finally:

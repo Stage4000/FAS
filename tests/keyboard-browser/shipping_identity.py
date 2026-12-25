@@ -164,7 +164,24 @@ def restore_pre_detail_price(data):
         raise ValueError('Product detail restoration must equal exact prior bytes')
     return restored
 
+MODEL_FINDER_BEFORE='80866410f8efb41c4cf2d3d831c36eefd8ca831e1ce8a23a2b50f1cbce055aed'
+MODEL_FINDER_AFTER='0e2d78164dde906fb3d24ccbb6e1e0d8a112cbb12fda48b36df83552ad8a87f4'
+MODEL_FINDER_HOOKS=(b"        if (typeof fasDetachModelFinder === 'function') fasDetachModelFinder(filterElement);\n", b"        if (typeof fasAttachModelFinder === 'function') fasAttachModelFinder(newElement);\n")
+
+def restore_pre_model_finder(data):
+    if hashlib.sha256(data).hexdigest()!=MODEL_FINDER_AFTER:
+        raise ValueError('Exact model finder candidate required')
+    for hook in MODEL_FINDER_HOOKS:
+        if data.count(hook)!=1:
+            raise ValueError('Exact model finder hook required')
+        data=data.replace(hook,b'',1)
+    if hashlib.sha256(data).hexdigest()!=MODEL_FINDER_BEFORE:
+        raise ValueError('Exact pre-model-finder candidate required')
+    return data
+
 def later_heading_preimage(path, data):
+    if path=='products.php' and hashlib.sha256(data).hexdigest()==MODEL_FINDER_AFTER:
+        data=restore_pre_model_finder(data)
     # Historical heading controls restore the pre-helper merchandising source.
     # Pair it with the exact pre-detail product source, never a mixed dependency.
     if path == 'product.php' and hashlib.sha256(data).hexdigest() == DETAIL_PRICE_AFTER:
