@@ -162,6 +162,46 @@ try:
     check("<g:mpn>N/A</g:mpn>" not in feed and "<g:mpn>2203143</g:mpn>" in feed,"Feed omits placeholders and retains real part number")
     check("/gallery/responsive/" not in feed and source in feed,"Feed retains original source photo")
     check("AOS.init" in request("/without-animation-library")[2],"Animation outage fixture retains guarded initialization")
+    # Separate detail-price cases after existing catalog/SEO assertions so historical
+    # fixture selection and related-inventory behavior remain independently tested.
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        db.execute("ALTER TABLE products ADD COLUMN website_override_cents")
+        cols=[r[1] for r in db.execute("PRAGMA table_info(products)")]
+        template=dict(zip(cols,db.execute("SELECT * FROM products WHERE id=1").fetchone()))
+        cases=[(7,"INVALID_SYNTHETIC_OVERRIDE",2),(8,-3,0),(9,6599,2),(10,None,2)]
+        for pid,override,quantity in cases:
+            row=dict(template,id=pid,name="Synthetic detail price "+str(pid),sku="DETAIL-"+str(pid),
+                     price=100,sale_price=75,website_override_cents=override,quantity=quantity,free_shipping=1)
+            db.execute("INSERT INTO products(%s) VALUES(%s)" % (",".join(row),",".join("?"*len(row))),list(row.values()))
+        before=db.execute("SELECT id,price,sale_price,website_override_cents,quantity FROM products WHERE id>=7 ORDER BY id").fetchall()
+    for pid,override,quantity in cases:
+        path="/product/%d/synthetic-detail-price-%d"%(pid,pid)
+        status,_,detail=request(path)
+        check(status==200,"Detail price case %d returns complete page"%pid)
+        overview=detail.split('class="product-overview"',1)[1].split('</section>',1)[0]
+        purchase=detail.split('class="product-purchase-column"',1)[1].split('</section>',1)[0]
+        controls=re.findall(r'<(?:button|input)[^>]*(?:product-detail-add-to-cart|product-buy-now|quantity-input|decrease-qty|increase-qty)[^>]*>',purchase,re.S)
+        schema=product_schema(detail)
+        check(schema["sku"]=="DETAIL-%d"%pid and schema["name"]=="Synthetic detail price %d"%pid,"Identity retained %d"%pid)
+        check(schema["image"][0].endswith(source) and 'id="main-product-image"' in detail,"Photos retained %d"%pid)
+        check('<link rel="canonical" href="https://flipandstrip.com'+path+'"' in detail,"Canonical path retained %d"%pid)
+        check('Long fixture note 0.' in detail and 'Condition' in detail,"Listing details retained %d"%pid)
+        check(('In Stock</span>' in overview)==bool(quantity) and ('Out of stock</span>' in overview)==(not quantity),"Truthful stock %d"%pid)
+        check(len(controls)==5,"Expected quantity/add/buy controls %d"%pid)
+        if pid in [7,8]:
+            check('Price unavailable' in overview and '$100.00' not in overview and '$75.00' not in overview and '$0.00' not in overview,"Unavailable price without fallback %d"%pid)
+            check('offers' not in schema and 'price' not in schema,"No fabricated structured Offer %d"%pid)
+            check(all('disabled' in control and 'data-price=' not in control for control in controls),"No purchasable priced control %d"%pid)
+            check('data-shipping-estimator' not in purchase and 'window.FAS_PRODUCT_DATA = ' not in detail,"No price-based estimate or product-price event %d"%pid)
+            check('INVALID_SYNTHETIC_OVERRIDE' not in detail and not re.search(r'<meta [^>]*(?:Price: \$0|Price: \$75|Price: \$100)',detail),"Invalid raw/stale metadata absent %d"%pid)
+        else:
+            expected="65.99" if pid==9 else "75.00"
+            check('$'+expected in overview and schema['offers']['price']==expected,"Valid canonical price %d"%pid)
+            check(all('disabled' not in control for control in controls) and any('data-price="'+str(float(expected)).rstrip('0').rstrip('.')+'"' in control for control in controls),"Valid controls enabled at canonical price %d"%pid)
+            check('data-shipping-estimator' in purchase and 'window.FAS_PRODUCT_DATA = ' in detail,"Valid estimator and product event retained %d"%pid)
+            check(schema['offers']['availability'].endswith('/InStock') and 'shippingDetails' in schema['offers'],"Valid availability and free shipping facts retained %d"%pid)
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT id,price,sale_price,website_override_cents,quantity FROM products WHERE id>=7 ORDER BY id").fetchall()==before,"Detail rendering never rewrites authoritative price or inventory")
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
             "fixture":str(BASE),"server_pid":server.pid,"production_verified":False}
     (ROOT/"audit/seo-presentation-local.json").write_text(json.dumps(report,indent=2)+"\n")

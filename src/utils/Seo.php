@@ -188,7 +188,7 @@ class Seo
         return trim((string) $cleaned, " \t\n\r\0\x0B-|,.;:");
     }
 
-    public static function productMetaDescription(string $productName, string $description, float $price, array $metaDetails = []): string
+    public static function productMetaDescription(string $productName, string $description, ?float $price, array $metaDetails = []): string
     {
         $parts = [];
 
@@ -214,7 +214,9 @@ class Seo
             $parts[] = implode(' ', $detailParts) . '.';
         }
 
-        $parts[] = 'Price: $' . number_format($price, 2) . '.';
+        if ($price !== null) {
+            $parts[] = 'Price: $' . number_format($price, 2) . '.';
+        }
 
         $cleanDescription = self::cleanProductSeoDescription($description);
         if ($cleanDescription !== '') {
@@ -332,7 +334,7 @@ class Seo
         ];
     }
 
-    public static function productSchema(array $product, array $images, array $priceInfo, string $canonicalUrl, string $description, $categoryPath = null): array
+    public static function productSchema(array $product, array $images, ?array $priceInfo, string $canonicalUrl, string $description, $categoryPath = null): array
     {
         $imageUrls = [];
         foreach ($images as $image) {
@@ -351,7 +353,10 @@ class Seo
             'image' => $imageUrls,
             'description' => self::limitText($product['storefront_description'] ?? $description, 5000, ''),
             'sku' => self::cleanText($product['sku'] ?? ($product['id'] ?? '')),
-            'offers' => [
+        ];
+
+        if ($priceInfo !== null) {
+            $schema['offers'] = [
                 '@type' => 'Offer',
                 'url' => $canonicalUrl,
                 'priceCurrency' => 'USD',
@@ -363,10 +368,10 @@ class Seo
                 'name' => 'Flip and Strip',
             ],
             'hasMerchantReturnPolicy' => self::merchantReturnPolicySchema($product),
-        ],
-    ];
+            ];
+        }
 
-    if (ShippingRules::productQualifiesForFreeShipping($product)) {
+    if ($priceInfo !== null && ShippingRules::productQualifiesForFreeShipping($product)) {
     $schema['offers']['shippingDetails'] = [
     '@type' => 'OfferShippingDetails',
     'shippingDestination' => [
