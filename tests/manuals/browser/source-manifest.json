@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "c94c98289a6501d46861df57ba213b8966be19bc",
+    ".github/workflows/manual-reader-browser.yml": "95248df963b334c4153f9b4d63fb3e80bec200cf",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "cc6c417530f97eb764eadd9968760c3fc4a180e4",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "40801e11af6eee5fb3dbdaa981d9c0f81ee2a39d",
+    "tests/manuals/browser/reviewed_repository.py": "06f012a8c50fa87a39e9ba8fe9c466a08d94ec53",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -514,12 +514,15 @@
     "tests/keyboard-browser/heading-policy.cjs": "8528b4e06e8f7b4e8306ca733cc875ac9fed6c74",
     "tests/keyboard-browser/heading.cjs": "5f0bfb89cd17749e786226f7e452885777a24d77",
     "tests/keyboard-browser/quantity.cjs": "198fcf9835a24e8aab76ee0ab3f350f351a4b3d8",
-    "admin/order-details.php": "6d148af5e50377c9edee18cf67fc7ddb2e5cd63b",
+    "admin/order-details.php": "f918e3e70511dba11615c71aca3f195974b0cab6",
     "admin/shipping-readiness.php": "c3bf1a003b8a82e0bc0866dff0604777ce9f8eb4",
     "tests/shipping-label-http-test.py": "b5e0c593e8f50ee1359e921634d4e919068bdce0",
     "api/paypal-webhook.php": "fc2befce43db6c29cc02f96fd5a1ea69046a768c",
     "src/payments/PayPalCaptureFinalizer.php": "de076ee28060c533c13f28150958f3c5d981587d",
-    "tests/paypal-capture-parity-http-test.py": "636bdf35ed1d81ae96dfafe8d933efcb72218b11"
+    "tests/paypal-capture-parity-http-test.py": "636bdf35ed1d81ae96dfafe8d933efcb72218b11",
+    "admin/orders.php": "da45fe793038d5f808e5e7dff730c8ffa71d2c47",
+    "tests/admin-accounts-http-test.py": "b13cb81da365cd11d9ab72035ccd67f543c26a8f",
+    "tests/admin-paid-pending-http-test.py": "3d2abc6da8974269b90b3428ad170ee5009ee31b"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1200,6 +1203,9 @@
     "tests/shipping-label-http-test.py": "M",
     "api/paypal-webhook.php": "M",
     "src/payments/PayPalCaptureFinalizer.php": "A",
-    "tests/paypal-capture-parity-http-test.py": "A"
+    "tests/paypal-capture-parity-http-test.py": "A",
+    "admin/orders.php": "M",
+    "tests/admin-accounts-http-test.py": "M",
+    "tests/admin-paid-pending-http-test.py": "A"
   }
 }

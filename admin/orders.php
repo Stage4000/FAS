@@ -24,7 +24,9 @@ $siteUrl = $config['site']['url'] ?? 'https://yoursite.com';
 
 // Get filter parameters
 $status = $_GET['status'] ?? 'all';
+if (!is_string($status)) $status = 'all';
 $search = $_GET['search'] ?? '';
+if (!is_string($search)) $search = '';
 
 // Build query - only select columns needed for list view
 $sql = "SELECT id, order_number, customer_name, customer_email, created_at, 
@@ -32,7 +34,9 @@ $sql = "SELECT id, order_number, customer_name, customer_email, created_at,
         FROM orders WHERE 1=1";
 $params = [];
 
-if ($status !== 'all') {
+if ($status === 'paid_pending') {
+    $sql .= " AND payment_status = 'completed' AND order_status = 'pending'";
+} elseif ($status !== 'all') {
     $sql .= " AND order_status = ?";
     $params[] = $status;
 }
@@ -55,6 +59,7 @@ $orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $statsQuery = "SELECT 
     COUNT(*) as total_orders,
     SUM(CASE WHEN order_status = 'pending' THEN 1 ELSE 0 END) as pending_orders,
+    SUM(CASE WHEN payment_status = 'completed' AND order_status = 'pending' THEN 1 ELSE 0 END) as paid_pending_orders,
     SUM(CASE WHEN order_status = 'processing' THEN 1 ELSE 0 END) as processing_orders,
     SUM(CASE WHEN order_status = 'completed' THEN 1 ELSE 0 END) as completed_orders,
     SUM(CASE WHEN order_status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_orders,
@@ -103,6 +108,9 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                 <div class="card-body">
                     <h6 class="text-muted">Pending</h6>
                     <h3 class="mb-0 text-warning"><?php echo $stats['pending_orders'] ?? 0; ?></h3>
+                    <a class="small d-inline-block mt-2" href="orders.php?status=paid_pending">
+                        <?php echo (int)($stats['paid_pending_orders'] ?? 0); ?> paid; fulfillment pending
+                    </a>
                 </div>
             </div>
         </div>
@@ -124,39 +132,37 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
         </div>
     </div>
     
-    <!-- PayPal IPN Setup Instructions -->
+    <!-- PayPal REST webhook configuration -->
     <div class="alert alert-info mb-4">
-        <h5><i class="fas fa-info-circle me-2"></i>PayPal IPN Setup Instructions</h5>
-        <ol class="mb-0">
-            <li>Log in to your <a href="https://www.paypal.com" target="_blank" class="alert-link">PayPal account</a></li>
-            <li>Go to <strong>Settings</strong> (gear icon) → <strong>Notifications</strong></li>
-            <li>Under <strong>Instant payment notifications</strong>, click <strong>Update</strong></li>
-            <li>Enter your IPN URL: <code><?php echo htmlspecialchars($siteUrl . '/api/paypal-webhook.php'); ?></code></li>
-            <li>Select <strong>Receive IPN messages (Enabled)</strong></li>
-            <li>Click <strong>Save</strong></li>
+        <h5><i class="fas fa-info-circle me-2" aria-hidden="true"></i>PayPal REST webhook</h5>
+        <p class="mb-2">Checkout uses signed REST payment notifications for the configured PayPal app and environment. Do not register this URL as a legacy IPN listener.</p>
+        <p class="mb-2">Listener: <code class="text-break"><?php echo htmlspecialchars(rtrim($siteUrl, '/') . '/api/paypal-webhook.php', ENT_QUOTES, 'UTF-8'); ?></code></p>
+        <ol class="mb-2">
+            <li>Ask your technical administrator to check the configured app and listener from the checkout host using <code>php scripts/paypal-webhook-setup.php check</code>. This does not register or change a subscription.</li>
+            <li>If configuration is needed, the administrator can use <code>php scripts/paypal-webhook-setup.php setup</code> only after the change is authorized. It registers or verifies the REST subscription and saves the app-specific webhook ID.</li>
+            <li>Verify a signed event delivery separately before relying on automated order updates. A readiness probe rejecting unsigned requests is not proof of successful payment delivery.</li>
         </ol>
-        <div class="mt-2">
-            <strong>Note:</strong> IPN (Instant Payment Notification) ensures order status updates even if the customer doesn't return to your site after payment.
-        </div>
+        <p class="mb-0 small">Expected notifications: capture completed, denied, and refunded. Opening this page does not contact PayPal or change payment settings.</p>
     </div>
-    
+
     <!-- Filters -->
     <div class="card border-0 shadow-sm mb-4">
         <div class="card-body">
             <form method="GET" class="row g-3">
                 <div class="col-md-4">
-                    <label class="form-label">Filter by Status</label>
-                    <select name="status" class="form-select" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
+                    <label class="form-label" for="order-status-filter">Filter by Status</label>
+                    <select id="order-status-filter" name="status" class="form-select" onchange="this.form.requestSubmit ? this.form.requestSubmit() : this.form.submit()">
                         <option value="all" <?php echo $status === 'all' ? 'selected' : ''; ?>>All Orders</option>
                         <option value="pending" <?php echo $status === 'pending' ? 'selected' : ''; ?>>Pending</option>
+                        <option value="paid_pending" <?php echo $status === 'paid_pending' ? 'selected' : ''; ?>>Paid — fulfillment pending</option>
                         <option value="processing" <?php echo $status === 'processing' ? 'selected' : ''; ?>>Processing</option>
                         <option value="completed" <?php echo $status === 'completed' ? 'selected' : ''; ?>>Completed</option>
                         <option value="cancelled" <?php echo $status === 'cancelled' ? 'selected' : ''; ?>>Cancelled</option>
                     </select>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">Search</label>
-                    <input type="text" name="search" class="form-control" placeholder="Order number, email, or customer name" value="<?php echo htmlspecialchars($search); ?>">
+                    <label class="form-label" for="order-search">Search</label>
+                    <input id="order-search" type="text" name="search" class="form-control" placeholder="Order number, email, or customer name" value="<?php echo htmlspecialchars($search); ?>">
                 </div>
                 <div class="col-md-2">
                     <label class="form-label">&nbsp;</label>
@@ -168,6 +174,13 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
         </div>
     </div>
     
+    <?php if ($status === 'paid_pending'): ?>
+        <div class="alert alert-warning" role="status">
+            <strong>Paid — fulfillment pending.</strong>
+            These orders have a recorded completed payment and pending fulfillment. Review the order details before shipping.
+        </div>
+    <?php endif; ?>
+
     <!-- Orders Table -->
     <div class="card border-0 shadow-sm">
         <div class="card-body">
@@ -237,6 +250,9 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                                         <span class="badge bg-<?php echo $statusBadgeClass; ?>">
                                             <?php echo ucfirst($order['order_status']); ?>
                                         </span>
+                                        <?php if ($order['payment_status'] === 'completed' && $order['order_status'] === 'pending'): ?>
+                                            <small class="d-block fw-semibold mt-1">Paid — fulfillment pending</small>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <a href="order-details.php?id=<?php echo $order['id']; ?>" class="btn btn-sm btn-outline-primary">

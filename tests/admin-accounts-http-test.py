@@ -66,6 +66,23 @@ try:
     check(request(PATH)[0]==302,'Anonymous account management redirects to login')
     check(request('/admin/init-admin.php')[0]==404,'Initial administrator setup cannot run over HTTP')
     check(login(owner,'owner-fixture',OWNER_PASSWORD)[0]==302,'Existing administrator signs in')
+    status, _, guidance = request('/admin/orders.php')
+    check(status == 200 and 'PayPal REST webhook' in guidance and
+          'Do not register this URL as a legacy IPN listener.' in guidance,
+          'Authenticated Orders describes signed REST listener rather than IPN')
+    check('php scripts/paypal-webhook-setup.php check' in guidance and
+          'does not register or change a subscription' in guidance,
+          'Existing read-only webhook check explained')
+    check('php scripts/paypal-webhook-setup.php setup' in guidance and
+          'only after the change is authorized' in guidance and 'app-specific webhook ID' in guidance,
+          'Setup is separately authorized and bound to the configured app')
+    check('Verify a signed event delivery separately' in guidance and
+          'not proof of successful payment delivery' in guidance,
+          'Readiness probe is not represented as verified signed delivery')
+    check('capture completed, denied, and refunded' in guidance and
+          'PayPal IPN Setup Instructions' not in guidance and
+          'Receive IPN messages' not in guidance and guidance.count('/api/paypal-webhook.php') == 1,
+          'Supported events and one listener shown without legacy instructions')
     token=csrf()
     def change(action,**data):return request(PATH,{'csrf_token':token,'action':action,**data})
     new=dict(username='second-admin',full_name='Second Admin',email='second@example.invalid',new_password=SECOND_PASSWORD,confirm_password=SECOND_PASSWORD)

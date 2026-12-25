@@ -112,6 +112,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
         </div>
     <?php endif; ?>
     
+    <?php if ($order['payment_status'] === 'completed' && $order['order_status'] === 'pending'): ?>
+        <div class="alert alert-warning" role="status">
+            <strong>Paid — fulfillment pending.</strong>
+            Payment is recorded as completed. Review the payment reference, inventory and any order notes before changing fulfillment status or arranging shipment.
+            Reconcile the existing payment before requesting another.
+        </div>
+    <?php endif; ?>
+
     <div class="row">
         <!-- Order Information -->
         <div class="col-lg-8">
