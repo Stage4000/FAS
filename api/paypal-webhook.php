@@ -12,6 +12,7 @@ require_once __DIR__ . '/../src/models/Order.php';
 require_once __DIR__ . '/../src/models/Product.php';
 require_once __DIR__ . '/../src/integrations/PayPalAPI.php';
 require_once __DIR__ . '/../src/payments/PayPalWebhookSetup.php';
+require_once __DIR__ . '/../src/payments/PayPalCaptureFinalizer.php';
 require_once __DIR__ . '/../src/utils/ErrorMonitor.php';
 
 use FAS\Config\Database;
@@ -19,6 +20,8 @@ use FAS\Models\Order;
 use FAS\Models\Product;
 use FAS\Integrations\PayPalAPI;
 use FAS\Payments\PayPalWebhookSetup;
+use FAS\Payments\PayPalCaptureFinalizer;
+use FAS\Payments\PayPalOrderVerifier;
 use FAS\Utils\ErrorMonitor;
 
 function paypalWebhookMonitor(string $message, array $context = []): void
@@ -128,6 +131,16 @@ switch ($eventType) {
 http_response_code(200);
 echo json_encode(['success' => true]);
 
+/** Read the provider order without making any capture or payment mutation. */
+function paypalWebhookOrderDetails(string $paypalOrderId): array
+{
+    $result = (new PayPalAPI())->getOrderDetails($paypalOrderId);
+    if (($result['success'] ?? false) !== true || !is_array($result['data'] ?? null)) {
+        throw new RuntimeException('PayPal completed order lookup unavailable');
+    }
+    return $result['data'];
+}
+
 /**
  * Handle completed payment with improved error handling
  */
@@ -136,7 +149,6 @@ function handlePaymentCompleted($webhookData)
     try {
         $db = Database::getInstance()->getConnection();
         $orderModel = new Order($db);
-        $productModel = new Product($db);
         
         $resource = $webhookData['resource'];
         // An approval is not a capture. Only completed captures reach this handler.
@@ -148,9 +160,27 @@ function handlePaymentCompleted($webhookData)
             return;
         }
         
-        // Check if order already exists
+        $paypalOrderId = PayPalOrderVerifier::id($paypalOrderId);
         $existingOrder = $orderModel->getByPayPalOrderId($paypalOrderId);
-        
+        $provider = null;
+        if (!$existingOrder) {
+            // Browser-created standard orders do not store the PayPal ID until
+            // confirmation. Recover their local identity from the provider's
+            // saved purchase unit, never from an unverified webhook field.
+            $provider = paypalWebhookOrderDetails($paypalOrderId);
+            $units = $provider['purchase_units'] ?? null;
+            $unit = is_array($units) && count($units) === 1 ? ($units[0] ?? null) : null;
+            $custom = is_array($unit) ? ($unit['custom_id'] ?? null) : null;
+            if (is_string($custom) && preg_match('/^FAS-CHECKOUT-([1-9][0-9]*)$/D', $custom, $matches)) {
+                $localId = filter_var($matches[1], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+                $found = $localId !== false ? $orderModel->getById($localId) : null;
+                if (!$found || ($found['payment_method'] ?? '') !== 'paypal') {
+                    throw new RuntimeException('Provider checkout reference has no matching standard PayPal order');
+                }
+                $existingOrder = $found;
+            }
+        }
+
         if ($existingOrder) {
             if (in_array($existingOrder['payment_method'] ?? '', ['googlepay', 'applepay'], true)) {
                 // Reconcile using the same verified, atomic path as browser recovery.
@@ -162,48 +192,24 @@ function handlePaymentCompleted($webhookData)
                 \FAS\Payments\ApplePayFactory::make($existingOrder['payment_method'])->status((string)$attempt, null);
                 return;
             }
-            // Check if already processed to avoid duplicate processing
+            $captureId = $resource['id'] ?? null;
+            if (!is_string($captureId) || !preg_match('/^[A-Z0-9]{6,64}$/D', $captureId)) {
+                throw new RuntimeException('Invalid capture reference in signed webhook');
+            }
             if ($existingOrder['payment_status'] === 'completed') {
-                error_log('PayPal webhook: Order #' . $existingOrder['order_number'] . ' already completed, skipping');
+                PayPalCaptureFinalizer::completedState($existingOrder, $paypalOrderId, $captureId);
                 return;
             }
-            
-            // Update existing order status
-            $orderModel->update($existingOrder['id'], [
-                'payment_status' => 'completed',
-                'order_status' => 'processing',
-                'paypal_transaction_id' => $resource['id'] ?? null
-            ]);
-            
-            // Deduct inventory for this order only if not already deducted
-            // Check if inventory was already deducted (order status would be 'processing' or higher)
-            if ($existingOrder['order_status'] === 'pending') {
-                $items = $orderModel->getItems($existingOrder['id']);
-                foreach ($items as $item) {
-                    $product = $productModel->getById($item['product_id'], true);
-                    if ($product && $product['quantity'] >= $item['quantity']) {
-                        $newQuantity = $product['quantity'] - $item['quantity'];
-                        $productModel->update($item['product_id'], ['quantity' => $newQuantity]);
-                        error_log("Deducted {$item['quantity']} units from product #{$item['product_id']} for order #{$existingOrder['order_number']}");
-                    } else {
-                        error_log("Warning: Could not deduct inventory for product #{$item['product_id']} in order #{$existingOrder['order_number']}");
-                        paypalWebhookMonitor('PayPal webhook could not deduct inventory.', [
-                            'severity' => 'critical',
-                            'order_id' => $existingOrder['id'] ?? null,
-                            'paypal_order_id' => $paypalOrderId ?? null,
-                            'product_id' => $item['product_id'] ?? null,
-                            'metadata' => [
-                                'order_number' => $existingOrder['order_number'] ?? null,
-                                'quantity' => $item['quantity'] ?? null,
-                            ],
-                        ]);
-                    }
-                }
-            } else {
-                error_log('PayPal webhook: Inventory already deducted for order #' . $existingOrder['order_number'] . ', skipping');
+            // Verify the same saved order, amount, shipping address and capture as browser recovery.
+            // Fetch outside the SQLite writer lock; no capture/payment mutation occurs here.
+            $provider ??= paypalWebhookOrderDetails($paypalOrderId);
+            $result = PayPalCaptureFinalizer::finalize($db, (int)$existingOrder['id'], $paypalOrderId, $provider, $captureId);
+            if ($result['inventory_issues']) {
+                paypalWebhookMonitor('PayPal capture requires inventory review; no stock deducted.', [
+                    'severity'=>'critical', 'order_id'=>$existingOrder['id'], 'paypal_order_id'=>$paypalOrderId,
+                    'metadata'=>['order_number'=>$result['order_number'], 'inventory_issues'=>$result['inventory_issues']],
+                ]);
             }
-            
-            error_log('PayPal webhook: Updated existing order #' . $existingOrder['order_number']);
         } else {
             error_log('PayPal webhook: Order not found for PayPal order ID: ' . $paypalOrderId);
             paypalWebhookMonitor('PayPal completion webhook did not match a local order.', [
@@ -214,7 +220,7 @@ function handlePaymentCompleted($webhookData)
                 ],
             ]);
         }
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         error_log('PayPal webhook handlePaymentCompleted error: ' . $e->getMessage());
         paypalWebhookMonitor('PayPal completion webhook handler failed.', [
             'severity' => 'critical',
@@ -223,12 +229,11 @@ function handlePaymentCompleted($webhookData)
                 'event_type' => $webhookData['event_type'] ?? null,
             ],
         ]);
-        if (in_array($existingOrder['payment_method'] ?? '', ['googlepay', 'applepay'], true)) {
-            http_response_code(503);
-            header('Retry-After: 30');
-            echo json_encode(['error' => 'Wallet reconciliation unavailable']);
-            exit;
-        }
+        // A transient lookup, transaction or wallet error must remain retryable.
+        http_response_code(503);
+        header('Retry-After: 30');
+        echo json_encode(['error' => 'Payment reconciliation unavailable']);
+        exit;
     }
 }
 
@@ -256,14 +261,27 @@ function handlePaymentFailed($webhookData)
             return;
         }
         
+        $db->beginTransaction();
+        $claim = $db->prepare('UPDATE orders SET id=id WHERE paypal_order_id=?');
+        $claim->execute([$paypalOrderId]);
         $existingOrder = $orderModel->getByPayPalOrderId($paypalOrderId);
-        
+
         if ($existingOrder) {
             // Determine the appropriate status
             $status = $webhookData['event_type'] === 'PAYMENT.CAPTURE.REFUNDED' ? 'refunded' : 'failed';
             
-            // Check if order was already completed (and thus inventory was deducted)
-            $shouldRestoreInventory = ($existingOrder['payment_status'] === 'completed');
+            // Captured review orders never deducted stock. A duplicate refund or late denial
+            // must not restore stock or reverse a confirmed capture.
+            if ($existingOrder['payment_status'] === 'refunded'
+                || ($status === 'failed' && $existingOrder['payment_status'] === 'completed')) {
+                $db->commit();
+                return;
+            }
+            $notes = (string)($existingOrder['notes'] ?? '');
+            $review = strpos($notes, PayPalCaptureFinalizer::REVIEW_MARKER) !== false
+                || strpos($notes, '[APPLE PAY REVIEW REQUIRED]') !== false
+                || strpos($notes, '[GOOGLE PAY REVIEW REQUIRED]') !== false;
+            $shouldRestoreInventory = $existingOrder['payment_status'] === 'completed' && !$review;
             
             // Update order status
             $orderModel->update($existingOrder['id'], [
@@ -284,8 +302,10 @@ function handlePaymentFailed($webhookData)
                 }
             }
             
+            $db->commit();
             error_log('PayPal webhook: Order ' . $existingOrder['order_number'] . ' marked as ' . $status);
         } else {
+            $db->commit();
             error_log('PayPal webhook handlePaymentFailed: Order not found for PayPal order ID: ' . $paypalOrderId);
             paypalWebhookMonitor('PayPal failed/refunded webhook did not match a local order.', [
                 'severity' => 'warning',
@@ -295,7 +315,8 @@ function handlePaymentFailed($webhookData)
                 ],
             ]);
         }
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
+        if (isset($db) && $db->inTransaction()) $db->rollBack();
         error_log('PayPal webhook handlePaymentFailed error: ' . $e->getMessage());
         paypalWebhookMonitor('PayPal failed/refunded webhook handler failed.', [
             'severity' => 'critical',
@@ -304,5 +325,9 @@ function handlePaymentFailed($webhookData)
                 'event_type' => $webhookData['event_type'] ?? null,
             ],
         ]);
+        http_response_code(503);
+        header('Retry-After: 30');
+        echo json_encode(['error' => 'Payment reconciliation unavailable']);
+        exit;
     }
 }
