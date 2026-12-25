@@ -117,7 +117,7 @@ LATER_MAIN = {
     'tests/manuals/open-basedir-test.py': ('d11b25ea2f0910174e03ab979617bf0e7d991657', '9467e4707fb093aad4b75617822ecd02733a2e2b'),
     'tests/manuals/http-test.py': ('6f567d8620ed5539b3695aa0d530d58a5260b3df', '42183f78ac71c7487c0010fa64a32cad6b759368'),
     'tests/manuals/browser/fullsite-check.cjs': ('a25a99400363dbce57c18e534021feac78d6fb31', '00a7683b59282a607981511f4e9b7650e72b346a'),
-    '.github/workflows/manual-reader-browser.yml': ('986e6e55c67549df3308c5487d4fc81674683d4e', '2dd818c337bf3988ba922cf266a06e3ba84c8d99'),
+    '.github/workflows/manual-reader-browser.yml': ('986e6e55c67549df3308c5487d4fc81674683d4e', '27b8195ed6cbf089026ee9b239a523b949ecd982'),
     'tests/stale-inventory-csrf-http-test.py': ('b8026c225f21bd37615fc9ef939c96dfdfc81c63', '101597374abaf14b8c8a5c2622aa84a6caa4a4e8'),
     'tests/manuals/prepare-fixture.py': ('855b98ba3e76c549bcd18489db8478d24d053d1b', '57c0cd9c2e2c3607c4048029df876b727f1b9486'),
     'tests/banner-input-validation-http-test.py': ('6c8e5274bce727af794fdfbf21d7f17afa995139', '49eebfdf3c8e0b4ed3afcd36b59f03efd4e52a5f'),
@@ -390,6 +390,11 @@ def tree_hash(entries):
 
 
 # Exact FAS deployed checkout parity plus its narrowly reviewed fixtures.
+SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9f1f10db', '6d148af5e50377c9edee18cf67fc7ddb2e5cd63b'), 'admin/shipping-readiness.php': ('e78beb765104fe84969bfd735bde8b00175c88a1', 'c3bf1a003b8a82e0bc0866dff0604777ce9f8eb4'), 'tests/shipping-label-http-test.py': ('17287d23eda0c9c54831b2a0413c5c6fca1b2fae', 'b5e0c593e8f50ee1359e921634d4e919068bdce0')}
+
+
+LATER_MAIN.update(SHIPPING_ADMIN)
+
 CHECKOUT_PARITY = {
     'tests/keyboard-browser/storage-unavailable.cjs': ('a7a8d948c2576793e763495209d023aae2b3212f', '2fd0b20ad1c15c287d244de8270e8682b935488e'),
     'tests/keyboard-browser/quantity.cjs': ('d2f7b5d3a01b25695b826100005dfa7bd20c0942', '198fcf9835a24e8aab76ee0ab3f350f351a4b3d8'),
@@ -498,7 +503,7 @@ def load_policy(root):
         changes[path] = 'M' if path in main else 'A'
     require(manifest['allowed_changes'] == changes, 'Exact changed path/status map required')
     sources = manifest['source_blobs']
-    require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES | set(CHECKOUT_PARITY)) - {MANIFEST},
+    require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES | set(CHECKOUT_PARITY) | set(SHIPPING_ADMIN)) - {MANIFEST},
             'Exact source pin keys required')
     for path, oid in sources.items():
         require(isinstance(oid, str) and re.fullmatch('[0-9a-f]{40}', oid), 'Invalid source pin')

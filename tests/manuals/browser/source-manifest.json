@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "2dd818c337bf3988ba922cf266a06e3ba84c8d99",
+    ".github/workflows/manual-reader-browser.yml": "27b8195ed6cbf089026ee9b239a523b949ecd982",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "cc6c417530f97eb764eadd9968760c3fc4a180e4",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "0d116ec588f82eadb409586560bd92ae75373f11",
+    "tests/manuals/browser/reviewed_repository.py": "19fc6100c0fa242e98ea8cfcbd34e3459adaf8ab",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -513,7 +513,10 @@
     "tests/keyboard-browser/heading-policy-test.cjs": "a24b4b87e29675d466dcc7d3055feb317657fb08",
     "tests/keyboard-browser/heading-policy.cjs": "8528b4e06e8f7b4e8306ca733cc875ac9fed6c74",
     "tests/keyboard-browser/heading.cjs": "5f0bfb89cd17749e786226f7e452885777a24d77",
-    "tests/keyboard-browser/quantity.cjs": "198fcf9835a24e8aab76ee0ab3f350f351a4b3d8"
+    "tests/keyboard-browser/quantity.cjs": "198fcf9835a24e8aab76ee0ab3f350f351a4b3d8",
+    "admin/order-details.php": "6d148af5e50377c9edee18cf67fc7ddb2e5cd63b",
+    "admin/shipping-readiness.php": "c3bf1a003b8a82e0bc0866dff0604777ce9f8eb4",
+    "tests/shipping-label-http-test.py": "b5e0c593e8f50ee1359e921634d4e919068bdce0"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1188,6 +1191,9 @@
     "tests/keyboard-browser/heading-policy-test.cjs": "M",
     "tests/keyboard-browser/heading-policy.cjs": "M",
     "tests/keyboard-browser/heading.cjs": "M",
-    "tests/keyboard-browser/quantity.cjs": "M"
+    "tests/keyboard-browser/quantity.cjs": "M",
+    "admin/order-details.php": "M",
+    "admin/shipping-readiness.php": "M",
+    "tests/shipping-label-http-test.py": "M"
   }
 }
