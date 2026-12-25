@@ -307,13 +307,13 @@ unset($suggestionParams['page'], $suggestionParams['collection']);
                             <span class="badge bg-info text-dark product-badge"><?php echo htmlspecialchars($product['condition_name']); ?></span>
                         <?php endif; ?>
                         <?php
-                        $priceInfo = getEffectivePrice((float)$product['price'], !empty($product['sale_price']) ? (float)$product['sale_price'] : null);
-                        if ($priceInfo['on_sale']):
+                        $priceInfo = fasProductDisplayPrice($product);
+                        if (!empty($priceInfo['on_sale'])):
                         ?>
 <span class="badge bg-danger product-badge" style="top: <?php echo !empty($product['condition_name']) ? '50px' : '10px'; ?>;"><?php echo htmlspecialchars($priceInfo['sale_label']); ?></span>
 <?php endif; ?>
 <?php if ($productFreeShipping): ?>
-<span class="badge bg-success product-badge" style="top: <?php echo !empty($product['condition_name']) && $priceInfo['on_sale'] ? '90px' : (!empty($product['condition_name']) || $priceInfo['on_sale'] ? '50px' : '10px'); ?>;">
+<span class="badge bg-success product-badge" style="top: <?php echo !empty($product['condition_name']) && !empty($priceInfo['on_sale']) ? '90px' : (!empty($product['condition_name']) || !empty($priceInfo['on_sale']) ? '50px' : '10px'); ?>;">
 <i class="fas fa-truck-fast me-1"></i>Free Ship*
 </span>
 <?php endif; ?>
@@ -342,7 +342,9 @@ unset($suggestionParams['page'], $suggestionParams['collection']);
                     <div class="mt-auto">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <div>
-                                <?php if ($priceInfo['on_sale']): ?>
+                                <?php if ($priceInfo === null): ?>
+                                    <span class="product-price">Price unavailable</span>
+                                <?php elseif (!empty($priceInfo['on_sale'])): ?>
                                     <span class="product-price text-danger">$<?php echo number_format($priceInfo['effective_price'], 2); ?></span>
                                     <small class="text-muted text-decoration-line-through ms-1">$<?php echo number_format($priceInfo['original_price'], 2); ?></small>
                                 <?php else: ?>
@@ -351,10 +353,10 @@ unset($suggestionParams['page'], $suggestionParams['collection']);
                             </div>
                             <small class="text-muted">SKU: <?php echo htmlspecialchars($product['sku']); ?></small>
                         </div>
-                        <button class="btn btn-danger w-100 add-to-cart" <?php echo (int)($product['quantity']??0)>0?'':'disabled'; ?>
+                        <button class="btn btn-danger w-100 add-to-cart" <?php echo $priceInfo !== null && (int)($product['quantity']??0)>0?'':'disabled'; ?>
                                 data-id="<?php echo $product['id']; ?>"
                             data-name="<?php echo htmlspecialchars($product['name']); ?>"
-                            data-price="<?php echo $priceInfo['effective_price']; ?>"
+                            <?php if ($priceInfo !== null): ?>data-price="<?php echo $priceInfo['effective_price']; ?>"<?php endif; ?>
                             data-image="<?php echo htmlspecialchars($imageUrl); ?>"
                             data-image-alt="<?php echo htmlspecialchars($imageAltText); ?>"
                             data-sku="<?php echo htmlspecialchars($product['sku']); ?>"
@@ -368,7 +370,7 @@ data-width="<?php echo !empty($product['width']) ? floatval($product['width']) :
 data-height="<?php echo !empty($product['height']) ? floatval($product['height']) : 10.0; ?>"
 data-free-shipping="<?php echo $productFreeShipping ? '1' : '0'; ?>"
 data-stock="<?php echo isset($product['quantity']) ? intval($product['quantity']) : 999; ?>">
-                            <i class="fas fa-cart-plus"></i> <?php echo (int)($product['quantity']??0)>0?'Add to Cart':'Out of stock'; ?>
+                            <i class="fas fa-cart-plus"></i> <?php echo $priceInfo === null?'Unavailable':((int)($product['quantity']??0)>0?'Add to Cart':'Out of stock'); ?>
                         </button>
                     </div>
                 </div>

@@ -24,6 +24,21 @@ raw = {p:(ROOT/p).read_bytes() for p in h.EXPECTED_PATHS}
 check(set(s.HASHES) == set(s.COPIES) == {'product.php', 'cart.php'})
 check([len(s.COPIES[p]) for p in ['product.php','cart.php']] == [3,1])
 h.verify_candidate(manifest,raw); check(True)
+# Independently pin each exact runtime substitution; never normalize mutations.
+for path, (before, after, blocks) in s.CATALOG_PRICING_PINS.items():
+    data = raw[path]
+    check(h.sha256(data) == after)
+    restored = s.restore_pre_catalog_pricing(path, data)
+    check(h.sha256(restored) == before)
+    rebuilt = restored
+    for current, prior in blocks:
+        check(rebuilt.count(prior) == 1)
+        rebuilt = rebuilt.replace(prior, current, 1)
+        reject(lambda path=path,data=data,current=current: s.restore_pre_catalog_pricing(path,data+current))
+    check(rebuilt == data)
+    for altered in [restored, data + b'changed']:
+        reject(lambda path=path, altered=altered: s.restore_pre_catalog_pricing(path, altered))
+    reject(lambda path=path, data=data: h.verify_candidate(manifest, dict(raw, **{path:data+b'changed'})))
 live_cart_sha256 = h.sha256(raw["cart.php"])
 checkout_input = dict(raw)
 for path, restore in [('product.php', h.restore_pre_live_checkout_product), ('cart.php', h.restore_pre_live_checkout_cart)]:

@@ -49,15 +49,25 @@ function fasProductCardUrl(array $product): string
     return '/product/' . (int)($product['id'] ?? 0);
 }
 
+/** A malformed explicit stored override is unavailable, never a stale sale. */
+function fasProductDisplayPrice(array $product): ?array
+{
+    try {
+        return getProductEffectivePrice($product);
+    } catch (\RuntimeException $error) {
+        if (!isset($product['website_override_cents'])) {
+            throw $error;
+        }
+        return null;
+    }
+}
+
 function fasProductCard(array $product, string $columnClass = 'col-lg-3 col-md-6 col-sm-12', int $delay = 0): string
 {
     $displayIdentifiers = \FAS\Utils\ProductIdentifierOutput::forProduct($product, (string)($product['manufacturer'] ?? ''), (string)($product['model'] ?? ''));
     $imageUrl = \FAS\Utils\ProductListingImage::forProduct($product);
     $imageAltText = ProductAltText::forProductImage($product);
-    $priceInfo = getEffectivePrice(
-        (float)($product['price'] ?? 0),
-        !empty($product['sale_price']) ? (float)$product['sale_price'] : null
-    );
+    $priceInfo = fasProductDisplayPrice($product);
     $category = fasProductCategoryLabel($product);
     $productFreeShipping = ShippingRules::productQualifiesForFreeShipping($product);
     $stock = isset($product['quantity']) ? (int)$product['quantity'] : 999;
@@ -77,11 +87,11 @@ decoding="async">
                     <?php if (!empty($product['condition_name'])): ?>
                         <span class="badge bg-info text-dark product-badge"><?php echo htmlspecialchars($product['condition_name']); ?></span>
                     <?php endif; ?>
-            <?php if ($priceInfo['on_sale']): ?>
+            <?php if (!empty($priceInfo['on_sale'])): ?>
                 <span class="badge bg-danger product-badge" style="top: <?php echo !empty($product['condition_name']) ? '50px' : '10px'; ?>;"><?php echo htmlspecialchars($priceInfo['sale_label']); ?></span>
             <?php endif; ?>
             <?php if ($productFreeShipping): ?>
-                <span class="badge bg-success product-badge" style="top: <?php echo !empty($product['condition_name']) && $priceInfo['on_sale'] ? '90px' : (!empty($product['condition_name']) || $priceInfo['on_sale'] ? '50px' : '10px'); ?>;">
+                <span class="badge bg-success product-badge" style="top: <?php echo !empty($product['condition_name']) && !empty($priceInfo['on_sale']) ? '90px' : (!empty($product['condition_name']) || !empty($priceInfo['on_sale']) ? '50px' : '10px'); ?>;">
                     <i class="fas fa-truck-fast me-1"></i>Free Ship*
                 </span>
             <?php endif; ?>
@@ -99,7 +109,9 @@ decoding="async">
                 <?php endif; ?>
                 <div class="mt-auto">
                     <div class="mb-2">
-                        <?php if ($priceInfo['on_sale']): ?>
+                        <?php if ($priceInfo === null): ?>
+                            <span class="product-price">Price unavailable</span>
+                        <?php elseif (!empty($priceInfo['on_sale'])): ?>
                             <span class="product-price text-danger fw-bold">$<?php echo number_format($priceInfo['effective_price'], 2); ?></span>
                             <small class="text-muted text-decoration-line-through ms-1">$<?php echo number_format($priceInfo['original_price'], 2); ?></small>
                         <?php else: ?>
@@ -109,10 +121,10 @@ decoding="async">
                     <?php if (!empty($product['sku'])): ?>
                         <small class="text-muted d-block mb-2">SKU: <?php echo htmlspecialchars($product['sku']); ?></small>
                     <?php endif; ?>
-                    <button class="btn btn-danger w-100 add-to-cart" <?php echo $stock>0?'':'disabled'; ?>
+                    <button class="btn btn-danger w-100 add-to-cart" <?php echo $priceInfo !== null && $stock>0?'':'disabled'; ?>
                             data-id="<?php echo (int)($product['id'] ?? 0); ?>"
                             data-name="<?php echo htmlspecialchars($product['name'] ?? ''); ?>"
-                            data-price="<?php echo htmlspecialchars((string)$priceInfo['effective_price']); ?>"
+                            <?php if ($priceInfo !== null): ?>data-price="<?php echo htmlspecialchars((string)$priceInfo['effective_price']); ?>"<?php endif; ?>
                             data-image="<?php echo htmlspecialchars($imageUrl); ?>"
                             data-image-alt="<?php echo htmlspecialchars($imageAltText); ?>"
                             data-sku="<?php echo htmlspecialchars($product['sku'] ?? ''); ?>"
@@ -126,7 +138,7 @@ decoding="async">
                             data-height="<?php echo !empty($product['height']) ? (float)$product['height'] : 10.0; ?>"
                             data-free-shipping="<?php echo $productFreeShipping ? '1' : '0'; ?>"
                             data-stock="<?php echo $stock; ?>">
-                        <i class="fas fa-cart-plus"></i> <?php echo $stock>0?'Add to Cart':'Out of stock'; ?>
+                        <i class="fas fa-cart-plus"></i> <?php echo $priceInfo === null?'Unavailable':($stock>0?'Add to Cart':'Out of stock'); ?>
                     </button>
                 </div>
             </div>
