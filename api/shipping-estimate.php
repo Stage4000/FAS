@@ -13,6 +13,7 @@ require_once __DIR__ . '/../src/models/Warehouse.php';
 require_once __DIR__ . '/../src/utils/ShippingRules.php';
 require_once __DIR__ . '/../src/utils/ErrorMonitor.php';
 require_once __DIR__ . '/../src/shipping/ShippingOrder.php';
+require_once __DIR__ . '/../src/payments/ApplePayContext.php';
 
 use FAS\Config\Database;
 use FAS\Shipping\ShippingRateService;
@@ -122,6 +123,20 @@ if (empty($input['items']) || !is_array($input['items']) || count($input['items'
 $address = fasShippingEstimateAddress(is_array($input['address'] ?? null) ? $input['address'] : []);
 if ($address['city'] === '' || $address['zip'] === '' || $address['state'] === '') {
     fasShippingEstimateError(400, 'Enter destination city, state, and ZIP code');
+}
+
+// Estimates retain their existing default of one when quantity is omitted.
+// Otherwise use the same canonical ID/quantity and aggregate bound as checkout.
+$estimateIdentityItems = array_map(static function ($item) {
+    if (is_array($item) && !isset($item['quantity'])) {
+        $item['quantity'] = 1;
+    }
+    return $item;
+}, $input['items']);
+try {
+    \FAS\Payments\ApplePayContext::cart($estimateIdentityItems);
+} catch (\FAS\Payments\CheckoutProblem $error) {
+    fasShippingEstimateError(400, $error->getMessage());
 }
 
 try {

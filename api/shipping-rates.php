@@ -103,6 +103,14 @@ foreach ($requiredAddressFields as $field) {
     }
 }
 
+// Reject the same malformed cart that quote-session persistence would reject,
+// before resolving products, package counts or contacting any rate provider.
+try {
+    \FAS\Payments\ApplePayContext::cart($input['items']);
+} catch (\FAS\Payments\CheckoutProblem $error) {
+    fasShippingRatesError(400, $error->getMessage());
+}
+
 try {
     $db = Database::getInstance()->getConnection();
     $effectiveConfig=\FAS\Shipping\ShippingConfig::load();

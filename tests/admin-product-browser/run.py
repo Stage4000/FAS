@@ -144,6 +144,8 @@ def verify_candidate(*, compatibility=None) -> dict:
     }
     # Exact postimages from merged main, in addition to the historical pins.
     reviewed_later_runtime = {
+        'api/shipping-estimate.php': 'b6be3015a50596d823fc839965d01e4782c2a0e3',
+        'api/shipping-rates.php': '811cbf9569f7c3acb9214dbd3024b3a0464ede41',
         'admin/banners.php': '3c194e101f1d2c0633654f8af74350b39b9008e1',
         'admin/coupons.php': '09d9f00f5203a60b8ed3cb7b08c0bc5c8fd38483',
         'admin/sale.php': 'c4eb58af86d357fa43d2d7c9810d63a7a55381a7',
