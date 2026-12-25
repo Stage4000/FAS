@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "21349127bae957ee0fdfc2b84260e5612cc45815",
+    "tests/manuals/browser/reviewed_repository.py": "bbe8e3223b870f547ca7659d71483e3febf84bf9",
     "tests/manuals/browser/repository-compatibility-test.py": "1ce13bf6a2f66cb62d1ce24412080a80aa544a54",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -549,8 +549,8 @@
     "tests/wallet-override-price-http-test.py": "b663c43b9fa547581eac83b1456d5113adf42cb8",
     "docs/showcase-reward-pricing-preflight.md": "88a5cdbf2da84b5d18732914b987840f97787d3e",
     "tests/showcase-reward-eligibility-preflight-test.php": "8952d6c897e38f2937ba1b6d531d32162e4d93a9",
-    "src/utils/MerchantFeedBuilder.php": "a5d36bd5070e3fe3b2e5e4c30b88fd5357616e92",
-    "tests/merchant-feed-price-test.php": "c01dbf69ab7a774138a9903174c9fb3036f4d23f"
+    "src/utils/MerchantFeedBuilder.php": "a3cb1b74350912d5d25ebcf4b638224c494a991c",
+    "tests/merchant-feed-price-test.php": "f8127a5e7855c1df244705e8292ba4a14b98391d"
   },
   "allowed_changes": {
     "admin/index.php": "M",

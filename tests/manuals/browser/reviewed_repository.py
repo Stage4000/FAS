@@ -400,8 +400,8 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
-    'src/utils/MerchantFeedBuilder.php': ('0753b18332f4333439cd467589e65befdd562493', 'a5d36bd5070e3fe3b2e5e4c30b88fd5357616e92'),
-    'tests/merchant-feed-price-test.php': (None, 'c01dbf69ab7a774138a9903174c9fb3036f4d23f'),
+    'src/utils/MerchantFeedBuilder.php': ('0753b18332f4333439cd467589e65befdd562493', 'a3cb1b74350912d5d25ebcf4b638224c494a991c'),
+    'tests/merchant-feed-price-test.php': (None, 'f8127a5e7855c1df244705e8292ba4a14b98391d'),
     '.github/workflows/admin-product-acceptance.yml': ('574c6bf56dd35bbbd0ace2b685a519d3c27a5956', '8ee685e45940069e616b13aab96563a86d8fe842'),
     'tests/manuals/browser/repository-compatibility-test.py': ('f9d4324e25a581da18d14f5601e93f955a8a1797', '1ce13bf6a2f66cb62d1ce24412080a80aa544a54'),
     'docs/showcase-reward-pricing-preflight.md': (None, '88a5cdbf2da84b5d18732914b987840f97787d3e'),

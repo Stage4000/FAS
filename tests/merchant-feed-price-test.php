@@ -34,6 +34,7 @@ if (($argv[1] ?? '') === '--fixture') {
         ['sale'=>75,'override'=>null,'price'=>'100.00 USD','salePrice'=>'75.00 USD'],
         ['sale'=>90,'override'=>null,'price'=>'100.00 USD','salePrice'=>$active?'80.00 USD':'90.00 USD'],
         ['sale'=>75,'override'=>9500,'price'=>'95.00 USD','salePrice'=>null],
+        ['sale'=>75,'override'=>'9500','price'=>'95.00 USD','salePrice'=>null],
         ['sale'=>null,'override'=>12500,'price'=>'125.00 USD','salePrice'=>null],
         ['sale'=>75,'override'=>6599,'price'=>'65.99 USD','salePrice'=>null],
     ];
@@ -60,6 +61,17 @@ if (($argv[1] ?? '') === '--fixture') {
             $count+=6;
         }
         $count+=2;
+    }
+    // The repository does not constrain every imported or legacy override.
+    // One invalid stored value must not remove unrelated valid offers or
+    // advertise a stale base/sale price in place of an invalid override.
+    foreach ([0, -1, 100000000, 'invalid', '12.5', '0012'] as $invalid) {
+        $bad = array_replace($template, ['id'=>99,'sku'=>'INVALID-99','website_override_cents'=>$invalid]);
+        $mixed = $builder->buildItems([$rows[0],$bad,$rows[1]]);
+        feedPriceCheck($mixed['items'] === array_slice($baseline['items'],0,2),'Invalid override changed valid neighboring offers');
+        feedPriceCheck(count($mixed['skipped'])===1 && $mixed['skipped'][0]['product_id']==='99','Invalid override row not specifically skipped');
+        feedPriceCheck($builder->buildItem($bad)===null,'Invalid override directly advertised a price');
+        $count+=3;
     }
     echo "PASS $count Merchant price and identity assertions ($argv[3]); no database or network used.\n";
     exit;
