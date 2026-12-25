@@ -55,8 +55,9 @@ if (preg_match('~^/product/([0-9]+)~',$path,$m)) {$_GET['id']=$m[1];require $_SE
 return false;
 ''')
 log = open(BASE / 'server.log', 'w')
-server = subprocess.Popen(['php', '-d', 'disable_functions=mail', '-d', 'session.save_path='+str(BASE / 'sessions'),
-    '-S', '127.0.0.1:'+str(port), '-t', str(SITE), str(router)], env=env, stdout=log, stderr=log)
+server_args=['php', '-d', 'disable_functions=mail', '-d', 'opcache.enable_cli=0', '-d', 'session.save_path='+str(BASE / 'sessions'),
+    '-S', '127.0.0.1:'+str(port), '-t', str(SITE), str(router)]
+server = subprocess.Popen(server_args, env=env, stdout=log, stderr=log)
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args): return None
 client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect)
@@ -152,6 +153,68 @@ try:
         body=request(route)[2]
         forms=re.findall(r'<form\b[^>]*method="POST"[^>]*>(.*?)</form>',body,re.S|re.I)
         check(bool(forms) and all('name="csrf_token"' in form for form in forms), 'Every product POST form carries CSRF')
+    # The editor displays the existing saved-ID/SKU-bound storefront policies.
+    # All additional records below are synthetic and discarded before mutation tests.
+    before=snapshot()
+    body=request('/admin/products.php?action=edit&id=9001')[2]
+    check('id="current-return-policy" data-policy="standard"' in body and 'Eligible orders may be returned within 30 days.' in body,
+          'Product editor displays current standard return terms, not a new setting')
+    check('48 contiguous states and Washington, DC' in body and 'product-level flags' in body
+          and 'Source model / part number' in body,
+          'Shipping eligibility and source identifier help distinguishes destination and fitment')
+    check(snapshot()==before,'Read-only editor policy display changes no source row')
+    # Test both disabled states against the actual disposable PHP editor.
+    def restart_server():
+        global server
+        server.terminate();server.wait(timeout=10)
+        server=subprocess.Popen(server_args,env=env,stdout=log,stderr=log)
+        for _ in range(50):
+            if server.poll() is not None: raise RuntimeError('Fixture PHP server exited during config restart')
+            try:
+                request('/admin/login.php')
+                return
+            except OSError:time.sleep(.1)
+        raise RuntimeError('Fixture PHP server did not restart')
+    config=SITE/'src/config/config.php';original_config=config.read_text()
+    section="'free_shipping' => ["
+    assert original_config.count(section)==1
+    start=original_config.index(section)
+    end=original_config.index("        ],",start)
+    for key,notice in (
+        ('product_flags_enabled','Product-level flags are currently disabled'),
+        ('enabled','Free shipping is currently disabled')):
+        line="'"+key+"' => true"
+        original_section=original_config[start:end]
+        assert original_section.count(line)==1
+        config.write_text(original_config[:start]+original_section.replace(line,"'"+key+"' => false",1)+original_config[end:])
+        try:
+            restart_server()
+            status,_,disabled_body=request('/admin/products.php?action=edit&id=9001')
+            check(status==200 and notice in disabled_body and snapshot()==before,
+                  'Disabled '+key+' accurately described without changing product')
+        finally:
+            config.write_text(original_config)
+            restart_server()
+
+    with sqlite3.connect(DB) as db:
+        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,category,manufacturer,model,weight,length,width,height,images) VALUES(6419,'Synthetic reviewed return fixture','Synthetic source only','FW103 FAS',25,1,'motorcycle','Fixture brand','Fixture model',1,2,3,4,'[]')")
+    try:
+        reviewed_before=snapshot()
+        body=request('/admin/products.php?action=edit&id=6419')[2]
+        check('id="current-return-policy" data-policy="final_sale"' in body and 'Returns are not accepted for this item.' in body,
+              'Exact reviewed SKU shows existing final-sale policy')
+        check('name="return_policy"' not in body and snapshot()==reviewed_before,
+              'Existing final-sale policy is read-only on editor GET')
+        with sqlite3.connect(DB) as db:db.execute("UPDATE products SET sku='SYNTHETIC-CHANGED' WHERE id=6419")
+        changed_before=snapshot()
+        body=request('/admin/products.php?action=edit&id=6419')[2]
+        check('id="current-return-policy" data-policy="review_required"' in body and 'Confirm this item’s return terms before ordering.' in body
+              and 'Returns are not accepted for this item.' not in body and 'Eligible orders may be returned within 30 days.' not in body,
+              'Changed reviewed SKU shows review-required instead of invented final-sale or standard terms')
+        check(snapshot()==changed_before,'Changed-SKU policy display does not rewrite product identity')
+    finally:
+        with sqlite3.connect(DB) as db:db.execute("DELETE FROM products WHERE id=6419")
+    check(snapshot()==before,'Synthetic reviewed return fixture removed without altering real test source')
     fields={'action':'create','name':'Synthetic created part','sku':'SYNTHETIC-CREATE','description':'Synthetic notes','price':'20','quantity':'1','category':'motorcycle','weight':'1','length':'2','width':'3','height':'4','show_on_website':'1'}
     mutations=[fields,dict(fields,action='update',product_id='9001'),{'action':'delete','product_id':'9001'},
         {'action':'bulk_update','bulk_action':'hide','selected_products[]':['9001']},
