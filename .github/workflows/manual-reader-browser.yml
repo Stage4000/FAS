@@ -37,6 +37,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /tests/security-constructor-lock-test.php
             /admin/analytics.php
             /src/utils/Analytics.php
             /tests/analytics-reporting-test.php

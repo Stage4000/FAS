@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "15d0e750062f0704d9f8c563384ce7748e271b47",
+    ".github/workflows/manual-reader-browser.yml": "84eb51e72e1aa3c1a6c9a40c0bc38c3423601892",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -257,7 +257,7 @@
     "src/manuals/ManualLibrary.php": "088bcaba868d4de83f3cfe7ce790e32974bb4e3e",
     "src/manuals/bootstrap.php": "f73bd9c1a2b41a7eeefc99539a91bf56dd2385d5",
     "src/security/ClientIp.php": "47a5905fad895a870de71744f0b7fed482fe8c69",
-    "src/security/SecurityStore.php": "dd197c255f67b6827aff99a68d97e6989ce6b7ad",
+    "src/security/SecurityStore.php": "490d3641b103cba2adea7bfa32c56957547d4d6a",
     "src/utils/CSRF.php": "74421ff05dda3baf26cb96ada5a995aae3c06734",
     "src/utils/ProductCondition.php": "3ab1fe48eb2758cd5731e8a1416b5de36b42f064",
     "src/utils/ProductIdentifierOutput.php": "e4ab4abf3e49cfed079937981a49a40cc010cc2f",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "c80625f03f02e10552a7047bc625a64cce472b11",
+    "tests/manuals/browser/reviewed_repository.py": "997662905ec5e78e6af50b6f02f17ef6b679e58e",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -578,7 +578,8 @@
     "admin/analytics.php": "8a831bd7095132147a0feb57c57242419f16d02e",
     "src/utils/Analytics.php": "246f9eba89a528ddc260629ae2f69182644b101b",
     "tests/analytics-reporting-test.php": "fc2b966954e862e492f71dc3bd329de661bd41c2",
-    "tests/checkout-friction-report-http-test.py": "7a01435f6eaab21242fc271370ff9553afaae1b6"
+    "tests/checkout-friction-report-http-test.py": "7a01435f6eaab21242fc271370ff9553afaae1b6",
+    "tests/security-constructor-lock-test.php": "9b1f958569c343cc1cb2dcf3e314917b8dea72ee"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1307,6 +1308,8 @@
     "admin/analytics.php": "M",
     "src/utils/Analytics.php": "M",
     "tests/analytics-reporting-test.php": "M",
-    "tests/checkout-friction-report-http-test.py": "A"
+    "tests/checkout-friction-report-http-test.py": "A",
+    "tests/security-constructor-lock-test.php": "A",
+    "src/security/SecurityStore.php": "M"
   }
 }
