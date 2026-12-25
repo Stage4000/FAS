@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "122b774b85080bc9d0b28ff4801e08eb49187324",
+    ".github/workflows/manual-reader-browser.yml": "76dac7a87f0cefd2bc5465f0e50fb3f184dd2fef",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "b39eab37f7ffbd439d7899f48ade52304da387c4",
+    "tests/manuals/browser/reviewed_repository.py": "4293c2d8db5a9c9266ec37c552231a4f695b03c9",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -457,9 +457,9 @@
     "tests/showcase-session-router.php": "b89b31fb59cfd9d2d5badf2f8931727ca521b16d",
     "tests/showcase-session-test.php": "4d375c3cf0a297433631b5884549ee6b9b20ce64",
     "admin/banners.php": "3c194e101f1d2c0633654f8af74350b39b9008e1",
-    "checkout.php": "bd15580e62e174b7bfd0e567ba34078605b88ebf",
+    "checkout.php": "051702eb40ad54a0bdf978f726f66b8b58f3bbed",
     "tests/checkout-coupon-lifecycle-test.cjs": "c696139b8dd15d47ead2001ffa59353756bfe138",
-    "tests/cart-malformed-hydration-test.cjs": "28c6bc9930c3f0344f52f0d536324a8b3fe81e5e",
+    "tests/cart-malformed-hydration-test.cjs": "4b6f8d9ba5d1e6afc9ced268afddbe637d0981df",
     "tests/keyboard-browser/shipping-identity-test.py": "72f5eec4d68d131d83e9d4847ca04f107aac99e1",
     "admin/sale.php": "c4eb58af86d357fa43d2d7c9810d63a7a55381a7",
     "tests/sale-schedule-http-test.py": "81f95b3523e5f82ab877bf6e4ac973bc77ce73e7",
@@ -501,7 +501,7 @@
     "public/js/cart-pricing.js": "50d4dc76d7b44fa36e58b3b71fc34000e87074fb",
     "public/js/googlepay-checkout.js": "21276f44c225df867a11bf45df10b15e88e4676c",
     "src/payments/CheckoutPricing.php": "870985d93c57fe1a71ccbe50d7a2d90c3e92b05b",
-    "tests/checkout-current-prices-test.cjs": "9ab81c6eb3d2673e92eaf1d69abe76b2ea6d8d83",
+    "tests/checkout-current-prices-test.cjs": "7c71dcde6af043cb2a5b11b3928cadbce93a99e2",
     "tests/checkout-diagnostics.cjs": "20eda54b3bf8178e27bd0e60aacf085dbcab62f5",
     "tests/checkout-forget-lifecycle-test.cjs": "e6eb439c6cfafe12344813a1ed4636f7814d59d5",
     "tests/checkout-order-start-test.cjs": "6ba85607d6a56d75c74cc84127bbd15754a0ce33",
@@ -536,10 +536,10 @@
     "tests/keyboard-browser/catalog-scroll-policy-test.cjs": "a03b83d38690b550432243ecd2289b799c01c60e",
     "tests/keyboard-browser/email-restore-guard-test.py": "8849518e6ccb2fe04cff72d4eda7576fb15180d9",
     "tests/keyboard-browser/email_restore_identity.py": "8879fb79f71089fab5f73e969201b388fb9acc56",
-    "tests/keyboard-browser/malformed-identity-test.py": "dc395231b58772444c0ee68a1baea4594d89f362",
-    "tests/keyboard-browser/run.py": "40c72721e5ddd0733674f0ebf82672f6224eee5a",
+    "tests/keyboard-browser/malformed-identity-test.py": "3496c9d526f86b52ff0c6380621c1f1fcf6dbaa7",
+    "tests/keyboard-browser/run.py": "e0f840cd2fb83a3b4022e66636cc878b23c4f318",
     "tests/keyboard-browser/select-contrast.cjs": "b73d2dcc5ec88d10544d2689c0d885c1900309f5",
-    "tests/keyboard-browser/storage-identity-test.py": "767db5d687d3e7387bce4613dcece7f005cad677",
+    "tests/keyboard-browser/storage-identity-test.py": "318b858eede9328ef36d15799eb7936ee47ac75f",
     "docs/easyship-verified-parcel-acceptance.md": "c6df2a5335441f2982715f02a19dd251c87ad2ae",
     "tests/easyship-measurement-baseline-test.py": "8f1adc670422a0beee5d6432b8771f780be7eae4",
     "admin/error-monitor.php": "79183824675b8b99155f18adc448accf50325335",
@@ -557,7 +557,8 @@
     "includes/growth.php": "13e2beb5ab4d7d192bfbcd8b09969f4dad5493b2",
     "tests/growth-price-http-test.py": "7a6dab549b9aec3baac6164e1e09aa72cb9a5088",
     "admin/merchant-feed-health.php": "0a6db989527b47361ea11ee60e569418be1976a5",
-    "tests/merchant-health-price-http-test.py": "75ee5ac896081813f0a01fd8a7343b78beb3f9ff"
+    "tests/merchant-health-price-http-test.py": "75ee5ac896081813f0a01fd8a7343b78beb3f9ff",
+    "tests/keyboard-browser/checkout-price-unavailable.cjs": "18a15932876c1a6bf33ab712437ffe81d0106d50"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1270,6 +1271,7 @@
     "includes/growth.php": "M",
     "tests/growth-price-http-test.py": "A",
     "tests/merchant-health-price-http-test.py": "A",
-    "src/utils/Seo.php": "M"
+    "src/utils/Seo.php": "M",
+    "tests/keyboard-browser/checkout-price-unavailable.cjs": "A"
   }
 }

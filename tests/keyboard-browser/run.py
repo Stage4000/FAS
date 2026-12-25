@@ -194,6 +194,8 @@ require $_SERVER['DOCUMENT_ROOT'].'/404.php';
                     origin, str(args.assets.resolve()), str(output)]).returncode)
                 results.append(subprocess.run(['node', str(ROOT/'tests/keyboard-browser/select-contrast.cjs'),
                     origin, str(args.assets.resolve()), str(output)]).returncode)
+                results.append(subprocess.run(['node', str(ROOT/'tests/keyboard-browser/checkout-price-unavailable.cjs'),
+                    origin, str(args.assets.resolve()), str(output)]).returncode)
                 if any(results):
                     raise RuntimeError(f'Keyboard acceptance failed: {results}; inspect both reports')
             finally:
