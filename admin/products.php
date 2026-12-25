@@ -502,7 +502,7 @@ if ($action === 'list') {
                                 <i class="fas fa-layer-group text-primary me-2"></i>Bulk Product Actions
                             </h2>
                             <p class="text-muted mb-0 small">
-                                Select products below, then update visibility, free shipping, category, fitment, or missing shipping data.
+                                Select products below, then update visibility, free shipping, category, source manufacturer / model values, or missing shipping data.
                             </p>
                         </div>
                         <div class="d-flex flex-column flex-lg-row gap-2 flex-grow-1 justify-content-xl-end">
@@ -513,7 +513,7 @@ if ($action === 'list') {
                                 <option value="enable_free_shipping">Enable free shipping</option>
                                 <option value="disable_free_shipping">Disable free shipping</option>
                                 <option value="assign_category">Assign category</option>
-                                <option value="update_fitment">Update manufacturer / model</option>
+                                <option value="update_fitment">Update source manufacturer / model</option>
                                 <option value="fix_shipping">Fix missing shipping data</option>
                             </select>
                             <button type="submit" class="btn btn-primary" id="bulkApplyButton" disabled>
@@ -543,7 +543,7 @@ if ($action === 'list') {
                             <input type="text" class="form-control" name="bulk_manufacturer" placeholder="Leave blank to keep existing">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label small fw-semibold">Model / Fitment</label>
+                            <label class="form-label small fw-semibold">Source model / part number</label>
                             <input type="text" class="form-control" name="bulk_model" placeholder="Leave blank to keep existing">
                         </div>
                     </div>
@@ -910,7 +910,8 @@ if ($action === 'list') {
                                 </div>
 
                                 <div class="mb-3">
-                                    <label class="form-label">Model</label>
+                                    <label class="form-label">Source model / part number</label>
+                                    <p class="form-text mt-0">Source identifier only; do not infer vehicle compatibility from it.</p>
                                     <input type="text" class="form-control" name="model"
                                            value="<?php echo $product ? htmlspecialchars($product['model']) : ''; ?>">
                                 </div>
@@ -957,13 +958,25 @@ if ($action === 'list') {
                             </div>
                             <div class="mb-3">
                                 <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="free_shipping" id="free_shipping"
+                                    <input class="form-check-input" type="checkbox" name="free_shipping" id="free_shipping" aria-describedby="free-shipping-policy-help"
                                            <?php echo ($product && !empty($product['free_shipping'])) ? 'checked' : ''; ?>>
                                     <label class="form-check-label" for="free_shipping">
-                                        Always offer free shipping to continental US addresses
+                                        Mark eligible for product-level free shipping
                                     </label>
-                                    <div class="form-text">Overrides size and weight rules when product-level flags are enabled. Alaska, Hawaii, territories, and military postal regions are excluded.</div>
+                                    <div class="form-text" id="free-shipping-policy-help">When free shipping and product-level flags are enabled, this overrides size and weight rules for eligible addresses in the 48 contiguous states and Washington, DC. Alaska, Hawaii, territories, and military postal regions are excluded.<?php if (empty($freeShippingSettings['enabled'])): ?> Free shipping is currently disabled in shipping settings; this checkbox does not currently grant free shipping.<?php elseif (empty($freeShippingSettings['product_flags_enabled'])): ?> Product-level flags are currently disabled in shipping settings; this checkbox does not currently grant free shipping.<?php endif; ?></div>
                                 </div>
+                            </div>
+                            <?php $savedReturnPolicy = $product ? \FAS\Utils\ReviewedProductFacts::returnPolicy($product) : 'standard'; ?>
+                            <div class="border rounded p-3 mb-3" id="current-return-policy" data-policy="<?php echo htmlspecialchars($savedReturnPolicy); ?>">
+                                <h3 class="h6 mb-2"><?php echo $product ? 'Current storefront return terms (saved listing)' : 'Default storefront return terms'; ?></h3>
+                                <?php if ($savedReturnPolicy === 'final_sale'): ?>
+                                    <p class="small mb-1"><strong>Final sale.</strong> Returns are not accepted for this item.</p>
+                                <?php elseif ($savedReturnPolicy === 'review_required'): ?>
+                                    <p class="small mb-1"><strong>Review required.</strong> Confirm this item’s return terms before ordering.</p>
+                                <?php else: ?>
+                                    <p class="small mb-1"><strong>Standard return policy.</strong> Eligible orders may be returned within 30 days.</p>
+                                <?php endif; ?>
+                                <p class="form-text mb-0">Read-only here. Reviewed return terms depend on the exact saved listing ID and SKU; changing a reviewed SKU requires review.</p>
                             </div>
                         </div>
 

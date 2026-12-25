@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "6e9cb56f40976c9c9fb214a89463fee87e78ea73",
+    ".github/workflows/manual-reader-browser.yml": "fee778bff2fa0a74726ad68804a715b3d4e563ca",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "545401d32cf7dd5bba586ff27d5efaa1e9a68178",
+    "tests/manuals/browser/reviewed_repository.py": "72ec047d5be675e6bef89ea5b803d724f701c989",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -568,7 +568,9 @@
     "admin/product-content.php": "01854e2752e65aafd0e1790ee006ed62f74ac22e",
     "docs/product-content-review.md": "a481465d21ad545bdfa4d4f2d755e94c3a55b3af",
     "src/utils/ProductContent.php": "3f5e8d3900041aae25c8e0af2634938ec11f71e4",
-    "tests/product-content-http-test.py": "2b6772b8604ff8f907e01d4f5ed1ff7df4fccba0"
+    "tests/product-content-http-test.py": "2b6772b8604ff8f907e01d4f5ed1ff7df4fccba0",
+    "admin/products.php": "72fe60b0ecdb319d3653643fb3c673e3b7077461",
+    "tests/product-security-http-test.py": "5c991fefe6101746b553ba45cabbeed910153cf9"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1290,6 +1292,8 @@
     "tests/keyboard-browser/model_finder_fixture.py": "A",
     "docs/product-content-review.md": "M",
     "src/utils/ProductContent.php": "M",
-    "tests/product-content-http-test.py": "M"
+    "tests/product-content-http-test.py": "M",
+    "admin/products.php": "M",
+    "tests/product-security-http-test.py": "M"
   }
 }
