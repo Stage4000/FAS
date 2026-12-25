@@ -18,6 +18,11 @@ with tempfile.TemporaryDirectory(prefix='fas-wallet-price-') as directory:
     with sqlite3.connect(dbfile) as db:
         db.executescript((ROOT/'tests/fixtures/applepay-schema.sql').read_text())
         db.executescript((ROOT/'database/applepay.sql').read_text())
+        # Generic coupon proof, not a showcase reward code or actual issuance.
+        for field,definition in [('discount_type','TEXT'),('discount_value','REAL'),('minimum_purchase','REAL'),
+            ('max_uses','INTEGER'),('expires_at','TEXT'),('is_active','INTEGER'),('description','TEXT')]:
+            db.execute('ALTER TABLE coupons ADD COLUMN '+field+' '+definition)
+        db.execute("INSERT INTO coupons(code,times_used,discount_type,discount_value,minimum_purchase,max_uses,expires_at,is_active,description) VALUES('GENERIC5',0,'percentage',5,0,NULL,NULL,1,'Synthetic general coupon')")
         db.execute('ALTER TABLE products ADD COLUMN website_override_cents INTEGER')
         db.execute('UPDATE products SET website_override_cents=1250 WHERE id=1')
         db.executemany('INSERT INTO products(id,name,sku,quantity,price,sale_price,is_active,show_on_website,website_override_cents) VALUES(?,?,?,?,?,?,?,?,?)',[
@@ -63,8 +68,9 @@ require __DIR__.'/src/shipping/ShippingOrder.php';
 \FAS\Shipping\ShippingOrder::install(\FAS\Config\Database::getInstance()->getConnection());
 $id=(int)($_GET['id']??0);
 if(!in_array($id,[1,2,3,4],true)){http_response_code(400);exit;}
+$cart=isset($_GET['mixed'])&&$_GET['mixed']==='1'?[2=>1,4=>1]:[$id=>1];
 $token=\FAS\Payments\ApplePayContext::csrf();
-$_SESSION['fas_applepay_quotes'][str_repeat('c',32)]=['cart'=>[$id=>1],
+$_SESSION['fas_applepay_quotes'][str_repeat('c',32)]=['cart'=>$cart,
  'address'=>['address1'=>'100 Test Road','address2'=>'','city'=>'Test City','state'=>'CA','zip'=>'90001','country'=>'US'],
  'rates'=>[['total_charge'=>5,'courier_id'=>123,'courier_name'=>'Fixture','service_name'=>'Ground','provider'=>'easyship']],
  'expires'=>time()+600];
@@ -134,6 +140,43 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
                 with sqlite3.connect(dbfile) as db:
                     check(len(calls())==before and db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count,
                           wallet+' '+name+' no provider or order on rejected total')
+        # Source-only reward acceptance preflight: a generic 5% coupon is
+        # intentionally applied to the full $25 subtotal ($10 regular, $15 sale).
+        # The owner-approved future reward's $0.50 is distinct from $1.25.
+        flag=site/'site-sale';flag.unlink(missing_ok=True)
+        preview=request('/api/validate-coupon.php',{'code':'GENERIC5','subtotal':25},
+                        {'Content-Type':'application/json'})
+        check(preview[0]==200 and preview[1].get('discount_amount')==1.25,
+              'Generic coupon preview uses full subtotal, no product eligibility')
+        for wallet in ['applepay','googlepay']:
+            seq+=1
+            status,seed,headers=request('/seed.php?id=2&mixed=1')
+            check(status==200,wallet+' mixed reward-proof synthetic quote')
+            auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
+            data={'action':'create','attempt_id':f'{seq:032x}',
+                  'items':[{'product_id':'2','quantity':1},{'product_id':'4','quantity':1}],
+                  'email':'test@example.invalid','first_name':'Test','last_name':'Buyer',
+                  'address':{'address1':'100 Test Road','address2':'','city':'Test City','state':'CA','zip':'90001','country':'US'},
+                  'shipping_quote':'c'*32,'shipping_index':0,'coupon_code':'GENERIC5','expected_total':'28.75'}
+            before=len(calls());reply=request('/api/'+wallet+'.php',data,auth)
+            check(reply[0]==200 and reply[1].get('state')=='created' and reply[1].get('amount')=='28.75',
+                  wallet+' generic percentage applies whole mixed subtotal')
+            check(len(calls())==before+1 and calls()[-1]['purchase_units'][0]['amount']['value']=='28.75',
+                  wallet+' mock provider total represents generic coupon, not approved reward')
+            with sqlite3.connect(dbfile) as db:
+                count=db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]
+                row=db.execute('SELECT subtotal,discount_amount,total_amount FROM orders ORDER BY id DESC LIMIT 1').fetchone()
+                check(row==(25,1.25,28.75),wallet+' immutable order stores generic mixed discount')
+            reward=dict(data,attempt_id=f'{seq+1000:032x}',expected_total='29.50')
+            before=len(calls());reply=request('/api/'+wallet+'.php',reward,auth)
+            check(reply[0]==409 and reply[1].get('code')=='total_changed',
+                  wallet+' submitting regular-only total cannot turn generic coupon into reward')
+            with sqlite3.connect(dbfile) as db:
+                check(len(calls())==before and db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count
+                      and db.execute("SELECT times_used FROM coupons WHERE code='GENERIC5'").fetchone()[0]==0,
+                      wallet+' rejected amount has no provider call, order, redemption or capture')
+        log.flush();server_log=(base/'server.log').read_text()
+        check(not any(marker in server_log for marker in ['PHP Warning:','PHP Fatal error:','PHP Notice:']),'Synthetic pricing routes remain warning-free')
         print(f'PASS {checks} actual wallet factory HTTP checks; isolated provider transport only, no capture.')
     finally:
         server.terminate();server.wait(timeout=10);log.close()
