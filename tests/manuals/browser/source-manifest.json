@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "95248df963b334c4153f9b4d63fb3e80bec200cf",
+    ".github/workflows/manual-reader-browser.yml": "964c9eae0c85f28a658ad0b4b3f4096f29993995",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "cc6c417530f97eb764eadd9968760c3fc4a180e4",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "57cc3d42f21ff4d883fa23549e4fd3365de2e0fe",
+    "tests/manuals/browser/reviewed_repository.py": "b37b0233099eb6e9cdb7953a77553fb7294664a1",
     "tests/manuals/browser/repository-compatibility-test.py": "f9d4324e25a581da18d14f5601e93f955a8a1797",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -522,7 +522,10 @@
     "tests/paypal-capture-parity-http-test.py": "636bdf35ed1d81ae96dfafe8d933efcb72218b11",
     "admin/orders.php": "277f20c9b209c38e8eba11a5b74cd70a1b388cb7",
     "tests/admin-accounts-http-test.py": "b13cb81da365cd11d9ab72035ccd67f543c26a8f",
-    "tests/admin-paid-pending-http-test.py": "88beeb506d39ef004ceede12d4e25a27a68a73b7"
+    "tests/admin-paid-pending-http-test.py": "88beeb506d39ef004ceede12d4e25a27a68a73b7",
+    ".htaccess": "cb49058bbd78656f9d11f7447fcf38f8cb6d91a7",
+    "src/integrations/EasyShipAPI.php": "2ee418ba519507ea97db087b5f039da53ed623a1",
+    "tests/easyship-log-privacy-test.py": "4894489a6da583a7cfa724f541f116dc54d4f44d"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1206,6 +1209,9 @@
     "tests/paypal-capture-parity-http-test.py": "A",
     "admin/orders.php": "M",
     "tests/admin-accounts-http-test.py": "M",
-    "tests/admin-paid-pending-http-test.py": "A"
+    "tests/admin-paid-pending-http-test.py": "A",
+    ".htaccess": "M",
+    "src/integrations/EasyShipAPI.php": "M",
+    "tests/easyship-log-privacy-test.py": "A"
   }
 }
