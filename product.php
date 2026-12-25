@@ -46,7 +46,7 @@ if ((int)($product['show_on_website'] ?? 0) !== 1) {
 }
 $productInStock = (int)($product['quantity'] ?? 0) > 0;
 try {
-    $product = \FAS\Utils\ProductContent::applyPublished($db, [$product])[0];
+    $product = \FAS\Utils\ProductContent::applyPublished($db, [$product], true)[0];
 } catch (Throwable $e) {
     error_log('Product editorial content unavailable: '.$e->getMessage());
     http_response_code(503);
@@ -409,6 +409,29 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
             </div>
 
             <?php endif; ?>
+                <?php if (!empty($product['reviewed_facts'])): ?>
+                <div class="card border-0 shadow-sm mb-4" data-theme-card id="reviewed-listing-facts">
+                    <div class="card-body">
+                        <?php $facts = $product['reviewed_facts']; ?>
+                        <?php if (!empty($facts['verified_fitment'])): ?>
+                            <h2 class="h6 mb-2">Verified fitment</h2>
+                            <p class="small mb-2"><?= nl2br(htmlspecialchars($facts['verified_fitment'], ENT_QUOTES, 'UTF-8')) ?></p>
+                            <p class="small text-muted mb-3">Based on reviewed evidence for this item. Check your exact vehicle model, year and part reference before ordering.</p>
+                        <?php endif; ?>
+                        <?php if (!empty($facts['included_components']) || !empty($facts['missing_components']) || !empty($facts['visible_damage'])): ?>
+                            <h2 class="h6 mb-2">Reviewed item notes</h2>
+                            <dl class="small mb-0">
+                                <?php foreach (['included_components'=>'Included components','missing_components'=>'Missing components','visible_damage'=>'Damage / observed condition'] as $field=>$label): ?>
+                                    <?php if (!empty($facts[$field])): ?>
+                                        <dt><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></dt>
+                                        <dd><?= nl2br(htmlspecialchars($facts[$field], ENT_QUOTES, 'UTF-8')) ?></dd>
+                                    <?php endif; ?>
+                                <?php endforeach; ?>
+                            </dl>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
                 <div class="card border-0 shadow-sm mb-4" data-theme-card>
                     <div class="card-body">
                         <h2 class="h6 mb-3"><i class="fas fa-shield-alt text-danger me-2"></i>Buy With Confidence</h2>

@@ -179,7 +179,37 @@ def restore_pre_model_finder(data):
         raise ValueError('Exact pre-model-finder candidate required')
     return data
 
+# Finite presentation transitions only. Accept the exact current source and
+# verify each unique contextual inverse and full preimage before older controls.
+PRODUCT_PRESENTATION_AFTER = '74090eea774998fbb885aecb637ccbc34bd7961283a180be45d59be3e87c351e'
+PRODUCT_PRESENTATION_PINS = {
+    '74090eea774998fbb885aecb637ccbc34bd7961283a180be45d59be3e87c351e': ('5339c7a06245d384d9d5a879248104ac117cce8540600ba4466170410c1edb67', ((b"}\n$productInStock = (int)($product['quantity'] ?? 0) > 0;\ntry {\n    $product = \\FAS\\Utils\\ProductContent::applyPublished($db, [$product], true)[0];\n} catch (Throwable $e) {\n    error_log('Product editorial content unavailable: '.$e->getMessage());\n    http_response_code(503);\n", b"}\n$productInStock = (int)($product['quantity'] ?? 0) > 0;\ntry {\n    $product = \\FAS\\Utils\\ProductContent::applyPublished($db, [$product])[0];\n} catch (Throwable $e) {\n    error_log('Product editorial content unavailable: '.$e->getMessage());\n    http_response_code(503);\n"), (b'            </div>\n\n            <?php endif; ?>\n                <?php if (!empty($product[\'reviewed_facts\'])): ?>\n                <div class="card border-0 shadow-sm mb-4" data-theme-card id="reviewed-listing-facts">\n                    <div class="card-body">\n                        <?php $facts = $product[\'reviewed_facts\']; ?>\n                        <?php if (!empty($facts[\'verified_fitment\'])): ?>\n                            <h2 class="h6 mb-2">Verified fitment</h2>\n                            <p class="small mb-2"><?= nl2br(htmlspecialchars($facts[\'verified_fitment\'], ENT_QUOTES, \'UTF-8\')) ?></p>\n                            <p class="small text-muted mb-3">Based on reviewed evidence for this item. Check your exact vehicle model, year and part reference before ordering.</p>\n                        <?php endif; ?>\n                        <?php if (!empty($facts[\'included_components\']) || !empty($facts[\'missing_components\']) || !empty($facts[\'visible_damage\'])): ?>\n                            <h2 class="h6 mb-2">Reviewed item notes</h2>\n                            <dl class="small mb-0">\n                                <?php foreach ([\'included_components\'=>\'Included components\',\'missing_components\'=>\'Missing components\',\'visible_damage\'=>\'Damage / observed condition\'] as $field=>$label): ?>\n                                    <?php if (!empty($facts[$field])): ?>\n                                        <dt><?= htmlspecialchars($label, ENT_QUOTES, \'UTF-8\') ?></dt>\n                                        <dd><?= nl2br(htmlspecialchars($facts[$field], ENT_QUOTES, \'UTF-8\')) ?></dd>\n                                    <?php endif; ?>\n                                <?php endforeach; ?>\n                            </dl>\n                        <?php endif; ?>\n                    </div>\n                </div>\n                <?php endif; ?>\n                <div class="card border-0 shadow-sm mb-4" data-theme-card>\n                    <div class="card-body">\n                        <h2 class="h6 mb-3"><i class="fas fa-shield-alt text-danger me-2"></i>Buy With Confidence</h2>\n', b'            </div>\n\n            <?php endif; ?>\n                <div class="card border-0 shadow-sm mb-4" data-theme-card>\n                    <div class="card-body">\n                        <h2 class="h6 mb-3"><i class="fas fa-shield-alt text-danger me-2"></i>Buy With Confidence</h2>\n'))),
+}
+
+def restore_pre_product_presentation(data):
+    current = hashlib.sha256(data).hexdigest()
+    if current != PRODUCT_PRESENTATION_AFTER:
+        raise ValueError('Exact reviewed product presentation candidate required')
+    seen = set()
+    while current in PRODUCT_PRESENTATION_PINS:
+        if current in seen:
+            raise ValueError('Repeated reviewed product presentation transition')
+        seen.add(current)
+        before, blocks = PRODUCT_PRESENTATION_PINS[current]
+        for after, prior in blocks:
+            if data.count(after) != 1:
+                raise ValueError('Exact reviewed product presentation context required')
+            data = data.replace(after, prior, 1)
+        current = hashlib.sha256(data).hexdigest()
+        if current != before:
+            raise ValueError('Exact reviewed product presentation preimage required')
+    if current != DETAIL_PRICE_AFTER:
+        raise ValueError('Product presentation chain must reach exact prior price source')
+    return data
+
 def later_heading_preimage(path, data):
+    if path == 'product.php' and hashlib.sha256(data).hexdigest() == PRODUCT_PRESENTATION_AFTER:
+        data = restore_pre_product_presentation(data)
     if path=='products.php' and hashlib.sha256(data).hexdigest()==MODEL_FINDER_AFTER:
         data=restore_pre_model_finder(data)
     # Historical heading controls restore the pre-helper merchandising source.
