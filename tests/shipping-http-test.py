@@ -77,6 +77,7 @@ function shippingFixtureTransport($url,$headers,$body,$timeout) {
 }
 function shippingFixtureLegacy($items,$address,$warehouse) {
     file_put_contents(dirname(__FILE__).'/legacy-called','yes');
+    file_put_contents(dirname(__FILE__).'/legacy-calls.jsonl', json_encode(['items'=>$items,'address'=>$address,'warehouse'=>$warehouse])."\\n",FILE_APPEND);
     return [['courier_id'=>'original-easyship-id','courier_name'=>'Fixture legacy','service_name'=>'Standard',
         'total_charge'=>15,'currency'=>'USD','delivery_time_text'=>'Fixture only']];
 }
@@ -87,6 +88,13 @@ require __DIR__.'/src/payments/ApplePayContext.php';
 \\FAS\\Payments\\ApplePayContext::startSession();
 header('Content-Type: application/json');
 echo json_encode(\\FAS\\Payments\\ApplePayContext::shipping($_GET['key'] ?? ''));
+""")
+(SITE/"quote-count.php").write_text("""<?php
+require __DIR__.'/src/payments/ApplePayContext.php';
+\\FAS\\Payments\\ApplePayContext::startSession();
+header('Content-Type: application/json');
+$quotes=$_SESSION['fas_applepay_quotes'] ?? [];
+echo json_encode(['count'=>count($quotes),'identity'=>hash('sha256',serialize($quotes))]);
 """)
 subprocess.check_call(["php",str(SITE/"scripts/shipping-maintenance.php"),"init"],env=env,stdout=subprocess.DEVNULL)
 shippingHealth=json.loads(subprocess.check_output(
@@ -538,6 +546,112 @@ try:
     (BASE/"fallback").unlink()
     with sqlite3.connect(dbfile) as db:
         db.execute("ALTER TABLE order_shipping RENAME COLUMN old_carrier_quote_cents TO carrier_quote_cents")
+    # Additional mocked comparisons run only in this disposable inventory/cache.
+    # Expand the synthetic rate budget for the additional legitimate requests;
+    # the original explicit acceptance below still sets one and proves HTTP429.
+    code="require $argv[1]; $s=\\FAS\\Security\\SecurityStore::open(); $s->saveRule('shipping',100,600,'enforce','127.0.0.1',1);"
+    subprocess.check_call(["php","-r",code,str(ROOT/"src/security/SecurityStore.php")],env=env)
+    with sqlite3.connect(dbfile) as db:
+        db.execute('ALTER TABLE products ADD COLUMN website_override_cents INTEGER')
+    def legacy_calls():
+        p=BASE/'legacy-calls.jsonl'
+        return [json.loads(line) for line in p.read_text().splitlines()] if p.exists() else []
+    def clear_synthetic_rates():
+        with sqlite3.connect(BASE/'shipping.sqlite') as db:
+            db.execute('DELETE FROM shipping_cache')
+    def exact(value):
+        # Retain response/provider field order, currency, and all packed details.
+        return json.dumps(value,separators=(',',':'),ensure_ascii=False)
+    def quote_receipt(route,items,destination):
+        clear_synthetic_rates()
+        before_direct,before_legacy=len(calls()),len(legacy_calls())
+        status,headers,result=request('/api/'+route,{'items':items,'address':destination})
+        check(status==200 and result.get('success') is True,'Valid shipping comparison succeeds: '+route)
+        stored=None;cookie=None
+        if route=='shipping-rates.php':
+            key=result['shipping_quote'];cookie=headers['Set-Cookie'].split(';',1)[0]
+            check(result['applepay_shipping_quote']==key and len(key)==32,'Real server quote remains bound')
+            stored=request('/quote-inspect.php?key='+key,cookie=cookie)[2]
+            check(stored['cart']=={str(item['id']):item['quantity'] for item in items} and stored['address']['zip']==destination['zip'],'Valid quote cart/address unchanged')
+            stored={k:v for k,v in stored.items() if k!='expires'}
+        body={k:v for k,v in result.items() if k not in ('shipping_quote','applepay_shipping_quote')}
+        return exact(body),exact(stored),exact(calls()[before_direct:]),exact(legacy_calls()[before_legacy:]),cookie
+    cohorts=[('rated',[{'id':1,'quantity':1}],1,'INVALID_SYNTHETIC_PRICE'),
+             ('free',[{'id':2,'quantity':1}],2,0),('mixed',[{'id':1,'quantity':1},{'id':2,'quantity':2}],2,-9)]
+    prior_fail_all=(BASE/'fail-all').exists()
+    (BASE/'fail-all').unlink(missing_ok=True)
+    for mode in ('direct','easyship'):
+        if mode=='easyship': (BASE/'legacy-mode').touch()
+        try:
+            for label,items,invalid,value in cohorts:
+                for route in ('shipping-rates.php','shipping-estimate.php'):
+                    with sqlite3.connect(dbfile) as db:
+                        db.execute('UPDATE products SET website_override_cents=NULL')
+                    baseline_receipt=quote_receipt(route,items,address)
+                    with sqlite3.connect(dbfile) as db:
+                        db.execute('UPDATE products SET website_override_cents=6599 WHERE id=1')
+                        db.execute('UPDATE products SET website_override_cents=1599 WHERE id=2')
+                    valid_receipt=quote_receipt(route,items,address)
+                    check(valid_receipt[:4]==baseline_receipt[:4],
+                          'Valid override retains byte-identical declared value/provider payload, public shipping and stored quote: '+mode+' '+label+' '+route)
+                    # Use a real previously bound synthetic session for rejection.
+                    cookie=valid_receipt[4]
+                    if cookie is None:
+                        cookie=quote_receipt('shipping-rates.php',items,address)[4]
+                    session_before=request('/quote-count.php',cookie=cookie)[2]
+                    with sqlite3.connect(dbfile) as db:
+                        db.execute('UPDATE products SET website_override_cents=? WHERE id=?',(value,invalid))
+                        inventory_before=db.execute('SELECT id,price,sale_price,website_override_cents,quantity,free_shipping FROM products ORDER BY id').fetchall()
+                        orders_before=db.execute('SELECT count(*) FROM orders').fetchone()[0]
+                    clear_synthetic_rates()
+                    direct_before,legacy_before=len(calls()),len(legacy_calls())
+                    status,headers,body=request('/api/'+route,{'items':items,'address':address},cookie=cookie)
+                    check(status==409 and body=={'success':False,'error':'An item price is unavailable. Review your cart before calculating shipping.'},
+                          'Known unavailable price rejects before quoting without raw values: '+mode+' '+label+' '+route)
+                    check(headers.get('Cache-Control')=='private, no-store' and len(calls())==direct_before and len(legacy_calls())==legacy_before,
+                          'No mocked provider or cacheable quote for unavailable price: '+mode+' '+label+' '+route)
+                    check(request('/quote-count.php',cookie=cookie)[2]==session_before,
+                          'Previously bound server quote session unchanged: '+mode+' '+label+' '+route)
+                    with sqlite3.connect(BASE/'shipping.sqlite') as cache:
+                        check(cache.execute('SELECT COUNT(*) FROM shipping_cache').fetchone()[0]==0,'Rejected price never writes a carrier cache entry')
+                    with sqlite3.connect(dbfile) as db:
+                        check(db.execute('SELECT id,price,sale_price,website_override_cents,quantity,free_shipping FROM products ORDER BY id').fetchall()==inventory_before
+                              and db.execute('SELECT count(*) FROM orders').fetchone()[0]==orders_before,
+                              'Rejected quote never changes source price, stock or order rows')
+        finally:
+            (BASE/'legacy-mode').unlink(missing_ok=True)
+    # Genuine local config/transport failures remain the original error path for
+    # a valid explicit override, not a known unavailable-price classification.
+    for failure in ('fail-all','invalid-shipping-config'):
+        marker=BASE/failure;marker.touch()
+        try:
+            for route in ('shipping-rates.php','shipping-estimate.php'):
+                results=[]
+                for override in (None,6599):
+                    with sqlite3.connect(dbfile) as db:
+                        db.execute('UPDATE products SET website_override_cents=NULL')
+                        db.execute('UPDATE products SET website_override_cents=? WHERE id=1',(override,))
+                    clear_synthetic_rates()
+                    status,headers,body=request('/api/'+route,cart)
+                    results.append((status,exact(body)))
+                    # The public postal estimate historically returns 200 with
+                    # success:false when providers return no rates; preserve that
+                    # distinct response, not a blanket server-error rule.
+                    expected_status=200 if failure=='fail-all' and route=='shipping-estimate.php' else 500
+                    expected_message={
+                        ('fail-all','shipping-rates.php'):'Failed to fetch shipping rates. Please check your address and try again.',
+                        ('fail-all','shipping-estimate.php'):'Live shipping estimate is unavailable for this destination. Final shipping can still be calculated at checkout.',
+                        ('invalid-shipping-config','shipping-rates.php'):'An error occurred while calculating shipping rates. Please try again.',
+                        ('invalid-shipping-config','shipping-estimate.php'):'Shipping estimate is unavailable right now. Final shipping can still be calculated at checkout.',
+                    }[(failure,route)]
+                    check(status==expected_status and body.get('success') is False and body.get('error')==expected_message
+                          and 'shipping_quote' not in body,'Genuine shipping failure retains original response classification: '+failure+' '+route)
+                check(results[0]==results[1],'Valid override does not alter genuine shipping failure response: '+failure+' '+route)
+        finally:
+            marker.unlink()
+    if prior_fail_all: (BASE/'fail-all').touch()
+    with sqlite3.connect(dbfile) as db:
+        db.execute('UPDATE products SET website_override_cents=NULL')
     # Existing shared shipping rate-limit contract remains enforced.
     code="require $argv[1]; $s=\\FAS\\Security\\SecurityStore::open(); $s->saveRule('shipping',1,3600,'enforce','127.0.0.1',1);"
     subprocess.check_call(["php","-r",code,str(ROOT/"src/security/SecurityStore.php")],env=env)
