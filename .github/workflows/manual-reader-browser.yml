@@ -37,6 +37,9 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /admin/order-details.php
+            /public/js/catalog-navigation.js
+            /tests/keyboard-browser/model-finder.cjs
+            /tests/keyboard-browser/model_finder_fixture.py
             /tests/image-handoff-v2-writer-contract-test.php
             /src/models/Product.php
             /tests/catalog-manufacturer-http-test.py

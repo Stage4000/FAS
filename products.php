@@ -1030,10 +1030,12 @@ function attachManufacturerFilterHandler() {
 function attachModelFilterHandler() {
     const filterElement = document.getElementById('modelFilter');
     if (filterElement) {
+        if (typeof fasDetachModelFinder === 'function') fasDetachModelFinder(filterElement);
         const newElement = filterElement.cloneNode(true);
         filterElement.parentNode.replaceChild(newElement, filterElement);
 
         newElement.addEventListener('change', handleModelChange);
+        if (typeof fasAttachModelFinder === 'function') fasAttachModelFinder(newElement);
     }
 }
 

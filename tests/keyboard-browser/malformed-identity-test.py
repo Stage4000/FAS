@@ -42,7 +42,21 @@ check(h.MALFORMED_BLOBS['tests/keyboard-browser/run.py']['sha']=='75ad7e455e8dfc
 # browser invocation is added, without modifying the historical stock block.
 prior_runner='40c72721e5ddd0733674f0ebf82672f6224eee5a'
 current_runner='e0f840cd2fb83a3b4022e66636cc878b23c4f318'
-check(h.manuals_policy(root, checkout=False)['overlay']['tests/keyboard-browser/run.py']['sha']==current_runner)
+finder_runner='f1907e1fa1522d9b37c0322e4b3295d386489534'
+check(h.manuals_policy(root, checkout=False)['overlay']['tests/keyboard-browser/run.py']['sha']==finder_runner)
+def restore_finder_runner(data):
+    identity=lambda value:hashlib.sha1(b'blob '+str(len(value)).encode()+b'\0'+value).hexdigest()
+    added=b'                from model_finder_fixture import run as run_model_finder\n                results.append(run_model_finder(ROOT, site, origin, args.assets.resolve(), output))\n'
+    if identity(data)!=finder_runner or data.count(added)!=1:
+        raise ValueError('Exact finder runner required')
+    restored=data.replace(added,b'',1)
+    if identity(restored)!=current_runner:
+        raise ValueError('Exact pre-finder runner required')
+    return restored
+pre_finder_runner=restore_finder_runner(runner)
+check(hashlib.sha1(b'blob '+str(len(pre_finder_runner)).encode()+b'\0'+pre_finder_runner).hexdigest()==current_runner)
+for invalid in (pre_finder_runner,runner+b'changed',runner[:-1]):
+    reject(lambda b=invalid:restore_finder_runner(b))
 def restore_checkout_runner(data):
     identity=lambda value:hashlib.sha1(b'blob '+str(len(value)).encode()+b'\0'+value).hexdigest()
     if identity(data)!=current_runner:
@@ -55,9 +69,9 @@ def restore_checkout_runner(data):
     if identity(restored)!=prior_runner:
         raise ValueError('Exact prior runner identity required')
     return restored
-historical_runner=restore_checkout_runner(runner)
+historical_runner=restore_checkout_runner(pre_finder_runner)
 check(hashlib.sha1(b'blob '+str(len(historical_runner)).encode()+b'\0'+historical_runner).hexdigest()==prior_runner)
-for changed in [historical_runner,runner+b'changed',runner[:-1]]:
+for changed in [historical_runner,pre_finder_runner+b'changed',pre_finder_runner[:-1]]:
     reject(lambda:restore_checkout_runner(changed))
 text=runner.decode();start=text.index('                # Malformed suite alone uses stock5;');end=text.index("                from heading_runner import run_heading_variants",start)
 fragment=compile(textwrap.dedent(text[start:end]),'<exact malformed stock fixture>','exec')

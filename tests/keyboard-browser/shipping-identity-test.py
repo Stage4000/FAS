@@ -27,6 +27,13 @@ h.verify_candidate(manifest,raw); check(True)
 # Independently pin each exact runtime substitution; never normalize mutations.
 for path, (before, after, blocks) in s.CATALOG_PRICING_PINS.items():
     data = raw[path]
+    if path == 'products.php':
+        check(h.sha256(data) == s.MODEL_FINDER_AFTER)
+        pre_finder = s.restore_pre_model_finder(data)
+        check(h.sha256(pre_finder) == s.MODEL_FINDER_BEFORE == after)
+        for bad in (pre_finder, data+b'changed', data[:-1]):
+            reject(lambda b=bad: s.restore_pre_model_finder(b))
+        data = pre_finder
     check(h.sha256(data) == after)
     restored = s.restore_pre_catalog_pricing(path, data)
     check(h.sha256(restored) == before)
