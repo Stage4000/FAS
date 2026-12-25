@@ -69,7 +69,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-          fetch-depth: 60
+          # Prove the pinned historical baseline and ancestry regardless of main growth.
+          fetch-depth: 0
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /product.php

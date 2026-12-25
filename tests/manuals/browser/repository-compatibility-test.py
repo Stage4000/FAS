@@ -334,7 +334,7 @@ def main():
     admin=(ROOT/'.github/workflows/admin-product-acceptance.yml').read_text()
     keyboard=(ROOT/'.github/workflows/keyboard-browser.yml').read_text()
     assert 'env PYTHONDONTWRITEBYTECODE=1 NODE_PATH=' in keyboard
-    assert 'fetch-depth: 60' in admin and 'fetch-depth: 0' not in admin
+    assert admin.count('fetch-depth: 0') == 1 and 'fetch-depth: 60' not in admin
     import fnmatch
     for text in [admin,keyboard]:
         lines=text.splitlines()

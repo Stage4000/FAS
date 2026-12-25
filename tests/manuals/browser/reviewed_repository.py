@@ -400,6 +400,8 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    '.github/workflows/admin-product-acceptance.yml': ('574c6bf56dd35bbbd0ace2b685a519d3c27a5956', '8ee685e45940069e616b13aab96563a86d8fe842'),
+    'tests/manuals/browser/repository-compatibility-test.py': ('f9d4324e25a581da18d14f5601e93f955a8a1797', '1ce13bf6a2f66cb62d1ce24412080a80aa544a54'),
     'docs/showcase-reward-pricing-preflight.md': (None, '88a5cdbf2da84b5d18732914b987840f97787d3e'),
     'tests/showcase-reward-eligibility-preflight-test.php': (None, '8952d6c897e38f2937ba1b6d531d32162e4d93a9'),
     'src/payments/ApplePayFactory.php': ('45f6526d9d9c586e96cad95909c30802d3507c27', 'ddfc738cd5d50cc227b781eba16c0586740351c5'),
