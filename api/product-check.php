@@ -50,10 +50,27 @@ try {
         exit;
     }
     
+    $active = (bool)$product['is_active'] && (bool)$product['show_on_website'] && (int)$product['quantity'] > 0;
+    try {
+        $price = getProductEffectivePrice($product);
+    } catch (\RuntimeException $error) {
+        // The explicit website-override branch validates before returning.
+        // A known unavailable price is not a transport failure or sold-out stock.
+        if (!isset($product['website_override_cents'])) {
+            throw $error;
+        }
+        echo json_encode([
+            'exists' => true,
+            'active' => $active,
+            'unit_price_cents' => null,
+            'price_available' => false
+        ]);
+        exit;
+    }
     echo json_encode([
         'exists' => true,
-        'active' => (bool)$product['is_active'] && (bool)$product['show_on_website'] && (int)$product['quantity'] > 0,
-        'unit_price_cents' => (int)round(getProductEffectivePrice($product)['effective_price'] * 100)
+        'active' => $active,
+        'unit_price_cents' => (int)round($price['effective_price'] * 100)
     ]);
     
 } catch (Exception $e) {

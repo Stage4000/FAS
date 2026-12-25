@@ -6,6 +6,7 @@ a network namespace without external access.
 from pathlib import Path
 import json, os, re, shutil, socket, sqlite3, subprocess, tempfile, time
 from urllib.request import urlopen
+from urllib.error import HTTPError
 from decimal import Decimal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -164,6 +165,40 @@ class EbayAPI {
             with sqlite3.connect(DB) as db:
                 check(dict((i,(s,o)) for i,s,o in db.execute('SELECT id,sale_price,website_override_cents FROM products'))==expected,
                       'Rendering changed source price rows')
+            # Real saved-cart price check distinguishes a known invalid stored price
+            # from a failed lookup. Existing public stock and valid price shape stay exact.
+            def saved_price(pid):
+                try:
+                    response = urlopen(origin+'/api/product-check.php?id='+str(pid),timeout=10)
+                except HTTPError as error:
+                    response = error
+                with response:
+                    body = response.read().decode()
+                    check('invalid-price-do-not-display' not in body,'Price lookup exposed raw override')
+                    return response.status,json.loads(body)
+            for pid in (29,24):
+                status,body=saved_price(pid)
+                check(status==200 and body=={'exists':True,'active':True,'unit_price_cents':None,'price_available':False},'Known unavailable price preserves true stock '+str(pid))
+            with sqlite3.connect(DB) as db:
+                db.execute('UPDATE products SET quantity=0 WHERE id=24')
+                before=db.execute('SELECT id,price,sale_price,website_override_cents,quantity,is_active,show_on_website FROM products ORDER BY id').fetchall()
+            status,body=saved_price(24)
+            check(status==200 and body=={'exists':True,'active':False,'unit_price_cents':None,'price_available':False},'Unavailable out-of-stock price retains truthful stock')
+            for pid in (1,2,3,6,9,10,11):
+                sale,override=expected[pid]
+                amount=int(override) if override is not None else int(min(100,sale or 100,80)*100)
+                status,body=saved_price(pid)
+                check(status==200 and body=={'exists':True,'active':pid not in (1,2),'unit_price_cents':amount},'Valid response price and visibility unchanged '+str(pid))
+            check(saved_price(999999)==(200,{'exists':False,'active':False}),'Missing product response unchanged')
+            with sqlite3.connect(DB) as db:
+                check(db.execute('SELECT id,price,sale_price,website_override_cents,quantity,is_active,show_on_website FROM products ORDER BY id').fetchall()==before,'Saved-cart checking never changes source price, stock or visibility')
+                db.execute('ALTER TABLE products RENAME TO synthetic_offline_products')
+            try:
+                status,body=saved_price(9)
+                check(status==500 and body=={'error':'Internal server error'},'Actual unavailable database is not misclassified as a known unavailable price')
+            finally:
+                with sqlite3.connect(DB) as db:
+                    db.execute('ALTER TABLE synthetic_offline_products RENAME TO products')
             print(f'PASS {checks} catalog price HTTP assertions; no external data or provider traffic.')
         finally:
             server.terminate()
