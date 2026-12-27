@@ -147,6 +147,10 @@ jobs:
             /tests/catalog-loader-lifecycle-test.cjs
             /tests/form-input-shape-test.php
             /tests/saved-search-capture-test.php
+            /docs/inventory-alert-one-time-preflight.md
+            /src/marketing/InventoryAlertMatch.php
+            /tests/inventory-alert-match-test.php
+            /tests/saved-search-alert-preflight-http-test.py
             /admin/sale.php
             /tests/sale-schedule-http-test.py
             /checkout.php
