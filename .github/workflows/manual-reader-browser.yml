@@ -151,6 +151,8 @@ jobs:
             /src/marketing/InventoryAlertMatch.php
             /tests/inventory-alert-match-test.php
             /tests/saved-search-alert-preflight-http-test.py
+            /src/marketing/InventoryAlertRequests.php
+            /tests/inventory-alert-requests-test.php
             /admin/sale.php
             /tests/sale-schedule-http-test.py
             /checkout.php
