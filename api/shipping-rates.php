@@ -161,14 +161,22 @@ try {
         // Validate only the explicit stored override; do not replace the carrier's
         // existing declared-value/packing basis with the customer-facing price.
         if (isset($product['website_override_cents'])) {
-            require_once __DIR__ . '/../src/payments/CheckoutPricing.php';
+            // Loading the checkout pricing helper applies the storefront sale
+            // timezone. A price-availability check must not change the existing
+            // carrier mailing-date context for otherwise identical shipments.
+            $shippingTimezone = date_default_timezone_get();
             try {
+                require_once __DIR__ . '/../src/payments/CheckoutPricing.php';
                 \FAS\Payments\CheckoutPricing::effectiveUnitPrice($product);
             } catch (\FAS\Payments\CheckoutProblem $error) {
                 if ($error->reason !== 'price_unavailable') {
                     throw $error;
                 }
                 fasShippingRatesError(409, 'An item price is unavailable. Review your cart before calculating shipping.');
+            } finally {
+                if (date_default_timezone_get() !== $shippingTimezone) {
+                    date_default_timezone_set($shippingTimezone);
+                }
             }
         }
 
