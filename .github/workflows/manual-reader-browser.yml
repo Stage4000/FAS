@@ -263,6 +263,8 @@ jobs:
             /tests/showcase-session-router.php
             /tests/showcase-session-test.php
             /src/marketing/Growth.php
+            /tests/growth-test.php
+            /docs/growth.md
             /admin/banners.php
             /tests/growth-generation-test.py
             /tests/fixtures/growth-generation/race.php

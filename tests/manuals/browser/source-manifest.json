@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "d9631e5af7fb4258c470770f30a543523d9b403d",
+    ".github/workflows/manual-reader-browser.yml": "6f7a7625100930dc58cdd4932d3861f697935f14",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,13 +352,13 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "43424bb8ad53a3e7f75458962bef4e669de48007",
+    "tests/manuals/browser/reviewed_repository.py": "f639c7283514cff64ed78fe0131a995f3b36c0e5",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
     "docs/manuals-resize-navigation.md": "52fe8c05c36c1e7f5fc03e5878727514cd82db55",
     "tests/admin-product-browser/guard-test.py": "c5b7e331da8ddb7ce0805bedd0d26fa0d631cd07",
-    "src/marketing/Growth.php": "c700e79bf345cff0d7d02d771523dc5ef3f08a9d",
+    "src/marketing/Growth.php": "7d1aeeaaa39ddc416b13420db26cc398adfea3b1",
     "tests/growth-generation-test.py": "4088a45990f41d365d94d0879c17acbd861e08fa",
     "tests/fixtures/growth-generation/race.php": "3b28a8278a28753128f56756055d3bad65fcdcfc",
     "tests/fixtures/growth-generation/same-second.php": "be441d68094a89ec88c5a3ea16dd8a01f995252d",
@@ -593,7 +593,9 @@
     "src/utils/ProductContentQuality.php": "0430f529e74bc7a4c0297c4411d42818a275a069",
     "tests/product-content-test.php": "2f8f8031684cf9d1b329f10234f7c0de2df7726e",
     "src/marketing/InventoryAlertEnrollment.php": "455d02c25f60ee17ea8bd9119ff9f86a1c50da13",
-    "tests/inventory-alert-enrollment-http-test.py": "211d82493039d61ff5b438ba6556bb47687d8d4b"
+    "tests/inventory-alert-enrollment-http-test.py": "211d82493039d61ff5b438ba6556bb47687d8d4b",
+    "tests/growth-test.php": "3f1ea3b4b2aeee42e583861acf602a38d1b59bd3",
+    "docs/growth.md": "2ebefdb4fce9e30158e68fb644541fd34c94d1b7"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1338,6 +1340,7 @@
     "src/utils/ProductContentQuality.php": "M",
     "tests/product-content-test.php": "M",
     "src/marketing/InventoryAlertEnrollment.php": "A",
-    "tests/inventory-alert-enrollment-http-test.py": "A"
+    "tests/inventory-alert-enrollment-http-test.py": "A",
+    "docs/growth.md": "M"
   }
 }

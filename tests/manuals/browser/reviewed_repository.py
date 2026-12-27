@@ -400,6 +400,8 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'docs/growth.md': ('5d05d4eb3e15e5b2c7e3e0c8385df82017c82014', '2ebefdb4fce9e30158e68fb644541fd34c94d1b7'),
+    'tests/growth-test.php': ('3837bf9f975079a2e138fa5e40d46f60dad6b1bb', '3f1ea3b4b2aeee42e583861acf602a38d1b59bd3'),
     'src/security/SecurityStore.php': ('dd197c255f67b6827aff99a68d97e6989ce6b7ad', '490d3641b103cba2adea7bfa32c56957547d4d6a'),
     'tests/security-constructor-lock-test.php': (None, '9b1f958569c343cc1cb2dcf3e314917b8dea72ee'),
     'admin/analytics.php': ('8fa6d481ee7e2dd1a8ea1ec7949a5810f6c6edf5', '8a831bd7095132147a0feb57c57242419f16d02e'),
@@ -429,7 +431,7 @@ CHECKOUT_PARITY = {
     'admin/merchant-feed-health.php': ('acf76cfa8c3f77b18b9a1188bd15238129e0572d', '0a6db989527b47361ea11ee60e569418be1976a5'),
     'tests/merchant-health-price-http-test.py': (None, '75ee5ac896081813f0a01fd8a7343b78beb3f9ff'),
     'includes/growth.php': ('08cc91eb11ee20cb70720678ea72a9f4d186b91a', '13e2beb5ab4d7d192bfbcd8b09969f4dad5493b2'),
-    'src/marketing/Growth.php': ('00def8c10b170a4634b64d4ddae96f85b71795bc', 'c700e79bf345cff0d7d02d771523dc5ef3f08a9d'),
+    'src/marketing/Growth.php': ('00def8c10b170a4634b64d4ddae96f85b71795bc', '7d1aeeaaa39ddc416b13420db26cc398adfea3b1'),
     'tests/growth-price-http-test.py': (None, '7a6dab549b9aec3baac6164e1e09aa72cb9a5088'),
     'products.php': ('8e66e1bbfd33ebb7de23566de02de128c9bdb2d8', '471e7c53dc69a953eafe1f7f49c0d6c7784030b1'),
     'api/products.php': ('0a2d249d1d42369eaca44d348b63feeff5681f1b', '3b8c7955a2bd9b61961bba47fe617029912a3a30'),
@@ -474,7 +476,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', 'd9631e5af7fb4258c470770f30a543523d9b403d'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '6f7a7625100930dc58cdd4932d3861f697935f14'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'e1e3239ab4895409b1df50a66d05e8a2a3f0e491'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '8889ea117d18ef7a165a1276866e7a5d60ca1e90'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),
