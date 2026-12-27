@@ -153,6 +153,8 @@ jobs:
             /tests/saved-search-alert-preflight-http-test.py
             /src/marketing/InventoryAlertRequests.php
             /tests/inventory-alert-requests-test.php
+            /src/marketing/InventoryAlertDelivery.php
+            /tests/inventory-alert-delivery-test.php
             /admin/sale.php
             /tests/sale-schedule-http-test.py
             /checkout.php
