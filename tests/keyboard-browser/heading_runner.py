@@ -1068,12 +1068,49 @@ def photo_forward_product(variant, product):
     return product
 
 
+# Exact later whitespace boundary: preserve the prior photo/CTA/related
+# comparisons, but apply this single reviewed transition to both raw faces.
+TRIM_PHOTO_CURRENT_SHA256 = '6331a191c59bf7ef205e37231ecb9ea53a1d073e73e478b4b93635b3113e0902'
+TRIM_PHOTO_COMPARISON_HASHES = {
+    'candidate': (PHOTO_PRODUCT_CURRENT_SHA256, TRIM_PHOTO_CURRENT_SHA256),
+    'cta-prior': (PHOTO_PRODUCT_COMPARISON_HASHES['cta-prior'][1], '13516211b4e48b353615be7e486b9fdbc4f27c1d66c43b77d6e3abed3c1a3aa6'),
+    'related-prior': (PHOTO_PRODUCT_COMPARISON_HASHES['related-prior'][1], '8130dd8a4218385f3c9ff4a8d5827d54b9d88fb7237381cbd0f71e4e53dbc559'),
+}
+
+def trim_photo_block():
+    before,blocks=shipping_identity.PRODUCT_PRESENTATION_PINS[TRIM_PHOTO_CURRENT_SHA256]
+    if before!=PHOTO_PRODUCT_CURRENT_SHA256 or len(blocks)!=1:
+        raise ValueError('Exact reviewed whitespace photo transition required')
+    return blocks[0]
+
+def trim_photo_prior_product(variant, product):
+    before,after=TRIM_PHOTO_COMPARISON_HASHES[variant]
+    current,prior=trim_photo_block()
+    if sha256(product)!=after or product.count(current)!=1:
+        raise ValueError('Exact whitespace photo postimage required: '+variant)
+    result=product.replace(current,prior,1)
+    if sha256(result)!=before:
+        raise ValueError('Exact prior whitespace photo source required: '+variant)
+    return result
+
+def trim_photo_forward_product(variant, product):
+    before,after=TRIM_PHOTO_COMPARISON_HASHES[variant]
+    current,prior=trim_photo_block()
+    if sha256(product)!=before or product.count(prior)!=1 or current in product:
+        raise ValueError('Exact prior whitespace photo source required: '+variant)
+    result=product.replace(prior,current,1)
+    if sha256(result)!=after or trim_photo_prior_product(variant,result)!=product:
+        raise ValueError('Exact whitespace photo comparison postimage required: '+variant)
+    return result
+
+
 def run_heading_variants(root, site, origin, assets, output):
     suite = root / 'tests/keyboard-browser'
     manifest = json.loads((suite / 'heading-sources.json').read_text())
     baseline = decode_manifest(manifest)
     runtime_candidate = {p: (site / p).read_bytes() for p in EXPECTED_PATHS}
-    related_runtime = photo_prior_product('candidate',runtime_candidate['product.php'])
+    photo_runtime = trim_photo_prior_product('candidate',runtime_candidate['product.php'])
+    related_runtime = photo_prior_product('candidate',photo_runtime)
     candidate = {p: storage_identity.restore(p, data) for p, data in runtime_candidate.items()}
     controls = {p: shipping_identity.later_heading_preimage(p,b) for p,b in candidate.items()}
     verify_candidate(manifest, controls)  # Fail closed before any heading browser starts.
@@ -1114,9 +1151,10 @@ def run_heading_variants(root, site, origin, assets, output):
                                           for v, source in browser_controls.items()},
                 'cart_price_comparison_sha256': {v: sha256(source['cart.php']) for v, source in visual_controls.items()},
                 'contact_cta_comparison_sha256': {v:sha256(source['product.php']) for v,source in contact_controls.items()},
+                'trim_photo_prior_runtime_sha256':sha256(photo_runtime),
                 'photo_prior_runtime_sha256': sha256(related_runtime),
-                'contact_cta_prior_runtime_sha256': sha256(photo_forward_product('cta-prior',related_product_without_cta(related_runtime))),
-                'related_prior_runtime_sha256': {'product.php':sha256(photo_forward_product('related-prior',related_prior_product(related_runtime))),
+                'contact_cta_prior_runtime_sha256': sha256(trim_photo_forward_product('cta-prior',photo_forward_product('cta-prior',related_product_without_cta(related_runtime)))),
+                'related_prior_runtime_sha256': {'product.php':sha256(trim_photo_forward_product('related-prior',photo_forward_product('related-prior',related_prior_product(related_runtime)))),
                     'includes/product-merchandising.php':sha256(shipping_identity.restore_pre_related_merchandising(runtime_candidate['includes/product-merchandising.php']))},
                 'related_comparison_sha256': {v:{p:sha256(source[p]) for p in ('product.php','includes/product-merchandising.php')} for v,source in visual_controls.items()},
                 'manuals_link_comparison_sha256': {v: sha256(source['includes/footer.php']) for v, source in visual_controls.items()},
@@ -1130,8 +1168,8 @@ def run_heading_variants(root, site, origin, assets, output):
                 'state_reset':'Identical inventory via SQLite backup; fresh synthetic security/growth stores and isolated PHP sessions for each variant; no active browser between variants.',
                 'scope': 'synthetic local PHP rendering only; no deployment/provider acceptance'}
     actual = {p:(runtime_candidate[p] if p in shipping_identity.LATER_HEADING_BYTES else b) for p,b in candidate.items()}
-    prior_actual = dict(actual, **{'product.php':photo_forward_product('cta-prior',related_product_without_cta(related_runtime))})
-    related_prior = dict(actual,**{'product.php':photo_forward_product('related-prior',related_prior_product(related_runtime)),
+    prior_actual = dict(actual, **{'product.php':trim_photo_forward_product('cta-prior',photo_forward_product('cta-prior',related_product_without_cta(related_runtime)))})
+    related_prior = dict(actual,**{'product.php':trim_photo_forward_product('related-prior',photo_forward_product('related-prior',related_prior_product(related_runtime))),
         'includes/product-merchandising.php':shipping_identity.restore_pre_related_merchandising(runtime_candidate['includes/product-merchandising.php'])})
     try:
         for variant, source in [('candidate', actual), *visual_controls.items(), ('cta-prior',prior_actual), ('related-prior',related_prior)]:
