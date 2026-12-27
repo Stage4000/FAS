@@ -400,6 +400,8 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'docs/customer-dropdown-source-inventory.md': (None, '546b4bff947be01837432dd878d8d0fbc05e7990'),
+    'tests/native-select-inventory-test.py': (None, '66714c2efcb0ad60700cf5ffb7719cdee411107d'),
     'src/security/SecurityStore.php': ('dd197c255f67b6827aff99a68d97e6989ce6b7ad', '490d3641b103cba2adea7bfa32c56957547d4d6a'),
     'tests/security-constructor-lock-test.php': (None, '9b1f958569c343cc1cb2dcf3e314917b8dea72ee'),
     'admin/analytics.php': ('8fa6d481ee7e2dd1a8ea1ec7949a5810f6c6edf5', '8a831bd7095132147a0feb57c57242419f16d02e'),
@@ -458,7 +460,7 @@ CHECKOUT_PARITY = {
     'tests/keyboard-browser/email_restore_identity.py': ('5ce99622bec9287ad9a6504cf9aafe64baf0cd0c', '8879fb79f71089fab5f73e969201b388fb9acc56'),
     'tests/keyboard-browser/malformed-identity-test.py': ('42674d548f9c3fe0e2dc588f511d30cdeb157c4d', '9a9ecf44390710bd64f453a6c17abef330ed37aa'),
     'tests/keyboard-browser/run.py': ('75ad7e455e8dfced062d568eb1defd0bee40241a', 'f1907e1fa1522d9b37c0322e4b3295d386489534'),
-    'tests/keyboard-browser/select-contrast.cjs': (None, 'b73d2dcc5ec88d10544d2689c0d885c1900309f5'),
+    'tests/keyboard-browser/select-contrast.cjs': (None, 'ec18b34624e29f300b140c55d341f66c7c090ec0'),
     'tests/keyboard-browser/storage-identity-test.py': ('23da43ac612305e7b7d2137a5b9ee02fd38e5f85', '80a2a8f6baec04ded432b9a7f54e1d068d97ef15'),
     'tests/manuals/browser/fullsite-pins.json': ('7edb5d71671acb2c34e6055f19ed4bbf1c14c0c2', '410bfb67bc77fc9c8fac64e0c3f92d2ed37834f2'),
     'contact.php': ('5ec0eb84bd8a42334d71913430daca20e88e5043', 'dc1903909bdd98bf33f49dcff42fcb1295f12630'),
@@ -474,7 +476,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', 'd9631e5af7fb4258c470770f30a543523d9b403d'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '9571bf2eca7d8f6b56e48f2867c3e0d68302c33b'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'e1e3239ab4895409b1df50a66d05e8a2a3f0e491'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '8889ea117d18ef7a165a1276866e7a5d60ca1e90'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),
