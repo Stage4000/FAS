@@ -27,6 +27,9 @@ if($argv[2]==='seed'){
  $r->save($book['id'],$book['revision'],$m,'publish',1);
 }else{$m=$r->getAdmin(1,1);$d=$m['draft'];$d['reviewed']=true;
  if($argv[2]==='public-inquiry'){$d['manufacturer']='Fixture & Co';$d['model']='X/44 <test>'; $r->save(1,$m['revision'],$d,'publish',1);}
+ elseif($argv[2]==='known-multiple'){$d['manufacturer']='Kawasaki';$d['model']='KX85, KX100'; $r->save(1,$m['revision'],$d,'publish',1);}
+ elseif($argv[2]==='unknown-multiple'){$d['manufacturer']='Fixture';$d['model']='X/44, Y-55'; $r->save(1,$m['revision'],$d,'publish',1);}
+ elseif($argv[2]==='single-model'){$d['manufacturer']='BMW';$d['model']='R 1200 GS'; $r->save(1,$m['revision'],$d,'publish',1);}
  elseif($argv[2]==='private-inquiry'){$d['manufacturer']='PRIVATE-DRAFT';$d['model']='PRIVATE-MODEL'; $r->save(1,$m['revision'],$d,'draft',1);}
  else{$r->save(1,$m['revision'],$d,$argv[2],1);}}
 
@@ -178,7 +181,7 @@ def run():
                     super().__init__();self.links=[];self.feed(source.decode())
                 def handle_starttag(self,tag,attrs):
                     attrs=dict(attrs)
-                    if tag=='a' and attrs.get('id')=='manual-inventory-search':self.links.append(attrs)
+                    if tag=='a' and (attrs.get('id')=='manual-inventory-search' or attrs.get('id','').startswith('manual-inventory-search-')):self.links.append(attrs)
             links=Inquiry(html).links
             assert len(links)==1,'Published manufacturer/model requires native keyword CTA'
             u=urllib.parse.urlsplit(links[0]['href'])
@@ -190,6 +193,33 @@ def run():
             html=request('/manuals/view.php?id=1',json_body=False)
             assert b'PRIVATE-DRAFT' not in html and b'PRIVATE-MODEL' not in html and Inquiry(html).links==links
             checks+=1
+            # A reviewed multi-model publication should not make a buyer require
+            # every model token in a single ranked catalog query.
+            change('known-multiple')
+            multi_html=request('/manuals/view.php?id=1',json_body=False)
+            multi=Inquiry(multi_html).links
+            assert len(multi)==2,'Known Kawasaki published model pair needs two independent keyword links'
+            assert len({a['id'] for a in multi})==2
+            assert all('download' not in a for a in multi)
+            targets=[urllib.parse.urlsplit(a['href']) for a in multi]
+            assert all(t.path=='/products' and not t.scheme and not t.netloc for t in targets)
+            assert [urllib.parse.parse_qs(t.query) for t in targets]==[{'search':['Kawasaki KX85']},{'search':['Kawasaki KX100']}]
+            assert b'Search KX85 parts' in multi_html and b'Search KX100 parts' in multi_html
+            assert b'not a fitment guarantee' in multi_html
+            checks+=7
+            change('private-inquiry')
+            private_html=request('/manuals/view.php?id=1',json_body=False)
+            assert Inquiry(private_html).links==multi and b'PRIVATE-DRAFT' not in private_html
+            checks+=1
+            for action,expected in [('unknown-multiple','Fixture X/44, Y-55'),('single-model','BMW R 1200 GS')]:
+                change(action)
+                specific=Inquiry(request('/manuals/view.php?id=1',json_body=False)).links
+                assert len(specific)==1
+                target=urllib.parse.urlsplit(specific[0]['href'])
+                assert target.path=='/products' and urllib.parse.parse_qs(target.query)=={'search':[expected]}
+                checks+=2
+            # Retain the original isolated browser fixture metadata and guards.
+            change('public-inquiry')
             if serve:
                 print(json.dumps({'url':f'http://127.0.0.1:{port}/manuals/view.php?id=1','root':str(root),'mode':'synthetic visible pixel/text fixture'}),flush=True)
                 for command in sys.stdin:

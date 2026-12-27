@@ -240,6 +240,31 @@ try:
     with sqlite3.connect(SYNTHETIC_DB) as db:
         check(db.execute('SELECT id,sku,model,manufacturer,ebay_store_cat1_id FROM products ORDER BY id').fetchall()==inventory,
               'Search never mutates source product identity or manufacturer/category')
+    # The manual's reviewed pair links to independent catalog keyword
+    # queries. Exercise the real no-JS and AJAX search destinations; a model
+    # match is useful discovery, never evidence of fitment.
+    with sqlite3.connect(SYNTHETIC_DB) as db:
+        db.executemany("""INSERT INTO products(id,name,description,sku,model,is_active,show_on_website,
+            price,category,manufacturer,quantity,free_shipping,images,source,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?,100,'motorcycle','Kawasaki',1,0,'[]','manual','2026-01-01','2026-01-01')""",[
+            (400,'KX85 synthetic item','Synthetic inventory','SYN-400','KX85',1,1),
+            (401,'KX100 synthetic item','Synthetic inventory','SYN-401','KX100',1,1),
+            (402,'KX85 KX100 synthetic shared keywords','Synthetic inventory','SYN-402','KX85, KX100',1,1),
+            (403,'KX85 hidden synthetic item','Synthetic inventory','SYN-403','KX85',1,0),
+            (404,'KX100 inactive synthetic item','Synthetic inventory','SYN-404','KX100',0,1),
+        ])
+        pair_snapshot=db.execute('SELECT id,sku,model,quantity,is_active,show_on_website FROM products WHERE id>=400 ORDER BY id').fetchall()
+    for endpoint in ['/products?', '/api/products.php?']:
+        combined=catalog(endpoint,{'search':'Kawasaki KX85, KX100'})
+        check('1 products found' in combined and ordered_products(combined)==[402],'Combined manual query omits model-specific results')
+        for query,first_id,excluded in [('Kawasaki KX85',400,401),('Kawasaki KX100',401,400)]:
+            resolved=catalog(endpoint,{'search':query})
+            ids=ordered_products(resolved)
+            check('2 products found' in resolved and set(ids)=={first_id,402},'Separate manual query includes both model-specific and shared keywords: '+query+' '+str(ids))
+            check(not ({excluded,403,404}&set(ids)),'Separate manual query excludes other, hidden and inactive models')
+    with sqlite3.connect(SYNTHETIC_DB) as db:
+        check(db.execute('SELECT id,sku,model,quantity,is_active,show_on_website FROM products WHERE id>=400 ORDER BY id').fetchall()==pair_snapshot,
+              'Manual keyword search never changes inventory or fitment')
     print('PASS',checks,'catalog label HTTP assertions; synthetic inventory only')
 finally:
     if '--keep' in sys.argv:
