@@ -159,6 +159,8 @@ jobs:
             /tests/inventory-alert-delivery-test.php
             /src/marketing/InventoryAlertCatalog.php
             /tests/inventory-alert-catalog-test.php
+            /src/marketing/InventoryAlertEnrollment.php
+            /tests/inventory-alert-enrollment-http-test.py
             /admin/sale.php
             /tests/sale-schedule-http-test.py
             /checkout.php

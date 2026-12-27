@@ -61,7 +61,7 @@ final class InventoryAlertRequests
         if(!is_int($now)||$now<1||$now>PHP_INT_MAX-31536000)throw new \RuntimeException('Invalid request clock.');
         return $now;
     }
-    private static function email(mixed $value):string
+    public static function normalizeRecipient(mixed $value):string
     {
         if(!is_string($value)||strlen($value)>320||preg_match('/[\x00-\x1f\x7f]/',$value)){
             throw new \InvalidArgumentException('A valid email is required.');
@@ -95,7 +95,7 @@ final class InventoryAlertRequests
     public function request(mixed $email,array $scope,mixed $consentVersion,mixed $consent):array
     {
         if($consent!==true||$consentVersion!==self::CONSENT_VERSION)throw new \InvalidArgumentException('Explicit one-time consent required.');
-        $email=self::email($email);
+        $email=self::normalizeRecipient($email);
         $scopeJson=self::scopeJson($scope);$scopeHash=hash('sha256',$scopeJson);
         return $this->atomic(function()use($email,$scopeJson,$scopeHash){
             $now=$this->now();
@@ -111,6 +111,15 @@ final class InventoryAlertRequests
                 hash('sha256',$confirm),hash('sha256',$cancel),$now+$this->confirmationTtl]);
             return ['created'=>true,'id'=>(int)$this->db->lastInsertId(),'confirm'=>$confirm,'cancel'=>$cancel];
         });
+    }
+
+    /** A private verification attempt must still target the current pending generation. */
+    public function verificationReady(int $id,mixed $token):bool
+    {
+        $hash=self::capability($token);
+        if($id<1||$hash===null)return false;
+        return (bool)$this->run("SELECT 1 FROM inventory_alert_requests WHERE id=? AND confirm_hash=? AND status='pending'
+            AND consent_version=? AND confirm_expires>?",[$id,$hash,self::CONSENT_VERSION,$this->now()])->fetchColumn();
     }
 
     /** Server-owned current catalog snapshot is captured at verified activation. */
