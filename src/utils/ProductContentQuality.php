@@ -20,6 +20,7 @@ final class ProductContentQuality
             'identifier_output_hold'=>['Conflicting identifiers withheld','Brand and part number are withheld from storefront, feed and schema because the reviewed identity does not match. Imported source inventory is unchanged; verify the exact current item and SKU before changing the review.'],
             'identifier_reviewed_override'=>['Reviewed output identifiers','Storefront, feed and schema use owner-confirmed identifiers for this exact product ID and SKU. Imported manufacturer/model remain unchanged here for source provenance. See docs/identifier-output-holds.md.'],
             'marketplace_copy'=>['Marketplace copy','Review inherited marketplace instructions before using them on this website.'],
+            'policy_copy_review'=>['Shipping / return wording review','Current listing notes mention a marketplace calculator, customer-provided shipping label or restocking charges. Review the actual item and confirm website-specific terms in the editor; this is not an automatic fee or policy decision.'],
             'duplicate_opening'=>['Repeated opening','Another listing starts with the same description. Verify the actual item.'],
             'description_relevance'=>['Check description identity','The description opening shares few meaningful words with the product title. This is a review hint.'],
             'fitment_review'=>['Verify model / part number','The source model field may be a part number. Vehicle compatibility has not been verified separately.'],
@@ -68,6 +69,13 @@ final class ProductContentQuality
         if (ReviewedProductFacts::identifiers($product) !== null) $keys[]='identifier_reviewed_override';
         $description = self::description($product,$review);
         if (preg_match('/\bebay\b|IMPORTANT BUYER NOTICE|porch pirates?/iu',$description)) $keys[]='marketplace_copy';
+        // Review only language that remains in the currently displayed notes.
+        // Existing source-only cleanup is preserved; published edits remain intact.
+        $visibleDescription = $review && $review['published_json'] !== null
+            ? $description : Seo::cleanSourceShippingInstructions($description);
+        if (preg_match('/\b(?:ebay\s+shipping\s+calculator|own\s+shipping\s+label|restocking\s+(?:fee|charge)|[0-9]{1,3}\s*%\s*restocking)\b/iu',$visibleDescription)) {
+            $keys[]='policy_copy_review';
+        }
         $opening = self::opening($description);
         if (($openings[$opening] ?? 0) > 1) $keys[]='duplicate_opening';
         $words = preg_split('/[^\p{L}\p{N}]+/u',mb_strtolower((string)($product['name'] ?? ''),'UTF-8'),-1,PREG_SPLIT_NO_EMPTY);

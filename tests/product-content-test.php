@@ -84,4 +84,25 @@ $issues=ProductContentQuality::issues($reviewItem,null,$openings);
 contentCheck(isset($issues['description_relevance'],$issues['duplicate_opening'],$issues['placeholder_mpn'],$issues['content_review']),'Wrong-item opening, duplication and placeholder are reviewable warnings');
 $reviewItem['description']='Use the eBay shipping calculator. IMPORTANT BUYER NOTICE';
 contentCheck(isset(ProductContentQuality::issues($reviewItem,null,[])['marketplace_copy']),'Marketplace shipping text flagged for review');
+
+$reviewItem['description']='Fixture part, wear visible. A 20% restocking fee will apply.';
+contentCheck(isset(ProductContentQuality::issues($reviewItem,null,[])['policy_copy_review']),'Restocking charge language is an explicit policy review hint');
+$reviewItem['description']='Fixture part. Use the eBay shipping calculator.';
+contentCheck(isset(ProductContentQuality::issues($reviewItem,null,[])['policy_copy_review']),'Remaining marketplace calculator wording needs review');
+$reviewItem['description']='Fixture bracket. You can use your own shipping label.';
+contentCheck(isset(ProductContentQuality::issues($reviewItem,null,[])['policy_copy_review']),'Customer-provided shipping label wording needs review');
+$reviewItem['description']='Fixture part. Restocking our warehouse next week. A shipping label is on the original box.';
+contentCheck(!isset(ProductContentQuality::issues($reviewItem,null,[])['policy_copy_review']),'Ordinary inventory and packaging notes do not imply a policy warning');
+$reviewItem['description']="Fixture part.\n\nShipping Costs: We do not set shipping prices. Shipping fees are automatically calculated by the eBay shipping calculator based on package weight, size, and your destination. If you believe you can ship the item cheaper or faster, we are happy to use your own shipping label. In that case, there will be no additional shipping or handling charges from us.";
+contentCheck(isset(ProductContentQuality::issues($reviewItem,null,[])['policy_copy_review']),'Unreviewed context remains visible and still needs review');
+$reviewItem['description']=str_replace('Shipping Costs:','These are inexpensive options that help protect against porch pirates, theft, and fraud. Shipping Costs:',$reviewItem['description']);
+contentCheck(!isset(ProductContentQuality::issues($reviewItem,null,[])['policy_copy_review']),'Existing exact source-only suppressed calculator paragraph is not a remaining visible-policy warning');
+$reviewItem['description']='Fixture part. A 20% restocking fee applies.';
+$record=['published_json'=>json_encode(['description'=>'Verified fixture part; visible scratch and bracket included.','seo_title'=>'Fixture','seo_description'=>'Fixture.']),
+    'draft_json'=>json_encode(['description'=>'Draft 20% restocking fee','seo_title'=>'Fixture','seo_description'=>'Fixture.']),
+    'source_hash'=>ProductContent::sourceHash($reviewItem)];
+contentCheck(!isset(ProductContentQuality::issues($reviewItem,$record,[])['policy_copy_review']),'Published clean copy controls current-visible policy review, not old source or private draft');
+$record['published_json']=json_encode(['description'=>'Published fixture text; 20% restocking fee applies.','seo_title'=>'Fixture','seo_description'=>'Fixture.']);
+contentCheck(isset(ProductContentQuality::issues($reviewItem,$record,[])['policy_copy_review']),'Published policy copy remains reviewable even if owner-written');
+
 echo "PASS $checks editorial assertions; synthetic inventory only.\n";
