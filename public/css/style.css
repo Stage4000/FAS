@@ -576,6 +576,8 @@ html:not(.aos-ready) [data-aos] { opacity: 1 !important; transform: none !import
 .form-select {
     border-color: #767676;
     color-scheme: light;
+    /* Keyboard focus must be visible immediately, including freshly restored AJAX controls. */
+    transition-property: border-color, background-color, color, box-shadow, transform;
 }
 
 .form-select:focus-visible {

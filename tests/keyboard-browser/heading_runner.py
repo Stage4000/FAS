@@ -267,6 +267,19 @@ SELECT_CONTRAST_SHA256 = 'bc2226c32c3fc011fefd14890c01d2363ec962de3fe74c4f82b48f
 SELECT_CONTRAST_BLOCKS = (b'}\n\n/* Native select controls have a visible boundary and chevron in either theme. */\n[data-theme="dark"] .form-select {\n    border-color: #a0a0a0;\n    color-scheme: dark;\n    --bs-form-select-bg-img: url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 16 16\'%3E%3Cpath fill=\'none\' stroke=\'%23e6e6e6\' stroke-linecap=\'round\' stroke-linejoin=\'round\' stroke-width=\'2\' d=\'m2 5 6 6 6-6\'/%3E%3C/svg%3E");\n',
     b'}\n\n.form-select {\n    border-color: #767676;\n    color-scheme: light;\n}\n\n.form-select:focus-visible {\n    outline: 3px solid var(--primary-color);\n    outline-offset: 2px;\n}\n\n[data-theme="dark"] .form-select:focus {\n    border-color: #ff708c;\n}\n\n[data-theme="dark"] .form-select:focus-visible {\n    outline-color: #ff708c;\n}\n\n@media (forced-colors: active) {\n    .form-select {\n        appearance: auto;\n        background-image: none;\n        border-color: ButtonText;\n    }\n\n    [data-theme="dark"] .form-select {\n        border-color: ButtonText;\n    }\n\n    .form-select:disabled {\n        border-color: GrayText;\n    }\n\n    .form-select:focus-visible,\n    [data-theme="dark"] .form-select:focus-visible {\n        outline-color: Highlight;\n    }\n')
 
+NATIVE_SELECT_FOCUS_SHA256 = '1ebe616eda6fb25e473ba52afbf2dabe1b64908eb4bd3cde2e0ba84bb8eef3be'
+NATIVE_SELECT_FOCUS_BLOCK = b'    /* Keyboard focus must be visible immediately, including freshly restored AJAX controls. */\n    transition-property: border-color, background-color, color, box-shadow, transform;\n'
+
+
+def restore_pre_native_select_focus(data):
+    if sha256(data) != NATIVE_SELECT_FOCUS_SHA256 or data.count(NATIVE_SELECT_FOCUS_BLOCK) != 1:
+        raise ValueError('Exact reviewed immediate native focus stylesheet required')
+    restored = data.replace(NATIVE_SELECT_FOCUS_BLOCK, b'', 1)
+    if sha256(restored) != SELECT_CONTRAST_SHA256:
+        raise ValueError('Immediate native focus restoration must equal exact preimage')
+    return restored
+
+
 def restore_pre_select_contrast(data):
     if sha256(data) != SELECT_CONTRAST_SHA256:
         raise ValueError('Exact reviewed native select contrast required')
@@ -313,6 +326,8 @@ def heading_identity_bytes(path, data):
         data = restore_pre_live_checkout_cart(data)
     if path == 'product.php' and sha256(data) == GALLERY_FOCUS_SHA256:
         data = restore_pre_gallery_focus(data)
+    if path == 'public/css/style.css' and sha256(data) == NATIVE_SELECT_FOCUS_SHA256:
+        data = restore_pre_native_select_focus(data)
     if path == 'public/css/style.css' and sha256(data) == SELECT_CONTRAST_SHA256:
         data = restore_pre_select_contrast(data)
     if path == 'public/css/style.css' and sha256(data) == NAVBAR_PALETTE_SHA256:
@@ -542,7 +557,7 @@ def verify_candidate(manifest, candidate):
         if entry['path'] == 'products.php' and entry['candidate_sha256'] == CATALOG_PREIMAGE_SHA256 and sha256(candidate[entry['path']]) != ZERO_SEARCH_HASHES['products.php'][0]:
             raise ValueError('Exact reviewed catalog candidate required')
         if entry['path'] == 'public/css/style.css' and entry['candidate_sha256'] == CATALOG_SCROLL_BEFORE_SHA256:
-            if sha256(candidate[entry['path']]) not in {CATALOG_SCROLL_AFTER_SHA256, NAVBAR_PALETTE_SHA256, SELECT_CONTRAST_SHA256}:
+            if sha256(candidate[entry['path']]) not in {CATALOG_SCROLL_AFTER_SHA256, NAVBAR_PALETTE_SHA256, SELECT_CONTRAST_SHA256, NATIVE_SELECT_FOCUS_SHA256}:
                 raise ValueError('Exact reviewed catalog CSS candidate required')
         if entry['path'] == 'product.php' and entry['candidate_sha256'] == SHARE_PREIMAGE_SHA256 and sha256(candidate['product.php']) != GALLERY_FIXED_SHA256:
             raise ValueError('Exact reviewed gallery candidate required')

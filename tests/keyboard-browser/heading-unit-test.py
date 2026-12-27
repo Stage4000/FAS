@@ -140,7 +140,12 @@ for bad_main in [pre_quantity, pre_storage+b'changed', pre_storage+h.QUANTITY_GU
     rejected(lambda:h.restore_pre_quantity_main(bad_main))
 
 # The historical heading identity admits only the exact menu palette change.
-select_css = (suite.parents[1] / 'public/css/style.css').read_bytes()
+native_focus_css = (suite.parents[1] / 'public/css/style.css').read_bytes()
+select_css = h.restore_pre_native_select_focus(native_focus_css)
+check(h.sha256(select_css) == h.SELECT_CONTRAST_SHA256)
+check(h.sha256(h.heading_identity_bytes('public/css/style.css', native_focus_css)) == h.CATALOG_SCROLL_BEFORE_SHA256)
+for changed_css in [select_css, native_focus_css+b'\n', native_focus_css.replace(b'transition-property:',b'transition:',1)]:
+    rejected(lambda: h.restore_pre_native_select_focus(changed_css))
 navbar_css = h.restore_pre_select_contrast(select_css)
 check(h.sha256(navbar_css) == h.NAVBAR_PALETTE_SHA256)
 check(h.sha256(h.heading_identity_bytes('public/css/style.css', select_css)) == h.CATALOG_SCROLL_BEFORE_SHA256)
