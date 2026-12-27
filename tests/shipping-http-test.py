@@ -62,6 +62,15 @@ factory.write_text(factory.read_text().replace(
     "return new self($config,null,null,", "return new self($config,'shippingFixtureLegacy','shippingFixtureTransport',"))
 bootstrap=BASE/"mock.php"
 bootstrap.write_text("""<?php
+// Freeze only the shipment's rate date. Real PHP default-timezone behavior
+// remains intact: this instant is Dec 26 UTC and Dec 25 America/Chicago.
+// No production clock, cache expiry, request time or provider is modified.
+namespace FAS\\Shipping {
+    function date($format, $timestamp = null) {
+        return \\date($format, $timestamp ?? 1798244100);
+    }
+}
+namespace {
 function shippingFixtureTransport($url,$headers,$body,$timeout) {
     $base=dirname(__FILE__);
     file_put_contents($base.'/calls.jsonl', json_encode(['url'=>$url,'payload'=>json_decode($body,true)])."\\n",FILE_APPEND);
@@ -80,6 +89,7 @@ function shippingFixtureLegacy($items,$address,$warehouse) {
     file_put_contents(dirname(__FILE__).'/legacy-calls.jsonl', json_encode(['items'=>$items,'address'=>$address,'warehouse'=>$warehouse])."\\n",FILE_APPEND);
     return [['courier_id'=>'original-easyship-id','courier_name'=>'Fixture legacy','service_name'=>'Standard',
         'total_charge'=>15,'currency'=>'USD','delivery_time_text'=>'Fixture only']];
+}
 }
 """)
 # Inspect only the server-owned quote, not any live session/customer data.
@@ -119,7 +129,7 @@ with socket.socket() as s:
     s.bind(("127.0.0.1",0)); port=s.getsockname()[1]
 ORIGIN=f"http://127.0.0.1:{port}"
 log=open(BASE/"server.log","w")
-server=subprocess.Popen(["php","-d","disable_functions=mail,curl_exec,curl_multi_exec","-d",f"auto_prepend_file={bootstrap}",
+server=subprocess.Popen(["php","-d","date.timezone=UTC","-d","disable_functions=mail,curl_exec,curl_multi_exec","-d",f"auto_prepend_file={bootstrap}",
     "-S",f"127.0.0.1:{port}","-t",str(SITE)],env=env,stdout=log,stderr=log)
 checks=[]
 def check(ok,message):
@@ -592,6 +602,13 @@ try:
                         db.execute('UPDATE products SET website_override_cents=6599 WHERE id=1')
                         db.execute('UPDATE products SET website_override_cents=1599 WHERE id=2')
                     valid_receipt=quote_receipt(route,items,address)
+                    # Check the precise historic UTC/site timezone boundary,
+                    # while retaining the original complete byte comparison.
+                    if mode=='direct' and label=='rated':
+                        for receipt in (baseline_receipt,valid_receipt):
+                            postal=[entry['payload']['mailingDate'] for entry in json.loads(receipt[2])
+                                    if '/prices/' in entry['url']]
+                            check(postal==['2026-12-26'],'Explicit price cannot alter ambient USPS mailingDate: '+route)
                     check(valid_receipt[:4]==baseline_receipt[:4],
                           'Valid override retains byte-identical declared value/provider payload, public shipping and stored quote: '+mode+' '+label+' '+route)
                     # Use a real previously bound synthetic session for rejection.
