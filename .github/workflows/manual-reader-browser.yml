@@ -53,6 +53,8 @@ jobs:
             /docs/product-content-review.md
             /src/utils/ProductContent.php
             /tests/product-content-http-test.py
+            /src/utils/ProductContentQuality.php
+            /tests/product-content-test.php
             /tests/manuals/browser/fullsite-check.cjs
             /public/js/catalog-navigation.js
             /tests/keyboard-browser/model-finder.cjs

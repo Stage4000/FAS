@@ -416,7 +416,7 @@ CHECKOUT_PARITY = {
     'admin/product-content.php': ('ff517418713a330c9ff72db3c8094e4d645f16ff', '01854e2752e65aafd0e1790ee006ed62f74ac22e'),
     'docs/product-content-review.md': ('caa631a54c9203ab62cfcfb924ade5fd761c3500', 'a481465d21ad545bdfa4d4f2d755e94c3a55b3af'),
     'src/utils/ProductContent.php': ('38b3ee725863a62e88da6df8e53c5f663ad66588', '3f5e8d3900041aae25c8e0af2634938ec11f71e4'),
-    'tests/product-content-http-test.py': ('06fec9f6ff5cd1e8e41a2aef5233d46334b7d953', '2b6772b8604ff8f907e01d4f5ed1ff7df4fccba0'),
+    'tests/product-content-http-test.py': ('06fec9f6ff5cd1e8e41a2aef5233d46334b7d953', 'bcf939ce830f14ed86cf1079cf3597e814956ab6'),
     'tests/manuals/browser/fullsite-check.cjs': ('00a7683b59282a607981511f4e9b7650e72b346a', 'e29ffbd711021439c6e026119b9c80b7c1c7035d'),
     'public/js/catalog-navigation.js': ('8c62f7a0070f9512976e57ddd86278957b2da8b1', '8192d8b8b540d80421c4dff1e3bb972ec6739150'),
     'tests/keyboard-browser/model-finder.cjs': (None, 'be932624a9e47b01f29a6331b7c36f0bb0207130'),
@@ -474,7 +474,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '675e7e7f187b38221ce2cd2d257950e09fd657f5'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '2fd27bda6ea56ba0990fa290da62b91ec2d89b5e'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'e1e3239ab4895409b1df50a66d05e8a2a3f0e491'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '8889ea117d18ef7a165a1276866e7a5d60ca1e90'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),
@@ -528,6 +528,8 @@ CHECKOUT_PARITY = {
     'tests/inventory-alert-delivery-test.php': (None, '9d1b2da08dc986459a78bd1181d0a162af367513'),
     'src/marketing/InventoryAlertCatalog.php': (None, '51f8cd2451fefe4f88264e398175dd02abbd6405'),
     'tests/inventory-alert-catalog-test.php': (None, 'f37b6c5da29d3c54dbd84c83643ef3a35940b2d6'),
+    'src/utils/ProductContentQuality.php': ('98473a9fcb7ba29476df729bdbdfae36190a89d4', '0430f529e74bc7a4c0297c4411d42818a275a069'),
+    'tests/product-content-test.php': ('47de2243263c57afad03798d1cad9be9f075cbf0', '2f8f8031684cf9d1b329f10234f7c0de2df7726e'),
 }
 
 

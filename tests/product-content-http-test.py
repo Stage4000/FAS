@@ -229,6 +229,24 @@ try:
     with sqlite3.connect(dbfile) as db:
         event_columns=[r[1] for r in db.execute("PRAGMA table_info(product_content_history)")]
         check(event_columns==["id","product_id","revision","action","actor_id","created_at"],"Review activity excludes passwords, request bodies and tokens")
+    # Review-only flag for current storefront policy language, never an edit.
+    with sqlite3.connect(dbfile) as db:
+        db.execute("UPDATE products SET name='Policy wording fixture',description='Fixture part. A 20% restocking fee applies.' WHERE id=3")
+        db.execute("UPDATE products SET name='Ordinary wording fixture',description='We are restocking the warehouse. Shipping label on the box.' WHERE id=4")
+        db.execute("UPDATE products SET name='Label wording fixture',description='Fixture part. Use your own shipping label.' WHERE id=5")
+        wording_before=db.execute("SELECT * FROM products ORDER BY id").fetchall()
+        review_before=db.execute("SELECT * FROM product_content_reviews ORDER BY product_id").fetchall()
+    check(request("/admin/product-quality.php?issue=policy_copy_review",who=client())[0]==302,"Anonymous policy-review queue requires login")
+    status,headers,quality=request("/admin/product-quality.php?issue=policy_copy_review")
+    check(status==200 and 'private, no-store' in headers.get('Cache-Control','') and 'noindex' in headers.get('X-Robots-Tag',''),"Policy-review queue is authenticated and private")
+    check('Shipping / return wording review' in quality and 'product-content.php?id=3' in quality and 'product-content.php?id=5' in quality,
+          "Policy review filter exposes exact flagged listing editor links")
+    check('product-content.php?id=4' not in quality,"Ordinary inventory wording is not flagged")
+    check('20% restocking fee applies.' in request('/product/3/policy-wording-fixture',who=client())[2],"Queue does not change current storefront wording or make a fee decision")
+    with sqlite3.connect(dbfile) as db:
+        check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==wording_before and
+              db.execute("SELECT * FROM product_content_reviews ORDER BY product_id").fetchall()==review_before,
+              "Read-only queue does not edit catalog or published review records")
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic inventory","checks":len(rows),"passed":rows,"origin":ORIGIN,"fixture":str(BASE),"server_pid":fixture.server.pid,"production_verified":False}
     (ROOT/"audit/seo-content-local.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
