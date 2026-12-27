@@ -70,7 +70,10 @@ function normalizeImagePath($path) {
     if (empty($path)) {
         return $path;
     }
-    if (is_string($path) && trim($path) === '') return '';
+    if (is_string($path)) {
+        $path = trim($path);
+        if ($path === '') return '';
+    }
     // If it's an external URL, return as-is
     if (preg_match('#^https?://#i', $path)) {
         return $path;

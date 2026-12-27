@@ -49,9 +49,12 @@ for bad_footer in [pre_gbp, footer+b'changed', footer+h.GBP_FOOTER_LINE,
 # All historical controls retain heading/copy differences, but render the
 # exact reviewed forms with the same readiness as the candidate.
 runtime = {p: (suite.parents[1]/p).read_bytes() for p in h.EXPECTED_PATHS}
-related_runtime = h.photo_prior_product('candidate',runtime['product.php'])
+photo_runtime = h.trim_photo_prior_product('candidate',runtime['product.php'])
+related_runtime = h.photo_prior_product('candidate',photo_runtime)
+check(h.sha256(photo_runtime)==h.PHOTO_PRODUCT_CURRENT_SHA256)
+check(h.trim_photo_forward_product('candidate',photo_runtime)==runtime['product.php'])
 check(h.sha256(related_runtime)==h.RELATED_PRODUCT_CURRENT_SHA256)
-check(h.photo_forward_product('candidate',related_runtime)==runtime['product.php'])
+check(h.photo_forward_product('candidate',related_runtime)==photo_runtime)
 for variant,prior_product in [('candidate',related_runtime),
                               ('cta-prior',h.related_product_without_cta(related_runtime)),
                               ('related-prior',h.related_prior_product(related_runtime))]:
@@ -62,6 +65,13 @@ for variant,prior_product in [('candidate',related_runtime),
         rejected(lambda:h.photo_prior_product(variant,altered))
     for altered in (current_product,prior_product+b'changed',prior_product[:-1]):
         rejected(lambda:h.photo_forward_product(variant,altered))
+    trimmed_product=h.trim_photo_forward_product(variant,current_product)
+    check(h.sha256(trimmed_product)==h.TRIM_PHOTO_COMPARISON_HASHES[variant][1])
+    check(h.trim_photo_prior_product(variant,trimmed_product)==current_product)
+    for altered in (current_product,trimmed_product+b'changed',trimmed_product[:-1]):
+        rejected(lambda:h.trim_photo_prior_product(variant,altered))
+    for altered in (trimmed_product,current_product+b'changed',current_product[:-1]):
+        rejected(lambda:h.trim_photo_forward_product(variant,altered))
 candidate = {p: h.storage_identity.restore(p, data) for p, data in runtime.items()}
 controls = {p: h.shipping_identity.later_heading_preimage(p, data) for p, data in candidate.items()}
 for variant, source in {

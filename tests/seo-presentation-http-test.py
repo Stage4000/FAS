@@ -382,6 +382,58 @@ try:
     with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
         check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==photo_before,
               "Photo normalization does not modify source catalog")
+    # Surrounding whitespace is an input boundary, not part of a source path.
+    # Existing catalog cards and feed already trim it. Exercise real detail,
+    # schema, both card routes, feed order and unchanged imported source rows.
+    trimmed='https://example.invalid/trim.jpg'
+    whitespace_cases=[
+        (9410,' '+trimmed+' ',json.dumps([second,' '+trimmed+' ']),[second,trimmed],[trimmed,second]),
+        (9411,None,json.dumps([None,' ', ' '+trimmed+' ', ' '+second+' ']),[trimmed,second],[trimmed,second]),
+        (9412,'  ',json.dumps([None,' ',42]),[],[]),
+    ]
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        for pid,main,images,schema_order,feed_order in whitespace_cases:
+            item=dict(template,id=pid,name='Synthetic whitespace photo %d'%pid,sku='PHOTO-%d'%pid,
+                      quantity=1,image_url=main,images=images,website_override_cents=None)
+            db.execute("INSERT INTO products(%s) VALUES(%s)"%(",".join(item),",".join("?" for _ in item)),list(item.values()))
+        whitespace_before=db.execute("SELECT * FROM products ORDER BY id").fetchall()
+    for pid,main,images,schema_order,feed_order in whitespace_cases:
+        status,_,detail=request('/product/%d/synthetic-whitespace-photo-%d'%(pid,pid))
+        check(status==200,"Whitespace source detail responds "+str(pid))
+        schema=product_schema(detail)
+        hero=re.search(r'<a [^>]*href="([^"]+)"[^>]*aria-label="Open full-size product photo"[^>]*>',detail,re.S)
+        thumbs=re.findall(r'<button [^>]*class="product-thumbnail [^"]*"[^>]*>',detail,re.S)
+        check([re.search(r'data-full="([^"]+)"',x)[1] for x in thumbs]==schema_order,
+              "Whitespace boundary preserves original gallery order "+str(pid))
+        if feed_order:
+            check(hero and hero[1]==trimmed and schema['image']==schema_order
+                  and 'property="og:image" content="'+trimmed+'"' in detail,
+                  "Detail hero, OG and Product schema agree on trimmed actual URL "+str(pid))
+            pressed=[x for x in thumbs if 'aria-pressed="true"' in x]
+            check(len(pressed)==1 and trimmed in pressed[0],"Only trimmed displayed hero selected "+str(pid))
+        else:
+            check(hero and hero[1]=='/gallery/default.jpg' and 'image' not in schema and not thumbs,
+                  "Whitespace-only source retains existing placeholder, not a source photo")
+        _,_,listing=request('/products?search=PHOTO-%d'%pid)
+        cards=json.loads(request('/api/products.php?search=PHOTO-%d'%pid)[2])['html']
+        for surface,markup in [('catalog',listing),('ajax',cards)]:
+            target=[x for x in re.findall(r'<button[^>]*add-to-cart[^>]*>',markup,re.S) if 'data-id="%d"'%pid in x]
+            expected_hero=trimmed if feed_order else '/gallery/default.jpg'
+            check(len(target)==1 and 'data-image="'+expected_hero+'"' in target[0],
+                  surface+" matches detail whitespace handling "+str(pid))
+    status,_,xml=request('/google-merchant-feed.php')
+    check(status==200,"Merchant feed renders whitespace fixtures without warnings")
+    items={item.findtext('g:id',namespaces=ns):item for item in ET.fromstring(xml).findall('.//item')}
+    for pid,main,images,schema_order,feed_order in whitespace_cases:
+        item=items.get('PHOTO-%d'%pid)
+        expected=feed_order or ['https://flipandstrip.com/gallery/default.jpg']
+        check(item is not None and [item.findtext('g:image_link',namespaces=ns)]+[x.text for x in item.findall('g:additional_image_link',ns)]==expected,
+              "Merchant stable ID, trimmed lead and ordered source pictures "+str(pid))
+        check(item.findtext('g:availability',namespaces=ns)=='in_stock' and item.findtext('g:condition',namespaces=ns)=='new',
+              "Whitespace input leaves Merchant offer condition/quantity unchanged "+str(pid))
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==whitespace_before,
+              "Whitespace display normalization does not mutate imported rows")
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
             "fixture":str(BASE),"server_pid":server.pid,"production_verified":False}
     (ROOT/"audit/seo-presentation-local.json").write_text(json.dumps(report,indent=2)+"\n")

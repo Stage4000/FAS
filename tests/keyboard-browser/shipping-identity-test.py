@@ -69,7 +69,8 @@ check(s.later_heading_preimage('product.php', presentation) == s.restore_pre_det
 # editorial presentation; the original editorial inverse remains mandatory.
 current = presentation
 transitions = []
-for expected in ('fdafb49f0a36add79c907a0c1ec34321d904bb6d174ac2e6c7ee3442bd21a2ff',
+for expected in ('6331a191c59bf7ef205e37231ecb9ea53a1d073e73e478b4b93635b3113e0902',
+                 'fdafb49f0a36add79c907a0c1ec34321d904bb6d174ac2e6c7ee3442bd21a2ff',
                  'a0f6b017659648986d37b05b1c14509d96d99f5aaf74d35b844a4aebae073b0a',
                  'e60fa1b01ed113b170346fa3a2a4e4d8cb7f9c7f3b308213ac10645d6c29df91',
                  '74090eea774998fbb885aecb637ccbc34bd7961283a180be45d59be3e87c351e'):
