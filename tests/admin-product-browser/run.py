@@ -140,7 +140,7 @@ def verify_candidate(*, compatibility=None) -> dict:
         require(git("rev-parse", "HEAD:" + path) == expected, "Reviewed storage blob mismatch: " + path)
     reviewed_navbar = {
         'includes/header.php': 'e847d822770ad8b58985ed203f63f72348380a7d',
-        'public/css/style.css': 'badd0ac9c969605abc8cbfe33d75af2802d7806c',
+        'public/css/style.css': 'dbf1b024e2c634ee9a4c4414886a284ebc556b41',
     }
     # Exact postimages from merged main, in addition to the historical pins.
     reviewed_later_runtime = {

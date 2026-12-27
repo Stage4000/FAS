@@ -38,12 +38,12 @@ function contrast(first, second) {
     return (high + 0.05) / (low + 0.05);
 }
 
-async function measure(browser, surface, width, theme, forcedColors) {
+async function measure(browser, surface, width, theme, forcedColors, reducedMotion = 'reduce') {
     const context = await browser.newContext({
         viewport: {width, height: 900},
         forcedColors,
         javaScriptEnabled: surface.name !== 'checkout',
-        reducedMotion: 'reduce',
+        reducedMotion,
         serviceWorkers: 'block',
     });
     try {
@@ -103,11 +103,11 @@ async function measure(browser, surface, width, theme, forcedColors) {
             const style = getComputedStyle(el);
             return {
                 active: document.activeElement === el, visible: el.matches(':focus-visible'),
-                outline: style.outlineColor, style: style.outlineStyle, width: style.outlineWidth,
+                outline: style.outlineColor, style: style.outlineStyle, width: style.outlineWidth, transition: style.transitionProperty,
                 border: style.borderColor,
             };
         });
-        const row = {surface: surface.name, width, theme, forcedColors, before, focus};
+        const row = {surface: surface.name, width, theme, forcedColors, reducedMotion, before, focus};
         if (surface.kind !== 'filter' && focus.active) {
             await page.keyboard.press('ArrowDown');
             row.changedValue = await select.inputValue();
@@ -128,6 +128,7 @@ async function measure(browser, surface, width, theme, forcedColors) {
         assert.equal(focus.visible, true);
         assert.equal(focus.style, 'solid');
         assert(parseFloat(focus.width) >= 2, 'visible keyboard focus stroke');
+        assert(focus.transition.split(',').every(property => !/^(all|outline(?:-|$))/.test(property.trim())), 'outline must not be transitioned');
         if (forcedColors === 'active') {
             assert.equal(before.appearance, 'auto', 'system-native chevron restored');
             assert.equal(before.arrow, 'none', 'custom arrow does not obscure native one');
@@ -144,11 +145,11 @@ async function measure(browser, surface, width, theme, forcedColors) {
             approvedModel=await select.evaluate(el=>el.options[1].value);assert(approvedModel);
             await Promise.all([page.waitForResponse(r=>r.url().includes('/api/products.php?')&&r.status()===200),page.keyboard.press('ArrowDown')]);
             await page.waitForFunction(value=>document.getElementById('modelFilter')?.value===value&&document.activeElement===document.getElementById('modelFilter'),approvedModel);
-            const after=await select.evaluate(el=>{const style=getComputedStyle(el),b=el.getBoundingClientRect();return {value:el.value,tag:el.tagName,arrow:style.backgroundImage,appearance:style.appearance,scheme:style.colorScheme,focusVisible:el.matches(':focus-visible'),outline:style.outlineColor,outlineWidth:style.outlineWidth,viewport:innerWidth,scroll:document.documentElement.scrollWidth,geometry:{left:b.left,right:b.right,height:b.height}};});
+            const after=await select.evaluate(el=>{const style=getComputedStyle(el),b=el.getBoundingClientRect();return {value:el.value,tag:el.tagName,arrow:style.backgroundImage,appearance:style.appearance,scheme:style.colorScheme,focusVisible:el.matches(':focus-visible'),outline:style.outlineColor,outlineWidth:style.outlineWidth,transition:style.transitionProperty,viewport:innerWidth,scroll:document.documentElement.scrollWidth,geometry:{left:b.left,right:b.right,height:b.height}};});
             assert.equal(modelRequests.length,1,'one actual read-only AJAX selection');
             assert.equal(after.tag,'SELECT');assert.equal(after.value,approvedModel);assert.equal(after.arrow,before.arrow);
             assert.equal(after.appearance,before.appearance);assert.equal(after.scheme,before.scheme);assert.equal(after.focusVisible,true);
-            assert(parseFloat(after.outlineWidth)>=2);assert.equal(after.scroll,after.viewport);assert(after.geometry.left>=0&&after.geometry.right<=after.viewport+1&&after.geometry.height>=24);
+            assert(parseFloat(after.outlineWidth)>=2, 'immediately visible restored keyboard outline');assert(after.transition.split(',').every(property=>!/^(all|outline(?:-|$))/.test(property.trim())));if(forcedColors==='none')assert(contrast(after.outline,before.background)>=3,'immediate restored outline contrast');assert.equal(after.scroll,after.viewport);assert(after.geometry.left>=0&&after.geometry.right<=after.viewport+1&&after.geometry.height>=24);
             row.ajaxSelection=after;row.modelRequests=modelRequests;
         }
         if (surface.kind !== 'filter') {
@@ -171,10 +172,12 @@ async function measure(browser, surface, width, theme, forcedColors) {
             for (const theme of ['light', 'dark']) {
                 for (const forcedColors of ['none', 'active']) {
                     for (const surface of surfaces) {
-                        try {
-                            rows.push(await measure(browser, surface, width, theme, forcedColors));
-                        } catch (error) {
-                            failures.push({surface: surface.name, width, theme, forcedColors, error: error.message});
+                        for (const reducedMotion of surface.name === 'catalog-model' ? ['reduce', 'no-preference'] : ['reduce']) {
+                            try {
+                                rows.push(await measure(browser, surface, width, theme, forcedColors, reducedMotion));
+                            } catch (error) {
+                                failures.push({surface: surface.name, width, theme, forcedColors, reducedMotion, error: error.message});
+                            }
                         }
                     }
                 }
@@ -183,7 +186,7 @@ async function measure(browser, surface, width, theme, forcedColors) {
     } finally {
         await browser.close();
     }
-    const passed = failures.length === 0 && rows.length === 40;
+    const passed = failures.length === 0 && rows.length === 48;
     fs.writeFileSync(path.join(output, 'select-contrast.json'), JSON.stringify({
         passed, scope: 'Actual synthetic storefront; checkout JavaScript disabled; no provider requests or form submissions',
         rows, failures,
