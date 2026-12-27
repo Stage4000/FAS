@@ -474,7 +474,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'cb49058bbd78656f9d11f7447fcf38f8cb6d91a7'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', 'f4b3a8760a6a20a8fc7723a4819a64e3293abdbd'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '72fff5e396b943dad1285d8441d721963b7a8ca0'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'e1e3239ab4895409b1df50a66d05e8a2a3f0e491'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '8889ea117d18ef7a165a1276866e7a5d60ca1e90'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),
@@ -518,10 +518,12 @@ CHECKOUT_PARITY = {
     'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', '9adb56d92e6aabb42c5d35639ba1c07b1d7d4871'),
     'tests/paypal-client-test.cjs': ('cc5b490c022d12ad7ccce94a48e5b35d298b58f9', 'a788a8579854495ace7408efb334c84394ce4cbc'),
     'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', '32f0660da5a1faf4eae7c99e267c7b2283ca3bb8'),
-    'docs/inventory-alert-one-time-preflight.md': (None, '689637ba747d236743e0af19359744fba75aaa73'),
+    'docs/inventory-alert-one-time-preflight.md': (None, '04a822ed8349baacdcc8e0ef722590bc6aa3caf7'),
     'src/marketing/InventoryAlertMatch.php': (None, 'd625a813307f191307e48f727f1cb92fab476dd1'),
     'tests/inventory-alert-match-test.php': (None, '727774a10309c43601ede120ac2417549ffa33a8'),
     'tests/saved-search-alert-preflight-http-test.py': (None, 'ead5dd5ecb4dfbe418f6c880de07f80c40458821'),
+    'src/marketing/InventoryAlertRequests.php': (None, 'be655cce9e6b47059bf11cf13c46b58bb7b594bb'),
+    'tests/inventory-alert-requests-test.php': (None, 'ad346611f3c8871b212f7fafd1a1dd6062f5e838'),
 }
 
 
