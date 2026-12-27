@@ -518,6 +518,10 @@ CHECKOUT_PARITY = {
     'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', '36e4e430e1bfbe5c872c27c11621c1a1ab42e3d2'),
     'tests/paypal-client-test.cjs': ('cc5b490c022d12ad7ccce94a48e5b35d298b58f9', 'a788a8579854495ace7408efb334c84394ce4cbc'),
     'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', '32f0660da5a1faf4eae7c99e267c7b2283ca3bb8'),
+    'docs/inventory-alert-one-time-preflight.md': (None, '689637ba747d236743e0af19359744fba75aaa73'),
+    'src/marketing/InventoryAlertMatch.php': (None, 'd625a813307f191307e48f727f1cb92fab476dd1'),
+    'tests/inventory-alert-match-test.php': (None, '727774a10309c43601ede120ac2417549ffa33a8'),
+    'tests/saved-search-alert-preflight-http-test.py': (None, 'ead5dd5ecb4dfbe418f6c880de07f80c40458821'),
 }
 
 

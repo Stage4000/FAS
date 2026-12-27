@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "1f52e376f023937febb1c6c3450e4729737702d3",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "2d2815b7dbe70add144a2407aee87b90f525d115",
+    "tests/manuals/browser/reviewed_repository.py": "c03a68c21ae55c4d204ccdac4e077b36eb254fd1",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -579,7 +579,11 @@
     "src/utils/Analytics.php": "246f9eba89a528ddc260629ae2f69182644b101b",
     "tests/analytics-reporting-test.php": "fc2b966954e862e492f71dc3bd329de661bd41c2",
     "tests/checkout-friction-report-http-test.py": "7a01435f6eaab21242fc271370ff9553afaae1b6",
-    "tests/security-constructor-lock-test.php": "9b1f958569c343cc1cb2dcf3e314917b8dea72ee"
+    "tests/security-constructor-lock-test.php": "9b1f958569c343cc1cb2dcf3e314917b8dea72ee",
+    "docs/inventory-alert-one-time-preflight.md": "689637ba747d236743e0af19359744fba75aaa73",
+    "src/marketing/InventoryAlertMatch.php": "d625a813307f191307e48f727f1cb92fab476dd1",
+    "tests/inventory-alert-match-test.php": "727774a10309c43601ede120ac2417549ffa33a8",
+    "tests/saved-search-alert-preflight-http-test.py": "ead5dd5ecb4dfbe418f6c880de07f80c40458821"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1310,6 +1314,10 @@
     "tests/analytics-reporting-test.php": "M",
     "tests/checkout-friction-report-http-test.py": "A",
     "tests/security-constructor-lock-test.php": "A",
-    "src/security/SecurityStore.php": "M"
+    "src/security/SecurityStore.php": "M",
+    "docs/inventory-alert-one-time-preflight.md": "A",
+    "src/marketing/InventoryAlertMatch.php": "A",
+    "tests/inventory-alert-match-test.php": "A",
+    "tests/saved-search-alert-preflight-http-test.py": "A"
   }
 }
