@@ -7,7 +7,7 @@ use FAS\Marketing\InventoryAlertDelivery as Delivery;
 if(($argv[1]??'')==='delivery-race'){
     $path=realpath($argv[2]??'');
     if(!$path||!str_starts_with($path,realpath(sys_get_temp_dir()).'/fas-delivery-race-')||!is_file($path))exit(3);
-    $db=new PDO('sqlite:'.$path);$delivery=new Delivery($db,600,7200,static fn()=>1000);
+    $db=new PDO('sqlite:'.$path);$delivery=new Delivery($db,600,7200,static fn()=>1000,new \FAS\Marketing\InventoryAlertMessage('https://fixture.example.invalid'));
     echo "READY\n";flush();if(trim((string)fgets(STDIN))!=='go')exit(4);
     $result=$delivery->attempt((int)$argv[3],static fn()=>[listing(10)],static fn($id)=>listing($id),
         static function()use($db){$db->exec('INSERT INTO synthetic_invocations VALUES(1)');return ['status'=>'accepted','receipt'=>'synthetic-worker-receipt'];});
@@ -28,7 +28,7 @@ function fresh(Requests $store,int $marker,array $baseline=[]):array{
 $db=new PDO('sqlite::memory:');
 $db->exec("CREATE TABLE growth_messages(email TEXT); CREATE TABLE saved_search_leads(email TEXT); INSERT INTO saved_search_leads VALUES('legacy@example.invalid')");
 $now=1000;$clock=static function()use(&$now){return $now;};
-$store=new Requests($db,600,7200,$clock);$delivery=new Delivery($db,600,7200,$clock);
+$store=new Requests($db,600,7200,$clock);$delivery=new Delivery($db,600,7200,$clock,new \FAS\Marketing\InventoryAlertMessage('https://fixture.example.invalid'));
 check($db->query("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'inventory_alert_%'")->fetchColumn()==0,'Constructor writes nothing');
 Requests::install($db);Delivery::install($db);Delivery::install($db);
 $read=static fn(int $id)=>listing($id);$discover=static fn()=>[listing(10),listing(11)];
@@ -36,10 +36,15 @@ $row=static fn(int $id)=>$db->query('SELECT * FROM inventory_alert_deliveries WH
 $requestRow=static fn(int $id)=>$db->query('SELECT * FROM inventory_alert_requests WHERE id='.(int)$id)->fetch(PDO::FETCH_ASSOC);
 $calls=0;$submitted=[];
 $adapter=static function(array $payload)use(&$calls,&$submitted){
-    $calls++;$submitted[]=$payload;check(array_keys($payload)===['request_id','candidate_id','submission_key'],'Only opaque mock fields');
+    $calls++;$submitted[]=$payload;check(array_keys($payload)===['request_id','candidate_id','submission_key','message'],'Only original opaque mock fields and prepared purpose-limited text');
+    check($payload['message']['subject']==='New inventory matched your one-time alert'
+        &&str_contains($payload['message']['text'],'https://fixture.example.invalid/products?manufacturer=fixture%20make&search=mpn1234')
+        &&str_contains($payload['message']['text'],'not a recurring or promotional subscription')
+        &&!str_contains(json_encode($payload['message']),'@'),'Exact same-origin purpose-limited message without recipient or capabilities');
     return ['status'=>'accepted','receipt'=>'fixture-only-receipt'];
 };
 $r=fresh($store,1,[listing(10)]);
+check((new Delivery($db,600,7200,$clock))->attempt($r['id'],$discover,$read,$adapter)==='unavailable'&&!$row($r['id'])&&$calls===0,'Unconfigured approved message origin cannot reserve or invoke mock delivery');
 check($delivery->attempt($r['id'],$discover,$read,$adapter)==='accepted','New match accepted');
 check($calls===1&&$submitted[0]['candidate_id']===11,'Existing eligible listing excluded');
 $d=$row($r['id']);

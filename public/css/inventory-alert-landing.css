@@ -1,0 +1,24 @@
+:root { color-scheme: light dark; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #20252b; background: #f2f4f6; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; padding: clamp(1rem, 4vw, 3rem); display: grid; place-items: start center; }
+.alert-card { width: min(100%, 37rem); padding: clamp(1.25rem, 5vw, 2.5rem); background: #fff; border: 1px solid #d1d6db; border-radius: 1rem; box-shadow: 0 .75rem 2.25rem rgba(29, 37, 45, .07); overflow-wrap: anywhere; }
+.alert-brand { color: #8e2530; font-weight: 760; letter-spacing: .01em; margin: 0 0 1.75rem; }
+.alert-brand span { display: block; color: #464e55; font-size: .875rem; font-weight: 500; margin-top: .3rem; }
+h1 { font-size: clamp(1.65rem, 4vw, 2.25rem); line-height: 1.15; letter-spacing: -.025em; margin: 0 0 1rem; }
+p { font-size: 1rem; line-height: 1.65; margin: 0 0 1rem; }
+.alert-actions { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid #d1d6db; }
+button { width: 100%; min-height: 3rem; padding: .8rem 1rem; background: #9d2935; color: #fff; border: 1px solid #9d2935; border-radius: .55rem; font: inherit; font-weight: 690; line-height: 1.4; cursor: pointer; }
+button:disabled { background: #e2e5e8; border-color: #bbc1c6; color: #535a60; cursor: default; }
+button:focus-visible, [role=status]:focus-visible { outline: .2rem solid #1463aa; outline-offset: .25rem; }
+[role=status] { color: #394850; margin: 1rem 0 0; min-height: 1.65em; }
+noscript p { margin: 1rem 0 0; }
+@media(prefers-color-scheme:dark) {
+    :root { color: #f0f2f4; background: #14181d; }
+    .alert-card { background: #20262d; border-color: #48525c; box-shadow: none; }
+    .alert-brand { color: #ff9ba8; }
+    .alert-brand span, [role=status] { color: #d2d9df; }
+    .alert-actions { border-color: #48525c; }
+    button { background: #b73947; border-color: #b73947; }
+    button:disabled { color: #d0d6dc; background: #3e454e; border-color: #697480; }
+    button:focus-visible, [role=status]:focus-visible { outline-color: #a7d2ff; }
+}

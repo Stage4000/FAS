@@ -1,3 +1,14 @@
+<?php
+// Both public catalog renderers receive the same server-owned query/taxonomy.
+// No private bootstrap, provider, enrollment or database writer is loaded here.
+if(getenv('FAS_INVENTORY_ALERT_STOREFRONT')==='1'){
+    require_once __DIR__.'/../src/marketing/InventoryAlertStorefront.php';
+    $alertReady=\FAS\Marketing\InventoryAlertStorefront::approved(dirname(__DIR__),$_SERVER);
+    $alertForm=\FAS\Marketing\InventoryAlertStorefront::render($_GET,is_array($inventoryAlertTaxonomy)?$inventoryAlertTaxonomy:[],(int)$totalProducts,$includeHiddenProducts,$alertReady);
+    if($alertForm!==''){echo $alertForm;return;}
+}
+?>
+
 <form class="saved-search-notify-form border rounded-3 p-3 mb-3" data-saved-search-notify method="post" action="/api/saved-search.php">
 <p class="saved-search-notify-unavailable small" role="status">Stock notifications are unavailable until this form finishes loading. If it stays unavailable, please use <a href="/contact">Contact Us</a>.</p>
 <fieldset data-saved-search-fields disabled>

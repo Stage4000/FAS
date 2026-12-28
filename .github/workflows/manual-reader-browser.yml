@@ -165,6 +165,41 @@ jobs:
             /src/marketing/InventoryAlertCatalog.php
             /tests/inventory-alert-catalog-test.php
             /src/marketing/InventoryAlertEnrollment.php
+            /src/marketing/InventoryAlertCategoryScope.php
+            /src/utils/CatalogCategoryGroups.php
+            /tests/inventory-alert-category-test.php
+            /src/marketing/InventoryAlertMessage.php
+            /src/marketing/InventoryAlertLanding.php
+            /src/marketing/InventoryAlertRequestForm.php
+            /public/css/inventory-alert-request.css
+            /public/js/inventory-alert-request.js
+            /tests/inventory-alert-request-form-test.php
+            /tests/keyboard-browser/inventory-alert-request-browser.cjs
+            /src/marketing/InventoryAlertHttp.php
+            /src/marketing/InventoryAlertDispatch.php
+            /src/marketing/InventoryAlertMaintenance.php
+            /tests/inventory-alert-maintenance-test.php
+            /scripts/inventory-alert-worker.php
+            /src/marketing/InventoryAlertWorker.php
+            /tests/inventory-alert-worker-test.php
+            /src/marketing/InventoryAlertRuntime.php
+            /tests/inventory-alert-runtime-http-test.py
+            /tests/inventory-alert-dispatch-test.php
+            /tests/inventory-alert-http-boundary-test.py
+            /inventory-alert.php
+            /tests/inventory-alert-entry-http-test.py
+            /tests/inventory-alert-storefront-http-test.py
+            /tests/keyboard-browser/inventory-alert-storefront-browser.cjs
+            /src/marketing/InventoryAlertStorefront.php
+            /includes/catalog-load.php
+            /includes/catalog-meta.php
+            /public/css/inventory-alert-landing.css
+            /public/js/inventory-alert-landing.js
+            /tests/inventory-alert-landing-test.php
+            /tests/keyboard-browser/inventory-alert-landing-browser.cjs
+            /tests/inventory-alert-message-test.php
+            /src/marketing/InventoryAlertAdmission.php
+            /tests/inventory-alert-admission-test.php
             /tests/inventory-alert-enrollment-http-test.py
             /admin/sale.php
             /tests/sale-schedule-http-test.py

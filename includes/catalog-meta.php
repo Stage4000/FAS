@@ -208,3 +208,14 @@ $structuredData = [
 $paginationUrl = function ($number) use ($canonicalPath, $canonicalParams, $includeHiddenProducts) {
     return fasCatalogPageUrl($canonicalPath, $canonicalParams, max(1, (int)$number), $includeHiddenProducts);
 };
+
+// Load local, non-tracking form assets once on a full catalog page, including
+// when an in-page filter later renders an eligible no-results form.
+if(getenv('FAS_INVENTORY_ALERT_STOREFRONT')==='1'){
+    require_once __DIR__.'/../src/marketing/InventoryAlertStorefront.php';
+    if(\FAS\Marketing\InventoryAlertStorefront::approved(dirname(__DIR__),$_SERVER)){
+    $extraHeadMeta=($extraHeadMeta??'').'<link rel="stylesheet" href="/public/css/inventory-alert-request.css?v='.
+        filemtime(__DIR__.'/../public/css/inventory-alert-request.css').'">'.
+        '<script src="/public/js/inventory-alert-request.js?v='.filemtime(__DIR__.'/../public/js/inventory-alert-request.js').'" defer></script>';
+}
+}
