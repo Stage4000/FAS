@@ -36,6 +36,8 @@ jobs:
           fetch-depth: 0
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /scripts/manuals-reviewed-text.php
+            /docs/manuals-view-text.md
             /src/utils/EbaySyncHealth.php
             /tests/ebay-remaining-quantity-test.php
             /DEPLOYMENT.md

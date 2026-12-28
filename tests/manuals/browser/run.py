@@ -78,6 +78,7 @@ def main():
         stage('intake-inventory',[sys.executable,'tests/manuals/intake-inventory-test.py'],env,30)
         stage('intake-capacity',[sys.executable,'tests/manuals/intake-capacity-test.py'],env,30)
         stage('intake-manifest',[php,'tests/manuals/intake-manifest-test.php'],env,30)
+        stage('reviewed-text-http',[sys.executable,'tests/manuals/view-text-http-test.py'],env,90)
         stage('page-resources',['node','tests/manuals/reader-page-resources-test.cjs'],env,30)
         stage('outline-model',['node','tests/manuals/reader-outline-test.cjs'],env,30)
         stage('outline-navigation',['node','tests/manuals/reader-outline-integration.cjs'],env,30)
