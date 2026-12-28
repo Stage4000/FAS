@@ -162,4 +162,97 @@ $g->signup('uncertain-fixture@example.invalid');$result=$g->sendConfirmationBatc
 growthCheck($result['failed']===1 && $g->run("SELECT status FROM growth_messages WHERE email='uncertain-fixture@example.invalid'")->fetchColumn()==='uncertain','Uncertain dedicated confirmation retained for review');
 $sent=[];growthCheck($g->sendConfirmationBatch($send,20,'uncertain-fixture@example.invalid')['sent']===0 && !$sent,'Uncertain dedicated transport is not automatically replayed');
 
+
+// Two independent SQLite connections reproduce a suspended confirmation claimant.
+// The second worker can durably hold a stale claim before the first invokes
+// its mock transport, or while that mock transport is in flight.
+class GrowthConfirmationClaimPDO extends PDO {
+    public $beforeEligibility=null;
+    public function prepare(string $query,array $options=[]): PDOStatement|false {
+        if($this->beforeEligibility && $query==='SELECT status,confirm_expires,confirm_hash FROM growth_contacts WHERE email=?') {
+            $barrier=$this->beforeEligibility;$this->beforeEligibility=null;$barrier();
+        }
+        return parent::prepare($query,$options);
+    }
+}
+$claimFailures=[];
+foreach(['dedicated','general'] as $route) {
+    foreach(['before-eligibility','after-eligibility-read','retired-during-transport','retired-during-transport-rejected','retired-during-transport-exception','unsubscribe-after-read','same-second-new-generation'] as $scenario) {
+        $path=tempnam(sys_get_temp_dir(),'growth-confirmation-claim-');
+        try {
+            $inventory=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+            $inventory->exec(file_get_contents(__DIR__.'/fixtures/applepay-schema.sql'));
+            $now=1800000000;$fired=false;$armed=false;$other=null;$barrier=null;$calls=0;$otherCalls=0;$newRecipientProof=true;
+            $address='claim-fixture@example.invalid';
+            $firstDb=new GrowthConfirmationClaimPDO('sqlite:'.$path);
+            $other=new Growth(new PDO('sqlite:'.$path),$inventory,['url'=>'https://fixture.invalid'],function()use(&$now){return $now;});
+            $first=new Growth($firstDb,$inventory,['url'=>'https://fixture.invalid'],
+                function()use(&$now,&$armed,&$fired,&$barrier,$other,$scenario){
+                    if($armed&&!$fired&&in_array($scenario,['after-eligibility-read','unsubscribe-after-read','same-second-new-generation'],true)
+                        && $other->run('SELECT status FROM growth_messages')->fetchColumn()==='sending') $barrier();
+                    return $now;
+                });
+            $first->saveConfirmationSettings(['confirmation_from'=>'confirmation@example.invalid','confirmation_reply_to'=>'reply@example.invalid','confirmation_enabled'=>'1']);
+            if($route==='general')enableGrowth($first);
+            $first->signup($address);$payload=queuedPayload($first,'confirmation');
+            $oldId=(int)$first->run('SELECT id FROM growth_messages')->fetchColumn();
+            if($scenario==='same-second-new-generation')$now+=86400;
+            $barrier=function()use(&$now,&$fired,&$otherCalls,&$newRecipientProof,$other,$scenario,$address,$payload,$oldId){
+                if($fired)throw new RuntimeException('Repeated synthetic claim barrier.');
+                $fired=true;
+                if($scenario==='unsubscribe-after-read'){
+                    if(!$other->unsubscribe($payload['unsubscribe']))throw new RuntimeException('Synthetic unsubscribe failed.');
+                }elseif($scenario==='same-second-new-generation'){
+                    // A new requested token in the exact same claim second is
+                    // a different immutable row, not a replay of its predecessor.
+                    $other->signup($address);$newPayload=queuedPayload($other,'confirmation');
+                    $other->sendConfirmationBatch(function($mail)use(&$otherCalls,&$newRecipientProof,$payload,$newPayload){
+                        $otherCalls++;$newRecipientProof=$newPayload['confirm']!==$payload['confirm']
+                            && str_contains($mail['body'],$newPayload['confirm'])&&!str_contains($mail['body'],$payload['confirm']);
+                        return true;
+                    },20,$address,$oldId);
+                }else{
+                    $now+=601;
+                    $other->sendConfirmationBatch(function()use(&$otherCalls){$otherCalls++;return true;},20,$address);
+                }
+            };
+            if($scenario==='before-eligibility')$firstDb->beforeEligibility=$barrier;
+            $armed=true;
+            $sendClaim=function()use(&$calls,$scenario,$barrier){
+                $calls++;
+                if(str_starts_with($scenario,'retired-during-transport'))$barrier();
+                if($scenario==='retired-during-transport-exception')throw new RuntimeException('Synthetic unknown adapter outcome.');
+                return $scenario!=='retired-during-transport-rejected';
+            };
+            $result=$route==='dedicated'?$first->sendConfirmationBatch($sendClaim,20,$address):$first->sendBatch($sendClaim);
+            $row=$other->run('SELECT status,error,payload,claimed_at FROM growth_messages WHERE id=?',[$oldId])->fetch();
+            $expectedStatus=in_array($scenario,['unsubscribe-after-read','same-second-new-generation'],true)?'cancelled':'uncertain';
+            $expectedCalls=str_starts_with($scenario,'retired-during-transport')?1:0;
+            $expectedOther=$scenario==='same-second-new-generation'?1:0;
+            $label=$route.' '.$scenario;
+            $checks+=5;
+            if(!$fired||$otherCalls!==$expectedOther||$calls!==$expectedCalls||$row['status']!==$expectedStatus||$result['sent']!==0) {
+                $claimFailures[]=$label.': expected calls='.$expectedCalls.', status='.$expectedStatus.', sent=0; actual calls='.$calls.', status='.$row['status'].', sent='.$result['sent'];
+            }
+            $rerun=$other->sendConfirmationBatch(function()use(&$otherCalls){$otherCalls++;return true;},20,$address);
+            $checks++;
+            if($rerun['sent']!==0||$otherCalls!==$expectedOther)$claimFailures[]=$label.': held/cancelled confirmation replayed';
+            $checks++;
+            if($expectedStatus==='uncertain'&&$row['error']!=='worker_interrupted')$claimFailures[]=$label.': stale-review reason overwritten';
+            if($expectedStatus==='cancelled'&&$row['payload']!=='{}')$claimFailures[]=$label.': revoked payload retained';
+            $checks++;
+            $expectedResult=['sent'=>0,'failed'=>$expectedCalls,'cancelled'=>$expectedStatus==='cancelled'?1:0,
+                'deferred'=>$expectedStatus==='uncertain'&&$expectedCalls===0?1:0];
+            if($result!==$expectedResult)$claimFailures[]=$label.': batch counters misrepresent retired claim';
+            if($scenario==='same-second-new-generation'){
+                $checks++;
+                $new=$other->run('SELECT status,claimed_at,payload FROM growth_messages WHERE id>?',[$oldId])->fetch();
+                if(!$newRecipientProof||!$new||$new['status']!=='sent'||$new['claimed_at']!==$row['claimed_at']||$new['payload']!=='{}')
+                    $claimFailures[]=$label.': newer same-second confirmation generation damaged';
+            }
+        }finally{unset($first,$other,$firstDb);@unlink($path);}
+    }
+}
+if($claimFailures)throw new RuntimeException("Confirmation claim regression:\n".implode("\n",$claimFailures));
+
 echo "PASS $checks growth assertions; all mail transports mocked.\n";
