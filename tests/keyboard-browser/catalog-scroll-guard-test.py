@@ -17,8 +17,12 @@ def reject(fn):
 
 root=Path(__file__).resolve().parents[2]
 compatibility=h.manuals_policy(root, checkout=False)['overlay']
-select_stylesheet=(root/'public/css/style.css').read_bytes()
+native_focus_stylesheet=(root/'public/css/style.css').read_bytes()
+check(h.sha256(native_focus_stylesheet)==h.NATIVE_SELECT_FOCUS_SHA256)
+select_stylesheet=h.restore_pre_native_select_focus(native_focus_stylesheet)
 check(h.sha256(select_stylesheet)==h.SELECT_CONTRAST_SHA256)
+reject(lambda:h.restore_pre_native_select_focus(native_focus_stylesheet+b'changed'))
+reject(lambda:h.restore_pre_native_select_focus(select_stylesheet))
 stylesheet=h.restore_pre_select_contrast(select_stylesheet)
 check(h.sha256(stylesheet)==h.NAVBAR_PALETTE_SHA256)
 reject(lambda:h.restore_pre_select_contrast(select_stylesheet+b'changed'))
@@ -39,6 +43,9 @@ one={'files':[css_entry]}
 h.verify_candidate(one,{'public/css/style.css':candidate});check(True)
 check(h.heading_identity_bytes('public/css/style.css',stylesheet)==baseline)
 h.verify_candidate(one,{'public/css/style.css':stylesheet});check(True)
+check(h.heading_identity_bytes('public/css/style.css',native_focus_stylesheet)==baseline)
+h.verify_candidate(one,{'public/css/style.css':native_focus_stylesheet});check(True)
+reject(lambda:h.verify_candidate(one,{'public/css/style.css':native_focus_stylesheet+b'changed'}))
 check(h.heading_identity_bytes('public/css/style.css',select_stylesheet)==baseline)
 h.verify_candidate(one,{'public/css/style.css':select_stylesheet});check(True)
 reject(lambda:h.verify_candidate(one,{'public/css/style.css':select_stylesheet+b'changed'}))

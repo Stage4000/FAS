@@ -87,6 +87,8 @@ jobs:
             /tests/keyboard-browser/malformed-identity-test.py
             /tests/keyboard-browser/run.py
             /tests/keyboard-browser/select-contrast.cjs
+            /tests/native-select-inventory-test.py
+            /docs/customer-dropdown-source-inventory.md
             /tests/keyboard-browser/storage-identity-test.py
             /contact.php
             /tests/footer-credit-test.py

@@ -18,7 +18,8 @@ for (const resource of Object.values(manifest)) {
 }
 
 const surfaces = [
-    {name: 'catalog', route: '/products', selector: '#manufacturerFilter'},
+    {name: 'catalog-manufacturer', kind: 'filter', route: '/products', selector: '#manufacturerFilter'},
+    {name: 'catalog-model', kind: 'filter', route: '/products', selector: '#modelFilter'},
     {name: 'product', route: '/product/1/synthetic-test-part', selector: '#product-estimate-state'},
     {name: 'cart', route: '/cart', selector: '#cart-estimate-state'},
     {name: 'checkout', route: '/checkout', selector: '#checkout-state'},
@@ -37,21 +38,27 @@ function contrast(first, second) {
     return (high + 0.05) / (low + 0.05);
 }
 
-async function measure(browser, surface, width, theme, forcedColors) {
+async function measure(browser, surface, width, theme, forcedColors, reducedMotion = 'reduce') {
     const context = await browser.newContext({
         viewport: {width, height: 900},
         forcedColors,
         javaScriptEnabled: surface.name !== 'checkout',
-        reducedMotion: 'reduce',
+        reducedMotion,
         serviceWorkers: 'block',
     });
     try {
+        let approvedModel = null;
+        const modelRequests = [];
         // Serve only the allowlisted, hash-verified presentation cache. No API,
         // remote call, form submission or other document may leave this fixture.
         await context.route('**/*', async route => {
             const request = route.request();
             const url = new URL(request.url());
             if (request.method() !== 'GET') return route.abort('blockedbyclient');
+            if(surface.name==='catalog-model' && approvedModel!==null && url.origin===origin && url.pathname==='/api/products.php' &&
+                url.searchParams.size===2 && url.searchParams.get('model')===approvedModel && url.searchParams.get('include_sidebar')==='1'){
+                modelRequests.push(url.search);return route.continue();
+            }
             const cached = manifest[url.href];
             if (cached) return route.fulfill({
                 path: path.join(assets, cached.file),
@@ -82,6 +89,9 @@ async function measure(browser, surface, width, theme, forcedColors) {
                 disabled: el.disabled, value: el.value, options: el.options.length, required: el.required,
                 missingValue: el.validity.valueMissing,
                 viewport: innerWidth, scroll: document.documentElement.scrollWidth,
+                geometry: {left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right,
+                    width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height},
+                label: Array.from(el.labels || [], item => item.textContent.trim()).join(' '),
             };
         });
         // Tab away and back instead of considering pointer focus a keyboard pass.
@@ -93,12 +103,12 @@ async function measure(browser, surface, width, theme, forcedColors) {
             const style = getComputedStyle(el);
             return {
                 active: document.activeElement === el, visible: el.matches(':focus-visible'),
-                outline: style.outlineColor, style: style.outlineStyle, width: style.outlineWidth,
+                outline: style.outlineColor, style: style.outlineStyle, width: style.outlineWidth, transition: style.transitionProperty,
                 border: style.borderColor,
             };
         });
-        const row = {surface: surface.name, width, theme, forcedColors, before, focus};
-        if (surface.name !== 'catalog' && focus.active) {
+        const row = {surface: surface.name, width, theme, forcedColors, reducedMotion, before, focus};
+        if (surface.kind !== 'filter' && focus.active) {
             await page.keyboard.press('ArrowDown');
             row.changedValue = await select.inputValue();
             row.valid = await select.evaluate(el => !el.validity.valueMissing);
@@ -107,10 +117,18 @@ async function measure(browser, surface, width, theme, forcedColors) {
         assert.equal(before.tag, 'SELECT', 'native selection preserved');
         assert.equal(before.disabled, false);
         assert.equal(before.scroll, before.viewport, 'no page overflow');
+        assert(before.geometry.left >= 0 && before.geometry.right <= before.viewport + 1, 'native select fits actual viewport');
+        assert(before.geometry.width >= 24 && before.geometry.height >= 24, 'native hit area remains usable');
+        assert(before.label.length > 0, 'native label preserved');
+        if (surface.kind === 'filter') {
+            assert(before.options >= 2, 'actual native catalog choices available');
+            assert.equal(before.required, false, 'catalog filter remains optional');
+        }
         assert.equal(focus.active, true, 'keyboard focus stays on intended control');
         assert.equal(focus.visible, true);
         assert.equal(focus.style, 'solid');
         assert(parseFloat(focus.width) >= 2, 'visible keyboard focus stroke');
+        assert(focus.transition.split(',').every(property => !/^(all|outline(?:-|$))/.test(property.trim())), 'outline must not be transitioned');
         if (forcedColors === 'active') {
             assert.equal(before.appearance, 'auto', 'system-native chevron restored');
             assert.equal(before.arrow, 'none', 'custom arrow does not obscure native one');
@@ -123,7 +141,18 @@ async function measure(browser, surface, width, theme, forcedColors) {
             assert.equal(before.scheme, theme, 'native option palette follows active theme');
             assert(contrast(focus.outline, before.background) >= 3, 'focus stroke contrast');
         }
-        if (surface.name !== 'catalog') {
+        if(surface.name==='catalog-model'){
+            approvedModel=await select.evaluate(el=>el.options[1].value);assert(approvedModel);
+            await Promise.all([page.waitForResponse(r=>r.url().includes('/api/products.php?')&&r.status()===200),page.keyboard.press('ArrowDown')]);
+            await page.waitForFunction(value=>document.getElementById('modelFilter')?.value===value&&document.activeElement===document.getElementById('modelFilter'),approvedModel);
+            const after=await select.evaluate(el=>{const style=getComputedStyle(el),b=el.getBoundingClientRect();return {value:el.value,tag:el.tagName,arrow:style.backgroundImage,appearance:style.appearance,scheme:style.colorScheme,focusVisible:el.matches(':focus-visible'),outline:style.outlineColor,outlineWidth:style.outlineWidth,transition:style.transitionProperty,viewport:innerWidth,scroll:document.documentElement.scrollWidth,geometry:{left:b.left,right:b.right,height:b.height}};});
+            assert.equal(modelRequests.length,1,'one actual read-only AJAX selection');
+            assert.equal(after.tag,'SELECT');assert.equal(after.value,approvedModel);assert.equal(after.arrow,before.arrow);
+            assert.equal(after.appearance,before.appearance);assert.equal(after.scheme,before.scheme);assert.equal(after.focusVisible,true);
+            assert(parseFloat(after.outlineWidth)>=2, 'immediately visible restored keyboard outline');assert(after.transition.split(',').every(property=>!/^(all|outline(?:-|$))/.test(property.trim())));if(forcedColors==='none')assert(contrast(after.outline,before.background)>=3,'immediate restored outline contrast');assert.equal(after.scroll,after.viewport);assert(after.geometry.left>=0&&after.geometry.right<=after.viewport+1&&after.geometry.height>=24);
+            row.ajaxSelection=after;row.modelRequests=modelRequests;
+        }
+        if (surface.kind !== 'filter') {
             assert.equal(before.required, true, 'state remains required');
             assert.equal(before.missingValue, true, 'placeholder remains invalid');
             assert.equal(row.changedValue, 'AL', 'actual first state via native ArrowDown');
@@ -136,17 +165,19 @@ async function measure(browser, surface, width, theme, forcedColors) {
 }
 
 (async () => {
-    const browser = await chromium.launch({headless: true});
+    const browser = await chromium.launch({headless: true,...(process.env.FAS_FIXTURE_CHROMIUM ? {executablePath:process.env.FAS_FIXTURE_CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']} : {})});
     const rows = [], failures = [];
     try {
         for (const width of [320, 1440]) {
             for (const theme of ['light', 'dark']) {
                 for (const forcedColors of ['none', 'active']) {
                     for (const surface of surfaces) {
-                        try {
-                            rows.push(await measure(browser, surface, width, theme, forcedColors));
-                        } catch (error) {
-                            failures.push({surface: surface.name, width, theme, forcedColors, error: error.message});
+                        for (const reducedMotion of surface.name === 'catalog-model' ? ['reduce', 'no-preference'] : ['reduce']) {
+                            try {
+                                rows.push(await measure(browser, surface, width, theme, forcedColors, reducedMotion));
+                            } catch (error) {
+                                failures.push({surface: surface.name, width, theme, forcedColors, reducedMotion, error: error.message});
+                            }
                         }
                     }
                 }
@@ -155,7 +186,7 @@ async function measure(browser, surface, width, theme, forcedColors) {
     } finally {
         await browser.close();
     }
-    const passed = failures.length === 0 && rows.length === 32;
+    const passed = failures.length === 0 && rows.length === 48;
     fs.writeFileSync(path.join(output, 'select-contrast.json'), JSON.stringify({
         passed, scope: 'Actual synthetic storefront; checkout JavaScript disabled; no provider requests or form submissions',
         rows, failures,
