@@ -30,6 +30,62 @@ Exit codes: `0` means these error checks passed (review warnings may remain),
 or parsed as RSS. This is not a complete Merchant specification validator.
 The report always marks Merchant Center status as `not_checked`.
 
+
+## Optional saved landing-page parity
+
+Separately capture authorized, public product HTML and the corresponding feed
+at a documented comparable time; this checker never performs those requests.
+Store the snapshot bundle outside the repository and public web root. Build a
+local JSON manifest from **reviewed** Merchant stable offer IDs and exact
+canonical landing URLs, not the source SKU, title, numeric product ID guessed
+from row order, or a provider response that maps ambiguously. Example:
+
+```json
+{
+  "version": 1,
+  "snapshots": [
+    {"id": "FAS-P6331", "url": "https://flipandstrip.com/product/6331/example", "status": 200, "html_file": "page-6331.html"},
+    {"id": "UNAVAILABLE-EXAMPLE", "url": "https://flipandstrip.com/product/5/example", "status": 404, "html_file": null}
+  ]
+}
+```
+
+Use real verified URLs and IDs when assembling the manifest; the example
+slugs are illustrative, not actual mapping evidence. HTML files must be
+ordinary local `.html`/`.htm` files below the manifest directory, not symlinks
+or traversals. Missing, non-200, malformed, duplicate, one-to-many or
+canonical-inconsistent evidence is reported separately; no page is fetched
+and no ID is reminted. A snapshot with no feed item is counted as unmatched,
+not proof of hidden inventory or another specific cause.
+
+```sh
+python3 scripts/check-merchant-feed.py /path/to/feed.xml --page-snapshots /path/to/manifest.json
+```
+
+The additional `page_parity` object compares exactly one public Product with
+one Offer and an exact canonical and offer URL. It checks effective sale vs
+regular price (strict decimal, no binary rounding), currency, normalized
+availability and item condition, plus the displayed full-size primary photo
+as corroborated by Open Graph and Product schema photo evidence. It records
+per-field `match`, `mismatch`, or `not_checked`, and distinguishes ambiguous
+identity from incomplete evidence. No-photo placeholders, invalid price or
+multiple offers do not constitute positive parity. Different known
+conditions (including a page `DamagedCondition` vs feed `used`) remain visible
+for review; no automatic source or business-policy correction is inferred.
+The report intentionally omits snapshot HTML, filesystem paths, image URLs
+and unrelated personal data; only stable feed IDs, statuses and field results
+are emitted by the new section. Existing feed lint output remains unchanged.
+
+When this optional comparison is requested, exit `0` means all observed feed
+items have complete matching page evidence, `1` means existing lint errors or
+a verified field mismatch (even if other evidence is incomplete), `2` means
+unreadable/invalid input or manifest, and `3` means incomplete or ambiguous
+parity without a verified mismatch. Unknown evidence does not count as
+matching. The report still does not establish Google account approval,
+processing, warnings, or actual current deployment. Compare the appropriate
+saved dates and review legitimate intentional feed substitutions before any
+separate authorized editing. Never upload the report publicly.
+
 ## Complete identifiers only
 
 `ProductCondition::merchantMpn()` omits an MPN that exceeds Google's

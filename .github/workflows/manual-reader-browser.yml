@@ -72,6 +72,9 @@ jobs:
             /tests/catalog-price-http-test.py
             /src/utils/MerchantFeedBuilder.php
             /tests/merchant-feed-price-test.php
+            /scripts/check-merchant-feed.py
+            /docs/merchant-feed-validation.md
+            /tests/merchant-feed-page-parity-http-test.py
             /docs/showcase-reward-pricing-preflight.md
             /tests/showcase-reward-eligibility-preflight-test.php
             /src/payments/ApplePayFactory.php
