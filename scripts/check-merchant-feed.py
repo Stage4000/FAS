@@ -127,12 +127,68 @@ def schema_value(value,allowed):
     return None
 
 
+# The public FAS product template uses one overview section and a simple
+# primary price span. This is server-rendered text evidence, not computed style.
+HTML_VOID={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
+PRIMARY_NUMERIC={'product-price','display-4','fw-bold','text-danger'}
+PRIMARY_UNAVAILABLE={'product-price','h2','fw-bold'}
+
+
+def primary_amount(text):
+    if not isinstance(text,str) or not re.fullmatch(r'\$(?:0|[1-9][0-9]{0,2}(?:,[0-9]{3}){0,3})\.[0-9]{2}',text):
+        return None
+    return decimal_amount(text[1:].replace(',',''))
+
+
+def hidden_markup(tag,attrs,classes):
+    # Only explicit semantic hiding or strike markup, presentational
+    # classes and common inline declarations; no claim about resolved CSS.
+    return (tag in ('script','style','template','noscript','s','del','strike') or 'hidden' in attrs or
+            (attrs.get('aria-hidden') or '').lower()=='true' or
+            bool({'visually-hidden','sr-only','invisible','text-decoration-line-through','line-through'} & classes) or
+            any(re.fullmatch(r'd(?:-[a-z]+)?-none',x) for x in classes) or
+            bool(re.search(r'(?:display\s*:\s*none|visibility\s*:\s*hidden|content-visibility\s*:\s*hidden|text-decoration(?:-line)?\s*:\s*[^;]*\bline-through\b)',attrs.get('style') or '',re.I)))
+
+
 class PageEvidence(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.canonicals=[];self.hero_links=[];self.og_images=[];self.scripts=[];self.current=None
+        self.primary_chain=[];self.primary_overviews=0;self.primary_valid_overviews=0;self.primary_prices=[];self.primary_capture=None
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
+        classes=set((a.get('class') or '').split())
+        explicit_hidden=hidden_markup(tag,a,classes)
+        parent_blocked=self.primary_chain[-1][1] if self.primary_chain else False
+        parent_overview=self.primary_chain[-1][2] if self.primary_chain else False
+        # Duplicate ancestor attributes have ambiguous source meaning (HTML
+        # normally favors the first, whereas dict() retains the last).
+        # Refuse primary evidence under such ancestry without changing
+        # separately collected canonical, image or structured Offer fields.
+        blocked=explicit_hidden or parent_blocked or len(a)!=len(attrs)
+        if self.primary_capture is not None:
+            # Primary source uses plain text only; nested markup is not a
+            # substitute for the authoritative span.
+            self.primary_capture['valid']=False
+        is_overview='product-overview' in classes
+        if is_overview:self.primary_overviews+=1
+        exact_overview=(tag=='section' and classes=={'product-overview'} and
+                        len(a)==len(attrs) and set(a)=={'class','aria-label'} and
+                        a.get('aria-label')=='Product overview' and not blocked)
+        if exact_overview:self.primary_valid_overviews+=1
+        if 'product-price' in classes and parent_overview:
+            self.primary_prices.append(None)
+            if self.primary_capture is None:
+                # Require exactly the current plain FAS span in the exact
+                # overview. Related/crossed-out prices cannot stand in for it.
+                valid=(tag=='span' and classes in (PRIMARY_NUMERIC,PRIMARY_UNAVAILABLE)
+                       and set(a)=={'class'} and len(a)==len(attrs) and not blocked)
+                if valid:
+                    self.primary_capture={'index':len(self.primary_prices)-1,'tag':tag,
+                                          'classes':classes,'valid':True,'text':[]}
+        if tag not in HTML_VOID:
+            if len(self.primary_chain)>=256:raise ValueError('HTML nesting exceeds evidence boundary.')
+            self.primary_chain.append((tag,blocked,exact_overview or parent_overview))
         if tag in ('link','script','meta','a') and len(a)!=len(attrs):raise ValueError('Ambiguous structured attribute.')
         if tag=='link' and 'canonical' in (a.get('rel') or '').lower().split():
             self.canonicals.append(a.get('href'))
@@ -143,9 +199,42 @@ class PageEvidence(HTMLParser):
             self.current=[]
     def handle_data(self,data):
         if self.current is not None:self.current.append(data)
+        if self.primary_capture is not None:self.primary_capture['text'].append(data)
+    def handle_comment(self,data):
+        if self.primary_capture is not None:self.primary_capture['valid']=False
     def handle_endtag(self,tag):
+        if self.primary_capture is not None:
+            capture=self.primary_capture
+            if tag==capture['tag']:
+                if capture['valid']:
+                    text=''.join(capture['text']).strip()
+                    self.primary_prices[capture['index']]=(capture['classes'],text)
+                self.primary_capture=None
+            else:capture['valid']=False
+        # End tags may implicitly close earlier HTML elements. Only ancestry
+        # explicitly present in the source is accepted, never DOM reconstruction.
+        for index in range(len(self.primary_chain)-1,-1,-1):
+            if self.primary_chain[index][0]==tag:
+                del self.primary_chain[index:]
+                break
         if tag=='script' and self.current is not None:
             self.scripts.append(''.join(self.current));self.current=None
+    def primary_price(self):
+        if self.primary_overviews>1 or len(self.primary_prices)>1:
+            return None,'ambiguous'
+        if self.primary_overviews==0:return None,'missing'
+        if self.primary_valid_overviews!=1 or any(frame[2] for frame in self.primary_chain):
+            return None,'invalid'
+        if not self.primary_prices:return None,'missing'
+        candidate=self.primary_prices[0]
+        if candidate is None or self.primary_capture is not None:
+            return None,'invalid'
+        classes,text=candidate
+        if classes==PRIMARY_UNAVAILABLE and text=='Price unavailable':
+            return None,'unavailable'
+        amount=primary_amount(text) if classes==PRIMARY_NUMERIC else None
+        return (amount,'verified') if amount is not None else (None,'invalid')
+
     def products(self):
         if self.current is not None:raise ValueError('Incomplete structured data.')
         nodes=[]
@@ -232,6 +321,12 @@ def inspect_page_parity(content,snapshots,snapshot_root):
             if regular is None or sale is None or sale_currency!=currency or sale>=regular:amount=None;currency=None
             else:amount=sale
         page_amount=decimal_amount(offer.get('price'));page_currency=offer.get('priceCurrency')
+        primary,primary_state=page.primary_price()
+        # The current storefront dollar text is comparable to the known USD
+        # offer only. The separate existing structured currency field stays.
+        if primary_state=='verified' and currency!='USD':
+            primary=None;primary_state='currency_not_comparable'
+        result['primary_price_evidence']=primary_state
         if not isinstance(page_currency,str) or not re.fullmatch(r'[A-Z]{3}',page_currency):page_currency=None
         # Full-size displayed lead is the authoritative FAS page selection, not
         # gallery array order or a resized thumbnail. Require corroboration by
@@ -249,13 +344,14 @@ def inspect_page_parity(content,snapshots,snapshot_root):
         pairs={'effective_price':(amount,page_amount),'currency':(currency,page_currency),
             'availability':(AVAILABILITY.get(field(item,'availability')),schema_value(offer.get('availability'),AVAILABILITY)),
             'condition':(CONDITION.get(field(item,'condition')),schema_value(offer.get('itemCondition'),PAGE_CONDITION)),
-            'lead_image':(expected_image if https_url(expected_image) else None,page_image if https_url(page_image) else None)}
+            'lead_image':(expected_image if https_url(expected_image) else None,page_image if https_url(page_image) else None),
+            'primary_price_text':(amount,primary)}
         # Do not include HTML, evidence paths, titles, customer data or raw image URLs in the parity report.
         for key,(expected,actual) in pairs.items():
             result['fields'][key]='not_checked' if expected is None or actual is None else 'match' if expected==actual else 'mismatch'
         if 'mismatch' in result['fields'].values():result.update(status='mismatch',reason='verified_field_difference')
         elif 'not_checked' in result['fields'].values():result['reason']='field_evidence_missing_or_invalid'
-        else:result.update(status='match',reason='all_five_fields_verified')
+        else:result.update(status='match',reason='all_six_fields_verified')
     counts=Counter(row['status'] for row in outcomes)
     unmatched=sum(row['id'] not in ids for row in snapshots)
     return {'status':'complete' if items and counts['match']+counts['mismatch']==len(items) and not unmatched and all('not_checked' not in row['fields'].values() for row in outcomes) else 'incomplete',

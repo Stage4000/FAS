@@ -72,6 +72,7 @@ with tempfile.TemporaryDirectory(prefix='fas-merchant-page-parity-') as state:
             check(by_id['FAS-P6331'].findtext(G+'sale_price')=='75.00 USD' and by_id['FAS-P6333'].findtext(G+'sale_price') is None and by_id['FAS-P6333'].findtext(G+'price')=='65.99 USD','Actual sale vs override semantics exercised')
             check(by_id['SOLD-11'].findtext(G+'availability')=='out_of_stock','Sold visible item retained, not treated as hidden')
             selected=next(x for x in manifest if x['id']=='FAS-P6331');file=snap/selected['html_file'];raw=originals['FAS-P6331'].decode()
+            baseline=row('FAS-P6331',r)
             def mutate_schema(body,operation):
                 pattern=r'<script type="application/ld\+json">(.*?)</script>'
                 def replace(m):
@@ -80,6 +81,50 @@ with tempfile.TemporaryDirectory(prefix='fas-merchant-page-parity-') as state:
                         if item.get('@type')=='Product':operation(item)
                     return '<script type="application/ld+json">'+json.dumps(val)+'</script>'
                 return re.sub(pattern,replace,body,flags=re.S)
+            primary='<span class="product-price display-4 fw-bold text-danger">$75.00</span>'
+            check(raw.count(primary)==1,'Actual source has one exact current primary price markup')
+            for identity in ['FAS-P6331','FAS-P6333','SOLD-11']:
+                check(row(identity,r)['fields']['primary_price_text']=='match' and row(identity,r)['primary_price_evidence']=='verified','Actual primary price text matches sale/override/regular sold RSS '+identity)
+            file.write_text(raw.replace(primary,primary.replace('$75.00','$83.00')))
+            changed=row('FAS-P6331');original_fields={k:v for k,v in changed['fields'].items() if k!='primary_price_text'}
+            check(changed['status']=='mismatch' and changed['fields']['primary_price_text']=='mismatch' and set(original_fields.values())=={'match'},'Only actual primary displayed amount differs while all original five fields match')
+            check('$83.00' not in json.dumps(changed),'Raw primary price text is not emitted in parity evidence')
+            # Existing strike-through price and unrelated card text are never
+            # interpreted as the primary price.
+            crossed='<small class="text-muted text-decoration-line-through ms-2 fs-5">$100.00</small>'
+            check(raw.count(crossed)==1,'Actual sale renders separate original struck-through price')
+            file.write_text(raw.replace(crossed,crossed.replace('$100.00','$94.00'))+'<div>'+primary.replace('$75.00','$7.00')+'</div>')
+            check(row('FAS-P6331')['fields']['primary_price_text']=='match','Crossed-out and related prices cannot override exact overview')
+            file.write_text(raw.replace(primary,''))
+            changed=row('FAS-P6331');check(changed['status']=='not_checked' and changed['primary_price_evidence']=='missing' and changed['fields']['primary_price_text']=='not_checked','Missing primary text distinct from a real mismatch even with crossed-out price')
+            file.write_text(raw.replace(primary,primary+primary))
+            changed=row('FAS-P6331');check(changed['status']=='not_checked' and changed['primary_price_evidence']=='ambiguous','Duplicate primary spans are ambiguous')
+            file.write_text(raw.replace('</body>','<section class="product-overview" aria-label="Product overview">'+primary+'</section></body>'))
+            check(row('FAS-P6331')['primary_price_evidence']=='ambiguous','Duplicate overview never selects an arbitrary winner')
+            for replacement in [primary.replace('<span ','<span hidden '),'<div hidden>'+primary+'</div>',
+                    '<template>'+primary+'</template>',primary.replace('<span ','<span class="product-price" '),
+                    '<s>'+primary+'</s>','<del>'+primary+'</del>','<strike>'+primary+'</strike>',
+                    '<div class="line-through">'+primary+'</div>',
+                    '<div style="text-decoration:line-through">'+primary+'</div>',
+                    '<div style="text-decoration-line:underline line-through !important">'+primary+'</div>',
+                    '<div style="display:none" style="display:block">'+primary+'</div>',
+                    '<div aria-hidden="true" aria-hidden="false">'+primary+'</div>',
+                    '<div class="d-none" class="plain">'+primary+'</div>',
+                    primary.replace('$75.00','<b>$75.00</b>'),primary.replace('$75.00','$7,5.00'),
+                    primary.replace('$75.00','$75.001'),primary.replace('$75.00','$0.00'),
+                    primary.replace('fw-bold','fw-bold visually-hidden'),primary.replace('span','small')]:
+                file.write_text(raw.replace(primary,replacement))
+                changed=row('FAS-P6331');check(changed['status']=='not_checked' and changed['fields']['primary_price_text']=='not_checked' and changed['primary_price_evidence']=='invalid','Malformed, explicitly hidden, struck-through or ambiguous ancestry is not comparable')
+                check({k:v for k,v in changed['fields'].items() if k!='primary_price_text'}=={k:v for k,v in baseline['fields'].items() if k!='primary_price_text'},'Primary-only adverse markup preserves other evidence fields')
+            file.write_text(raw.replace(primary,'<span class="product-price h2 fw-bold">Price unavailable</span>'))
+            check(row('FAS-P6331')['primary_price_evidence']=='unavailable' and row('FAS-P6331')['fields']['primary_price_text']=='not_checked','Explicit unavailable primary price not guessed')
+            changed_xml=ET.fromstring(feed);changed_offer=next(x for x in changed_xml.findall('./channel/item') if x.findtext(G+'id')==selected['id'])
+            for key in ('price','sale_price'):changed_offer.find(G+key).text=changed_offer.findtext(G+key).replace('USD','EUR')
+            file.write_text(mutate_schema(raw,lambda p:p['offers'].__setitem__('priceCurrency','EUR')))
+            changed=row('FAS-P6331',report(xml=ET.tostring(changed_xml)))
+            check(changed['fields']['currency']=='match' and changed['fields']['primary_price_text']=='not_checked' and changed['primary_price_evidence']=='currency_not_comparable','Dollar primary text compared only to known USD feed, separate structured currency unchanged')
+            check(checker.primary_amount('$1,234.56')==checker.Decimal('1234.56') and checker.primary_amount('$12,34.56') is None and checker.primary_amount('$1234.56') is None,'Strict exact formatted grouped dollars, no rounding or locale guessing')
+            file.write_bytes(originals['FAS-P6331'])
             for key,value,field in [('price','100.00','effective_price'),('priceCurrency','EUR','currency'),('availability','https://schema.org/OutOfStock','availability'),('itemCondition','https://schema.org/NewCondition','condition')]:
                 file.write_text(mutate_schema(raw,lambda p:p['offers'].__setitem__(key,value)))
                 check(row('FAS-P6331')['fields'][field]=='mismatch','Actual saved page negative '+field)
