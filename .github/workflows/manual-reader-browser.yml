@@ -79,6 +79,12 @@ jobs:
             /tests/merchant-feed-page-parity-http-test.py
             /docs/showcase-reward-pricing-preflight.md
             /tests/showcase-reward-eligibility-preflight-test.php
+            /src/showcase/ShowcaseRewardPricing.php
+            /src/showcase/ShowcaseRewardVerification.php
+            /src/showcase/ShowcaseRewardVerificationMessage.php
+            /tests/showcase-reward-verification-test.php
+            /tests/showcase-reward-verification-guard-test.py
+            /docs/showcase-reward-verification-preflight.md
             /src/payments/ApplePayFactory.php
             /tests/wallet-override-price-http-test.py
             /admin/error-monitor.php

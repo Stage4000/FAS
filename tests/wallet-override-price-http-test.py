@@ -143,7 +143,8 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
                           wallet+' '+name+' no provider or order on rejected total')
         # Source-only reward acceptance preflight: a generic 5% coupon is
         # intentionally applied to the full $25 subtotal ($10 regular, $15 sale).
-        # The owner-approved future reward's $0.50 is distinct from $1.25.
+        # The approved 5% future reward also uses the effective full subtotal,
+        # but the generic coupon is not a verified reward entitlement.
         flag=site/'site-sale';flag.unlink(missing_ok=True)
         preview=request('/api/validate-coupon.php',{'code':'GENERIC5','subtotal':25},
                         {'Content-Type':'application/json'})
@@ -171,11 +172,39 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
             reward=dict(data,attempt_id=f'{seq+1000:032x}',expected_total='29.50')
             before=len(calls());reply=request('/api/'+wallet+'.php',reward,auth)
             check(reply[0]==409 and reply[1].get('code')=='total_changed',
-                  wallet+' submitting regular-only total cannot turn generic coupon into reward')
+                  wallet+' submitting an incorrect sale-excluding total is rejected')
             with sqlite3.connect(dbfile) as db:
                 check(len(calls())==before and db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count
                       and db.execute("SELECT times_used FROM coupons WHERE code='GENERIC5'").fetchone()[0]==0,
                       wallet+' rejected amount has no provider call, order, redemption or capture')
+        # Actual site-wide sale is priced before the generic coupon; the
+        # approved separate reward's dormant pricing scope is the same effective
+        # subtotal, but no actual reward code is issued or used in this fixture.
+        flag.write_text('active')
+        for wallet in ['applepay','googlepay']:
+            seq+=1
+            status,seed,headers=request('/seed.php?id=2&mixed=1')
+            check(status==200,wallet+' sitewide plus individual synthetic quote')
+            auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
+            data={'action':'create','attempt_id':f'{seq:032x}',
+                  'items':[{'product_id':'2','quantity':1},{'product_id':'4','quantity':1}],
+                  'email':'test@example.invalid','first_name':'Test','last_name':'Buyer',
+                  'address':{'address1':'100 Test Road','address2':'','city':'Test City','state':'CA','zip':'90001','country':'US'},
+                  'shipping_quote':'c'*32,'shipping_index':0,'coupon_code':'GENERIC5','expected_total':'26.85'}
+            before=len(calls());reply=request('/api/'+wallet+'.php',data,auth)
+            check(reply[0]==200 and reply[1].get('state')=='created' and reply[1].get('amount')=='26.85',
+                  wallet+' own 20% sale and lower individual $15 effective pricing receives whole 5% generic calculation')
+            with sqlite3.connect(dbfile) as db:
+                count=db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]
+                row=db.execute('SELECT subtotal,discount_amount,shipping_cost,total_amount FROM orders ORDER BY id DESC LIMIT 1').fetchone()
+                check(row==(23,1.15,5,26.85),wallet+' effective merchandise only; shipping unchanged')
+            stale=dict(data,attempt_id=f'{seq+1000:032x}',expected_total='28.75')
+            response=request('/api/'+wallet+'.php',stale,auth)
+            check(response[0]==409 and response[1].get('code')=='total_changed',wallet+' stale pre-sitewide quote rejected')
+            with sqlite3.connect(dbfile) as db:
+                check(len(calls())==before+1 and db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count,
+                      wallet+' rejected stale quote no extra mock order/provider')
+        flag.unlink(missing_ok=True)
         # Invalid explicit stored price cannot start a payment or create an
         # order using the stale base/individual-sale value, in any transport.
         flag.unlink(missing_ok=True)
