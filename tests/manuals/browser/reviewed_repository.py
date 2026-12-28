@@ -430,7 +430,7 @@ CHECKOUT_PARITY = {
     'tests/inventory-alert-message-test.php': (None, '9610a38f7f3186e7646e24d3c1be8631f139a552'),
     'tests/inventory-alert-request-form-test.php': (None, '6b9cf7f01409bcd226e4185a0cdb7af4568f77e7'),
     'tests/inventory-alert-runtime-http-test.py': (None, '1c71ede794763f65221b5fa2c427f706912386a4'),
-    'tests/inventory-alert-storefront-http-test.py': (None, '14d027d8960a9aebffd2848b04cd73db93202419'),
+    'tests/inventory-alert-storefront-http-test.py': (None, '37820148473fb690c8f2d737e255e3468d736ab6'),
     'tests/inventory-alert-worker-test.php': (None, '830f8c19d6aa840532ec178d618eb3b2910297fe'),
     'tests/keyboard-browser/inventory-alert-landing-browser.cjs': (None, '649d0694efaec4c06ba4e09815090eb8b2545819'),
     'tests/keyboard-browser/inventory-alert-request-browser.cjs': (None, 'f0dc404ed085d3486f6085b4283d27ca1cb76a76'),

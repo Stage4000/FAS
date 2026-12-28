@@ -5,7 +5,8 @@ ROOT=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='fas-inventory-alert-storefront-') as tmp:
     base=Path(tmp);site=base/'site';site.mkdir();mode=base/'mode';mode.write_text('off');private=base/'operator.php'
     private.write_text('<?php file_put_contents(__DIR__."/unexpected-load", "loaded"); throw new RuntimeException("A GET must never load this bootstrap");')
-    for folder in ['src','includes','public','api','scripts']:
+    # The keyboard sparse checkout has only the runtime entry/API and presentation paths.
+    for folder in ['src','includes','public','api']:
         shutil.copytree(ROOT/folder,site/folder,ignore=shutil.ignore_patterns('config.php','config.local.php','config.production.php','uploads','*.log','*.db','*.sqlite'))
     for name in ['products.php']:
         shutil.copy2(ROOT/name,site/name)
