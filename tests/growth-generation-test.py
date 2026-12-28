@@ -2,7 +2,7 @@
 from pathlib import Path
 import os, shutil, subprocess, tempfile
 ROOT = Path(__file__).resolve().parents[1]
-FILES = ['src/marketing/Growth.php', 'src/security/SecurityStore.php', 'src/security/ClientIp.php', 'tests/fixtures/applepay-schema.sql']
+FILES = ['includes/sale-helper.php', 'src/utils/Timezone.php', 'src/marketing/Growth.php', 'src/security/SecurityStore.php', 'src/security/ClientIp.php', 'tests/fixtures/applepay-schema.sql']
 with tempfile.TemporaryDirectory(prefix='fas-growth-generation-') as directory:
     root = Path(directory)
     for name in FILES:

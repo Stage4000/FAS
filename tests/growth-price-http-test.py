@@ -130,3 +130,82 @@ with tempfile.TemporaryDirectory(prefix='fas-growth-price-') as fixture:
             print(f'PASS {checks} actual saved-cart HTTP pricing assertions; no mail/worker/payment/provider.')
         finally:
             server.terminate();server.wait(timeout=10)
+
+    # Unlike the HTTP path above, exercise the no-presenter class entry used
+    # when callers don't inject storefront merchandising. A distinct process
+    # reads only this isolated active sale configuration, never real config.
+    config_path.write_text(config.replace("'enabled'   => false","'enabled'   => true").replace("'value'     => 0,","'value'     => 25,"))
+    fallback=r"""
+require $argv[1].'/src/marketing/Growth.php';
+use FAS\Marketing\Growth;
+function fallbackCheck($condition,$message) {
+    if (!$condition) throw new RuntimeException($message);
+}
+function pricingRows(array $items): array {
+    return array_map(static fn($p)=>[$p['id'],(int)round($p['price']*100),$p['quantity']],$items);
+}
+$db=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$db->exec('CREATE TABLE products(id INTEGER PRIMARY KEY,name TEXT,sku TEXT,price REAL,sale_price REAL,website_override_cents,quantity INTEGER,is_active INTEGER,show_on_website INTEGER);
+    CREATE TABLE orders(id INTEGER PRIMARY KEY,customer_email TEXT,payment_status TEXT,updated_at TEXT)');
+$insert=$db->prepare('INSERT INTO products VALUES(?,?,?,?,?,?,?,?,?)');
+foreach ([
+    [1,'Override part','S1',100,85,10999,3,1,1],
+    [2,'Sitewide part','S2',100,80,null,5,1,1],
+    [3,'Individual part','S3',100,65,null,2,1,1],
+    [4,'Bad-price part','S4',100,null,null,8,1,1],
+    [5,'Hidden part','S5',100,null,null,5,1,0],
+    [6,'Inactive part','S6',100,null,null,5,0,1],
+    [7,'Sold part','S7',100,null,null,0,1,1]
+] as $row) $insert->execute($row);
+// Use the same public class save/restore and message entry points, with a
+// synthetic owner and private in-memory database.
+$growth=new Growth(new PDO('sqlite::memory:'),$db,['url'=>'https://fixture.invalid'],static fn()=>1800000000);
+$items=array_map(static fn($id)=>['id'=>$id,'quantity'=>4,'price'=>0.01,'website_override_cents'=>1,'sale_price'=>0.01],range(1,7));
+$owner=str_repeat('o',64);
+$growth->saveCart($owner,'fallback@example.invalid',$items,true);
+$cart=$growth->run('SELECT * FROM growth_carts')->fetch();
+$saved=json_decode($cart['items'],true);
+fallbackCheck($saved===[['id'=>1,'quantity'=>3],['id'=>2,'quantity'=>4],['id'=>3,'quantity'=>2],['id'=>4,'quantity'=>4]],'Fallback must retain only authoritative IDs and stock-capped quantities');
+$token=json_decode($cart['links'],true)['restore'];
+$expected=[[1,10999,3],[2,7500,4],[3,6500,2],[4,7500,4]];
+$priced=pricingRows($growth->restore($token));
+fallbackCheck($priced===$expected,'No presenter saved-cart pricing must use website override and effective sitewide/individual prices; got '.json_encode($priced));
+$queued=$growth->run('SELECT kind,status,sent_at FROM growth_messages ORDER BY id')->fetchAll();
+foreach (['invalid-price-must-not-escape',0,-1,100000000,'1.5','001'] as $bad) {
+    $db->prepare('UPDATE products SET website_override_cents=? WHERE id=4')->execute([$bad]);
+    // The raw shared helper retains its original throwing behavior; the cart
+    // marks only this item unavailable, never falls back to stale or zero price.
+    try {
+        getProductEffectivePrice($db->query('SELECT * FROM products WHERE id=4')->fetch(PDO::FETCH_ASSOC));
+        throw new LogicException('Invalid override was accepted by the shared helper');
+    } catch (RuntimeException $error) {
+        fallbackCheck($error->getMessage()==='Invalid website override.','Unexpected shared helper failure');
+    }
+    $restored=$growth->restore($token);
+    fallbackCheck(pricingRows($restored)===array_slice($expected,0,3),'Malformed override must omit only the unavailable row');
+    fallbackCheck(!str_contains(json_encode($restored,JSON_THROW_ON_ERROR),'invalid-price-must-not-escape'),'Raw invalid override escaped');
+}
+try {
+    $growth->saveCart($owner,'fallback@example.invalid',[['id'=>4,'quantity'=>1,'price'=>0.01]],true);
+    throw new LogicException('All-invalid cart was saved');
+} catch (InvalidArgumentException $expectedException) {}
+fallbackCheck($growth->run('SELECT items FROM growth_carts')->fetchColumn()===$cart['items'],'All-invalid save modified the saved cart');
+$message=$growth->message($growth->run("SELECT * FROM growth_messages WHERE kind='cart_link'")->fetch());
+fallbackCheck(str_contains($message['body'],"3 × Override part\n4 × Sitewide part\n2 × Individual part\n")&&!str_contains($message['body'],'Bad-price part'),'Saved-cart message must keep current stock and omit unavailable rows');
+fallbackCheck($growth->run('SELECT kind,status,sent_at FROM growth_messages ORDER BY id')->fetchAll()===$queued,'Catalog/restore/build message changed the mail queue');
+fallbackCheck((int)$db->query('SELECT COUNT(*) FROM orders')->fetchColumn()===0,'Catalog update created an order');
+// Preserve the newer presenter null contract and its trusted enrichment.
+$presenterCalls=[];
+$presented=new Growth(new PDO('sqlite::memory:'),$db,['url'=>'https://fixture.invalid'],static fn()=>1800000000,
+    static function($p)use(&$presenterCalls) {
+        $presenterCalls[]=(int)$p['id'];
+        if ((int)$p['id']===2) return null;
+        return ['price'=>321.05,'image'=>'/gallery/presented.jpg'];
+    });
+$result=$presented->catalog([['id'=>1,'quantity'=>9],['id'=>2,'quantity'=>1],['id'=>4,'quantity'=>1]]);
+fallbackCheck($presenterCalls===[1,2] && pricingRows($result)===[[1,32105,3]] && $result[0]['image']==='/gallery/presented.jpg','Existing storefront presenter null/enrichment contract changed');
+echo "PASS no-presenter saved-cart restore, six malformed override cases, message/queue and presenter contract\n";
+"""
+    subprocess.run(['php','-d','open_basedir='+str(BASE),'-d','allow_url_fopen=0',
+        '-d','disable_functions=mail,curl_exec,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,exec,system,passthru,proc_open,popen',
+        '-r',fallback,str(SITE)],env=env,check=True)
