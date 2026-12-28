@@ -66,15 +66,33 @@ The additional `page_parity` object compares exactly one public Product with
 one Offer and an exact canonical and offer URL. It checks effective sale vs
 regular price (strict decimal, no binary rounding), currency, normalized
 availability and item condition, plus the displayed full-size primary photo
-as corroborated by Open Graph and Product schema photo evidence. It records
-per-field `match`, `mismatch`, or `not_checked`, and distinguishes ambiguous
-identity from incomplete evidence. No-photo placeholders, invalid price or
-multiple offers do not constitute positive parity. Different known
+as corroborated by Open Graph and Product schema photo evidence. A sixth
+field, `primary_price_text`, compares the feed's effective **USD** price with
+the separately parsed server-rendered primary amount in the one exact FAS
+product-overview section. It requires one current plain-text price span,
+strictly grouped US-dollar cents, and no nested, hidden or crossed-out
+primary markup, including semantic strike ancestors, explicit strike-through
+classes/inline styles, and duplicate-attribute ambiguity in its ancestry.
+The sale's struck-through original and prices in unrelated
+sections are not primary evidence. Missing or duplicate overview/span,
+malformed markup, explicit unavailable text and a non-USD feed are not
+guessed; `primary_price_evidence` identifies missing, ambiguous, invalid,
+unavailable or currency-not-comparable states. This text check is independent
+of the existing five fields, including structured Offer price and currency;
+a differing primary amount is reported even when all five match.
+
+It records per-field `match`, `mismatch`, or `not_checked`, and distinguishes
+ambiguous identity from incomplete evidence. This is a static saved HTML
+source check, not a browser computed-style or user-visible screenshot
+verification. Explicit hiding is rejected, but resolved stylesheet, viewport,
+dynamic rendering and actual current deployment remain separate acceptance
+checks. No-photo placeholders, invalid price or multiple offers do not
+constitute positive parity. Different known
 conditions (including a page `DamagedCondition` vs feed `used`) remain visible
 for review; no automatic source or business-policy correction is inferred.
-The report intentionally omits snapshot HTML, filesystem paths, image URLs
-and unrelated personal data; only stable feed IDs, statuses and field results
-are emitted by the new section. Existing feed lint output remains unchanged.
+The report intentionally omits snapshot HTML, filesystem paths, image URLs,
+raw displayed price text and unrelated personal data; only stable feed IDs,
+statuses and field results are emitted by the new section. Existing feed lint output remains unchanged.
 
 When this optional comparison is requested, exit `0` means all observed feed
 items have complete matching page evidence, `1` means existing lint errors or
