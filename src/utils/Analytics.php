@@ -2608,6 +2608,11 @@ private function getAbandonedCartSummary(string $since): array
     private function since(int $days): string
     {
         $days = max(1, min(365, $days));
+        if ($this->driver === 'sqlite') {
+            // UTC formatting alone does not make relative day arithmetic UTC.
+            // SQLite reports use rolling elapsed days, including across DST.
+            return (new \DateTimeImmutable('@' . time()))->modify('-' . $days . ' days')->format('Y-m-d H:i:s');
+        }
         return gmdate('Y-m-d H:i:s', strtotime('-' . $days . ' days'));
     }
 

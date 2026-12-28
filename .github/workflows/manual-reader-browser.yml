@@ -48,6 +48,7 @@ jobs:
             /src/utils/Analytics.php
             /tests/analytics-reporting-test.php
             /tests/checkout-friction-report-http-test.py
+            /tests/report-window-utc-test.php
             /tests/product-gallery-selection-test.php
             /src/utils/ProductListingImage.php
             /tests/merchant-feed-image-test.php

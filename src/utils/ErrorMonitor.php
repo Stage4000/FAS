@@ -205,10 +205,21 @@ class ErrorMonitor
         $this->record($area, $exception->getMessage(), $context);
     }
 
+    private function reportCutoff(int $days): string
+    {
+        if ($this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            // The SQLite created_at default is datetime('now') in UTC.
+            // Match the Analytics rolling elapsed-day cutoff, not site-local wall time.
+            return (new \DateTimeImmutable('@' . time()))->modify('-' . $days . ' days')->format('Y-m-d H:i:s');
+        }
+        // Preserve the existing convention for other databases.
+        return date('Y-m-d H:i:s', strtotime("-{$days} days"));
+    }
+
     public function getSummary(int $days = 30): array
     {
         $this->ensureTables();
-        $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+        $cutoff = $this->reportCutoff($days);
 
         return [
             'total' => $this->scalarPrepared('SELECT COUNT(*) FROM error_monitor_events WHERE created_at >= ?', [$cutoff]),
@@ -221,7 +232,7 @@ class ErrorMonitor
     public function getCountsByArea(int $days = 30): array
     {
         $this->ensureTables();
-        $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+        $cutoff = $this->reportCutoff($days);
         $stmt = $this->db->prepare("
             SELECT area, COUNT(*) AS total,
                 SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_total,
@@ -238,7 +249,7 @@ class ErrorMonitor
     public function getRecentEvents(int $days = 30, int $limit = 100, string $area = '', string $status = ''): array
     {
         $this->ensureTables();
-        $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+        $cutoff = $this->reportCutoff($days);
         $where = ['created_at >= ?'];
         $params = [$cutoff];
 
