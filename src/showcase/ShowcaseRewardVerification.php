@@ -3,12 +3,23 @@ declare(strict_types=1);
 
 namespace FAS\Showcase;
 
-/** Dormant private eligibility proof only. No coupon, transport, public route,
- * scheduler, marketing subscription or gallery action. Callers must protect
- * the existing private files and never expose/log the private intent. */
+/** Dormant private proof and allocation only. No active coupon, redemption,
+ * transport, public route, scheduler, marketing subscription or gallery action.
+ * Callers must protect the existing files and never expose/log private intents. */
 final class ShowcaseRewardVerification
 {
     private const PROOF_SECONDS = 86400;
+    private const REWARD_SECONDS = 2592000;
+    private const ISSUANCE_SCHEMA = "CREATE TABLE showcase_reward_issuances (
+        email_key TEXT PRIMARY KEY NOT NULL CHECK(length(email_key)=64) REFERENCES showcase_reward_verification_claims(email_key),
+        issuance_id TEXT UNIQUE NOT NULL CHECK(length(issuance_id)=32),
+        submission_id TEXT NOT NULL CHECK(length(submission_id)=32),
+        verified_at INTEGER NOT NULL CHECK(verified_at>0),
+        issued_at INTEGER NOT NULL CHECK(issued_at>=verified_at),
+        expires_at INTEGER NOT NULL CHECK(expires_at>issued_at),
+        max_redemptions INTEGER NOT NULL CHECK(max_redemptions>=1 AND max_redemptions<=1000000),
+        redemption_binding TEXT NOT NULL CHECK(redemption_binding IN ('verified_email','bearer')),
+        code_hash TEXT UNIQUE NOT NULL CHECK(length(code_hash)=64))";
     private const SCHEMA = [
         'showcase_reward_verification_config' => "CREATE TABLE showcase_reward_verification_config (
             id INTEGER PRIMARY KEY CHECK(id=1), key_check TEXT NOT NULL CHECK(length(key_check)=64))",
@@ -40,6 +51,21 @@ final class ShowcaseRewardVerification
                 $db->prepare('INSERT INTO main.showcase_reward_verification_config VALUES (1,?)')->execute([self::keyCheck($secret)]);
             }
             self::checkSchema($db,$secret);
+        });
+    }
+
+    /** Explicit operator-only additive private allocation store. No implicit
+     * provisioning by verification, quote, or issuance requests. */
+    public static function initializeRewardIssuance(ShowcaseRepository $source, \PDO $db, string $secret): void
+    {
+        self::checkSecret($secret);
+        $source->requireSeparateRewardStore($db);
+        self::transaction($db, static function () use ($db,$secret): void {
+            self::checkSchema($db,$secret);
+            if ($db->query("SELECT name FROM main.sqlite_master WHERE name='showcase_reward_issuances'")->fetchColumn()===false) {
+                $db->exec(preg_replace('/^CREATE TABLE /','CREATE TABLE main.',self::ISSUANCE_SCHEMA));
+            }
+            self::checkSchema($db,$secret,true);
         });
     }
 
@@ -129,6 +155,119 @@ final class ShowcaseRewardVerification
         });
     }
 
+    /** Private allocation only, not creation or activation of a coupon.
+     * The trusted operator must explicitly supply the unresolved redemption
+     * policy; no default cap, transferability, sender, or checkout binding. */
+    public function allocateReward(string $submissionId,string $retryKey,int $maxRedemptions,string $redemptionBinding): array
+    {
+        self::requireRewardPolicy($maxRedemptions,$redemptionBinding);
+        return $this->withVerifiedReward($submissionId,$retryKey,function(array $claim,array $contact,int $now) use ($maxRedemptions,$redemptionBinding):array {
+            $row=$this->issuance($claim);
+            $created=false;
+            if (!$row) {
+                if ($now>253402300799-self::REWARD_SECONDS) throw new \LogicException('Invalid reward issuance clock.');
+                $row=['email_key'=>$claim['email_key'],'issuance_id'=>bin2hex(random_bytes(16)),
+                    'submission_id'=>$claim['submission_id'],'verified_at'=>$claim['verified_at'],'issued_at'=>$now,
+                    'expires_at'=>$now+self::REWARD_SECONDS,'max_redemptions'=>$maxRedemptions,'redemption_binding'=>$redemptionBinding];
+                $row['code_hash']=hash('sha256',$this->rewardCode($row));
+                $this->db->prepare('INSERT INTO main.showcase_reward_issuances (email_key,issuance_id,submission_id,verified_at,issued_at,expires_at,max_redemptions,redemption_binding,code_hash)
+                    VALUES (?,?,?,?,?,?,?,?,?)')->execute(array_values($row));
+                $created=true;
+            }
+            $this->requireRewardMatch($row,$now,$maxRedemptions,$redemptionBinding);
+            if ($now >= $row['expires_at']) return ['state'=>'expired_existing'];
+            // Repeated allocation returns the same private intent; it does not
+            // authorize a new delivery, coupon, redemption or a reset of expiry.
+            return ['state'=>$created?'allocated':'already_allocated','private_intent'=>[
+                'recipient'=>$contact['email'],'issuance_id'=>$row['issuance_id'],
+                'issued_at'=>$row['issued_at'],'expires_at'=>$row['expires_at'],
+                'redemption_binding'=>$row['redemption_binding'],
+                'coupon_candidate'=>['code'=>$this->rewardCode($row),'description'=>'Showcase verified photo reward',
+                    'discount_type'=>'percentage','discount_value'=>5,'minimum_purchase'=>0,
+                    'max_uses'=>$row['max_redemptions'],'expires_at'=>gmdate('Y-m-d H:i:s',$row['expires_at']),
+                    'is_active'=>0]]];
+        });
+    }
+
+    /** Trusted private allocation preview; the original committed, explicitly
+     * verified receipt is required even for a proposed bearer policy. This is
+     * not a public checkout validation, order reservation or redemption. */
+    public function quoteAllocatedReward(string $submissionId,string $retryKey,string $code,int $maxRedemptions,
+        string $redemptionBinding,\FAS\Models\Product $products,array $cart,bool $anotherCouponApplied): array
+    {
+        self::requireRewardPolicy($maxRedemptions,$redemptionBinding);
+        if (!preg_match('/\AFAS-SHOWCASE-[A-F0-9]{32}\z/D',$code) || $anotherCouponApplied) {
+            throw new \DomainException('No eligible private reward quote.');
+        }
+        $this->withVerifiedReward($submissionId,$retryKey,function(array $claim,array $contact,int $now) use ($code,$maxRedemptions,$redemptionBinding):void {
+            $row=$this->issuance($claim);
+            if (!$row) throw new \DomainException('No eligible private reward quote.');
+            $this->requireRewardMatch($row,$now,$maxRedemptions,$redemptionBinding);
+            if ($now >= $row['expires_at'] || !hash_equals($row['code_hash'],hash('sha256',$code))) {
+                throw new \DomainException('No eligible private reward quote.');
+            }
+        });
+        // Price only after releasing the separate source/proof locks. A read
+        // preview makes no order or hold and must never authorize a charge.
+        require_once __DIR__.'/ShowcaseRewardPricing.php';
+        return ShowcaseRewardPricing::quoteEffectiveMerchandise($products,$cart);
+    }
+
+    private function withVerifiedReward(string $submissionId,string $retryKey,callable $operation)
+    {
+        if (!preg_match('/\A[A-Za-z0-9_-]{32,128}\z/D',$retryKey)) throw new \DomainException('No eligible verified reward.');
+        $this->source->requireSeparateRewardStore($this->db);
+        return $this->source->withCommittedRewardContact($submissionId,hash('sha256',$retryKey),function(array $contact) use ($operation) {
+            return self::transaction($this->db,function() use ($contact,$operation) {
+                self::checkSchema($this->db,$this->secret,true);
+                $now=$this->now();$key=$this->emailKey($contact['email']);$claim=$this->by('email_key',$key);
+                if (!$claim || $claim['verified_at']===null || $now<$claim['verified_at'] || !$this->matchesContact($claim,$contact,$key)) {
+                    throw new \DomainException('No eligible verified reward.');
+                }
+                return $operation($claim,$contact,$now);
+            });
+        });
+    }
+
+    private static function requireRewardPolicy(int $maxRedemptions,string $redemptionBinding): void
+    {
+        if ($maxRedemptions<1 || $maxRedemptions>1000000 || !in_array($redemptionBinding,['verified_email','bearer'],true)) {
+            throw new \InvalidArgumentException('Explicit finite redemption limit and binding policy required.');
+        }
+    }
+
+    private function rewardCode(array $row): string
+    {
+        return 'FAS-SHOWCASE-'.strtoupper(substr(hash_hmac('sha256',"showcase-reward-code\0".implode("\0",[
+            $row['email_key'],$row['issuance_id'],$row['submission_id'],$row['verified_at'],$row['issued_at'],
+            $row['expires_at'],$row['max_redemptions'],$row['redemption_binding']]),$this->secret),0,32));
+    }
+
+    private function issuance(array $claim): ?array
+    {
+        $q=$this->db->prepare('SELECT * FROM main.showcase_reward_issuances WHERE email_key=?');$q->execute([$claim['email_key']]);
+        $row=$q->fetch(\PDO::FETCH_ASSOC);if (!$row) return null;
+        if ($row['email_key']!==$claim['email_key'] || $row['submission_id']!==$claim['submission_id']
+            || $row['verified_at']!==$claim['verified_at'] || !is_string($row['issuance_id']) || !preg_match('/\A[a-f0-9]{32}\z/D',$row['issuance_id'])
+            || !is_int($row['issued_at']) || $row['issued_at']<$claim['verified_at'] || $row['issued_at']>253402300799-self::REWARD_SECONDS
+            || !is_int($row['expires_at']) || $row['expires_at']!==$row['issued_at']+self::REWARD_SECONDS
+            || !is_int($row['max_redemptions']) || !is_string($row['redemption_binding']) || !is_string($row['code_hash'])) {
+            throw new \UnexpectedValueException('Invalid private reward allocation.');
+        }
+        self::requireRewardPolicy($row['max_redemptions'],$row['redemption_binding']);
+        if (!hash_equals($row['code_hash'],hash('sha256',$this->rewardCode($row)))) {
+            throw new \UnexpectedValueException('Invalid private reward allocation.');
+        }
+        return $row;
+    }
+
+    private function requireRewardMatch(array $row,int $now,int $maxRedemptions,string $redemptionBinding): void
+    {
+        if ($row['max_redemptions']!==$maxRedemptions || $row['redemption_binding']!==$redemptionBinding || $now<$row['issued_at']) {
+            throw new \DomainException('No matching current private reward policy.');
+        }
+    }
+
     private function privateIntent(array $row,string $recipient): array
     {
         return ['state'=>'verification_pending','private_intent'=>['recipient'=>$recipient,
@@ -202,14 +341,18 @@ final class ShowcaseRewardVerification
 
     private static function keyCheck(string $secret): string { return hash_hmac('sha256','showcase-verification-key-check-v1',$secret); }
 
-    private static function checkSchema(\PDO $db,string $secret): void
+    private static function checkSchema(\PDO $db,string $secret,bool $requireIssuance=false): void
     {
         $names=$db->query("SELECT name FROM main.sqlite_master WHERE substr(name,1,7)<>'sqlite_' ORDER BY name")->fetchAll(\PDO::FETCH_COLUMN);
         $expected=array_keys(self::SCHEMA);sort($expected);
-        if ($names!==$expected || (int)$db->query("SELECT COUNT(*) FROM temp.sqlite_master WHERE type='trigger'")->fetchColumn()!==0) {
+        $extended=self::SCHEMA+['showcase_reward_issuances'=>self::ISSUANCE_SCHEMA];
+        $extendedNames=array_keys($extended);sort($extendedNames);
+        if (($names!==$extendedNames && ($requireIssuance || $names!==$expected))
+            || (int)$db->query("SELECT COUNT(*) FROM temp.sqlite_master WHERE type='trigger'")->fetchColumn()!==0) {
             throw new \LogicException('Exact dedicated verification store required.');
         }
-        foreach (self::SCHEMA as $name=>$sql) {
+        $schema=$names===$extendedNames?$extended:self::SCHEMA;
+        foreach ($schema as $name=>$sql) {
             $q=$db->prepare('SELECT type,sql FROM main.sqlite_master WHERE name=?');$q->execute([$name]);$row=$q->fetch(\PDO::FETCH_ASSOC);
             if (!$row || $row['type']!=='table' || trim($row['sql'])!==trim($sql)) { throw new \LogicException('Exact dedicated verification schema required.'); }
         }
