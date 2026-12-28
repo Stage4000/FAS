@@ -114,7 +114,31 @@ $db->exec("UPDATE analytics_events SET created_at='2000-01-01 00:00:00' WHERE se
                 'Coupon attempted':'0','Purchase completed (tracked)':'0'}
             assert counts==expected,(counts,expected)
             assert 'not a sequenced checkout cohort' in activity and 'differences do not prove checkout failure' in activity
-            assert 'conversion' not in activity and '%' not in activity
+            assert '<section class="checkout-diagnostics border rounded p-2 mb-3 small" aria-label="Related checkout diagnostics">' in activity
+            assert '</section>' in activity
+            assert '.checkout-diagnostics a:focus-visible' in body
+            assert '[data-theme="dark"] .checkout-diagnostics a' in body
+            assert 'conversion' not in activity.split('<table',1)[1] and '%' not in activity
+            for label in ['PayPal Buttons','returned shipping response may have no rates','required browser fields were missing','zero callbacks do not establish zero failures','not distinct buyer sessions','reports refresh independently']:
+                assert label in activity,label
+            for days in [7,30,90]:
+                status,report=request('/admin/analytics.php?days='+str(days))
+                assert status==200
+                panel=report.split('Checkout Activity</h5>',1)[1].split('</table>',1)[0]
+                assert dict(Activity(panel).rows)==expected
+                for area in ['checkout','paypal','shipping']:
+                    href='error-monitor.php?days='+str(days)+'&amp;area='+area
+                    assert panel.count(href)==1,(days,area)
+                    assert request('/admin/'+href.replace('&amp;','&'))[0]==200,(days,area)
+                assert 'reports refresh independently' in panel
+            status,report=request('/admin/analytics.php?days=365')
+            assert status==200
+            panel=report.split('Checkout Activity</h5>',1)[1].split('</table>',1)[0]
+            assert dict(Activity(panel).rows)==expected
+            assert 'does not support this 365-day window' in panel and 'Missing diagnostic data is not zero failures' in panel
+            assert panel.count('error-monitor.php?days=90')==1 and 'error-monitor.php?days=365' not in panel
+            assert 'reports refresh independently' not in panel
+            assert 'checkout steps where shoppers leave before buying' not in report
             assert raw_snapshot()==before,'Report must not change input event/session rows'
             print('PASS actual authenticated report: exact existing shipping/callback events, distinct sessions, other-page/name/step/admin/old exclusion; no new tracking')
         except Exception:
