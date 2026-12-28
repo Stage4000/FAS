@@ -611,6 +611,19 @@ function metricCard(string $label, string $value, string $note, string $icon): s
 [data-theme="dark"] .analytics-session-id:focus {
     color: #ff9ab2;
 }
+.checkout-diagnostics a {
+    color: #a20b2b;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}
+[data-theme="dark"] .checkout-diagnostics a {
+    color: #ff9ab2;
+}
+.checkout-diagnostics a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+    border-radius: 2px;
+}
 [data-theme="dark"] #session-explorer .text-bg-light,
 [data-theme="dark"] #sessionDetailsModal .text-bg-light {
     background-color: #3a3a3a !important;
@@ -946,7 +959,22 @@ Showing <?php echo fmtNumber($sessionPageStart); ?>&ndash;<?php echo fmtNumber($
                 <h5 class="mb-0"><i class="fas fa-truck text-danger me-2"></i>Checkout Activity</h5>
             </div>
             <div class="card-body table-responsive">
-                <p class="small text-muted">Independent distinct-session counts, not a sequenced checkout cohort. Coupons and shipping events may be optional or unrecorded; differences do not prove checkout failure. Payment callbacks are client-reported activity, not verified declines or payment outcomes. A session may appear in more than one row.</p>
+                <p class="small text-muted">Independent distinct-session counts, not a sequenced checkout cohort. Coupons and shipping events may be optional or unrecorded; differences do not prove checkout failure. Payment callbacks are client-reported activity from PayPal Buttons, not verified declines or payment outcomes. A session may appear in more than one row.</p>
+                <p class="small text-muted">A returned shipping response may have no rates. Invalid means required browser fields were missing, not that an address was proven invalid. Payment start, recovery, capture and wallet errors may be recorded separately; zero callbacks do not establish zero failures.</p>
+                <section class="checkout-diagnostics border rounded p-2 mb-3 small" aria-label="Related checkout diagnostics">
+                    <p class="mb-2">Review separately recorded diagnostics in Error Monitor. Its event counts are not distinct buyer sessions and cannot be added to, subtracted from or directly compared with these counts as a conversion rate.</p>
+                    <?php if (in_array($days, [7, 30, 90], true)): ?>
+                        <p class="text-muted mb-2">Open the matching rolling <?php echo (int) $days; ?>-day duration; the reports refresh independently.</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            <a href="error-monitor.php?days=<?php echo (int) $days; ?>&amp;area=checkout">Checkout diagnostics</a>
+                            <a href="error-monitor.php?days=<?php echo (int) $days; ?>&amp;area=paypal">PayPal diagnostics</a>
+                            <a href="error-monitor.php?days=<?php echo (int) $days; ?>&amp;area=shipping">Shipping diagnostics</a>
+                        </div>
+                    <?php else: ?>
+                        <p class="text-muted mb-2">Error Monitor does not support this 365-day window. Its longest available window is 90 days; select a shorter analytics period before comparing the two reports. Missing diagnostic data is not zero failures.</p>
+                        <a href="error-monitor.php?days=90">Open 90-day diagnostics separately</a>
+                    <?php endif; ?>
+                </section>
                 <table class="table table-sm align-middle">
                     <thead>
                     <tr>
@@ -1367,7 +1395,7 @@ Showing <?php echo fmtNumber($sessionPageStart); ?>&ndash;<?php echo fmtNumber($
 </div>
 
 <div class="alert alert-light border small text-muted">
-    Use this report weekly to identify high-demand products, category revenue patterns, coupon effectiveness, and checkout steps where shoppers leave before buying.
+    Use this report weekly to identify high-demand products, category revenue patterns, coupon effectiveness, and checkout activity worth investigating. Confirm possible checkout issues separately before deciding whether a redesign is warranted.
 </div>
 
 <?php include __DIR__ . '/includes/footer.php'; ?>
