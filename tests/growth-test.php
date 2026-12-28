@@ -5,11 +5,11 @@ require_once __DIR__.'/../src/marketing/Growth.php';
 use FAS\Marketing\Growth;
 $checks=0;
 function growthCheck($value,string $message):void {global $checks;$checks++;if(!$value)throw new RuntimeException($message);}
-function growthFixture():array {
+function growthFixture(string $siteUrl = 'https://fixture.invalid'):array {
     $inventory=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
     $inventory->exec(file_get_contents(__DIR__.'/fixtures/applepay-schema.sql'));
     $clock=(object)['now'=>1800000000];
-    $g=new Growth(new PDO('sqlite::memory:'),$inventory,['url'=>'https://fixture.invalid','reply_to_email'=>'reply@example.invalid'],fn()=>$clock->now);
+    $g=new Growth(new PDO('sqlite::memory:'),$inventory,['url'=>$siteUrl,'reply_to_email'=>'reply@example.invalid'],fn()=>$clock->now);
     return [$g,$inventory,$clock];
 }
 function enableGrowth(Growth $g):void {$g->saveSettings(['from_email'=>'noreply@example.invalid','reply_to'=>'reply@example.invalid','postal_address'=>'Fixture PO Box 1, Test City, ZZ 00000','mail_enabled'=>'1']);}
@@ -108,5 +108,58 @@ growthCheck($g->run("SELECT status FROM growth_messages WHERE email='older@examp
 growthCheck($g->run("SELECT status FROM growth_messages WHERE email='previous-claim@example.invalid'")->fetchColumn()==='sending','Old interrupted claims stay unchanged');
 growthCheck((int)$g->run("SELECT COUNT(*) FROM growth_messages WHERE email='cart@example.invalid' AND status='queued'")->fetchColumn()===2,'Newer cart email stays queued');
 growthCheck($g->sendConfirmationBatch($send,20,null,$cutoff)['sent']===0 && count($sent)===1,'A rerun never resends the confirmation');
+
+// Both real worker paths use only the same neutral, purpose-specific copy.
+// A mock sender receives the exact eligible recipient and canonical fragment capability.
+function checkConfirmationCopy(array $mail,array $payload,string $email,string $from,string $reply):void {
+    growthCheck(array_keys($mail)===['to','subject','body','from','reply_to'] && $mail['to']===$email
+        && $mail['from']===$from && $mail['reply_to']===$reply,'Original recipient and independent configured sender/reply-to routing unchanged');
+    growthCheck($mail['subject']==='Confirm your Flip & Strip email signup','Recognizable store and explicit requested action in subject');
+    $body=$mail['body'];$link='https://flipandstrip.com/email-preferences.php#confirm='.$payload['confirm'];
+    preg_match_all('~https?://[^\s]+~',$body,$urls);
+    growthCheck($urls[0]===[$link] && !str_contains($body,'?confirm=') && !str_contains($body,'unsubscribe='),
+        'Single exact HTTPS fragment-only confirmation link, no extra destination');
+    growthCheck(str_contains($body,'You requested email updates from Flip & Strip at flipandstrip.com.')
+        && str_contains($body,'confirm your choice') && str_contains($body,'expires 48 hours after your request')
+        && str_contains($body,'If you did not request this signup, you can ignore this message.')
+        && str_contains($body,'You will not be subscribed unless you confirm.'),'Purpose, explicit action, truthful expiry and no unsolicited subscription');
+    growthCheck(str_contains($body,'Questions? support@flipandstrip.com') && str_ends_with($body,"\n\nFlip & Strip")
+        && !str_contains($body,$email) && !str_contains($body,$payload['unsubscribe']) && !preg_match('~<[^>]*>|utm_|tracking[=-]|limited.time~i',$body),
+        'Plain-text recognized support and signature; no recipient echo, extra token, HTML, tracking or promotional urgency');
+}
+[$g,$db,$clock]=growthFixture('https://flipandstrip.com');
+$g->saveConfirmationSettings(['confirmation_from'=>'confirmation@example.invalid','confirmation_reply_to'=>'confirm-reply@example.invalid','confirmation_enabled'=>'1']);
+$g->signup('confirm-fixture@example.invalid');$payload=queuedPayload($g,'confirmation');$sent=[];
+$g->signup('confirm-fixture@example.invalid');
+$result=$g->sendConfirmationBatch($send,20,'confirm-fixture@example.invalid');
+growthCheck($result['sent']===1 && count($sent)===1 && !$g->ready(),'Dedicated confirmation sends only current mock recipient, keeps marketing off');
+checkConfirmationCopy($sent[0],$payload,'confirm-fixture@example.invalid','confirmation@example.invalid','confirm-reply@example.invalid');
+growthCheck($g->summary()['subscribers']===0 && $g->summary()['pending']===1,'Delivery is not confirmation or subscription');
+growthCheck($g->sendConfirmationBatch($send,20,'confirm-fixture@example.invalid')['sent']===0 && count($sent)===1,
+    'Duplicate request and worker rerun never send twice');
+growthCheck($g->run("SELECT payload FROM growth_messages")->fetchColumn()==='{}','Successful delivery scrubs queued tokens');
+growthCheck($g->confirm($payload['confirm']) && !$g->confirm($payload['confirm']) && $g->summary()['subscribers']===1,
+    'Actual explicit confirmation single use is the only activation');
+[$g,$db,$clock]=growthFixture('https://flipandstrip.com');enableGrowth($g);
+$g->signup('general-fixture@example.invalid');$payload=queuedPayload($g,'confirmation');$sent=[];
+growthCheck($g->sendBatch($send)['sent']===1 && count($sent)===1,'Existing alternate worker uses confirmation content, not a marketing message');
+checkConfirmationCopy($sent[0],$payload,'general-fixture@example.invalid','noreply@example.invalid','reply@example.invalid');
+growthCheck($g->summary()['pending']===1 && $g->summary()['subscribers']===0,'Alternate worker remains confirmation-only for this message kind');
+[$g,$db,$clock]=growthFixture('https://flipandstrip.com');
+$g->saveConfirmationSettings(['confirmation_from'=>'confirmation@example.invalid','confirmation_reply_to'=>'confirm-reply@example.invalid','confirmation_enabled'=>'1']);
+$g->signup('expired-fixture@example.invalid');$clock->now+=172800;$sent=[];
+growthCheck($g->sendConfirmationBatch($send,20,'expired-fixture@example.invalid')['cancelled']===1 && !$sent,'Expired queue is not delivered at cutoff');
+$g->signup('original-fixture@example.invalid');$original=queuedPayload($g,'confirmation');$g->signup('other-fixture@example.invalid');$other=queuedPayload($g,'confirmation');
+$g->run("UPDATE growth_messages SET email='other-fixture@example.invalid' WHERE email='original-fixture@example.invalid'");
+$sent=[];$result=$g->sendConfirmationBatch($send,20,'other-fixture@example.invalid');
+growthCheck($result['cancelled']===1 && $result['sent']===1 && count($sent)===1,'Wrong-recipient token suppressed; independently requested current token allowed');
+checkConfirmationCopy($sent[0],$other,'other-fixture@example.invalid','confirmation@example.invalid','confirm-reply@example.invalid');
+growthCheck(!str_contains($sent[0]['body'],$original['confirm']),'Recipient cannot receive another queued confirmation capability');
+$g->signup('revoked-fixture@example.invalid');$revoked=queuedPayload($g,'confirmation');$g->unsubscribe($revoked['unsubscribe']);$sent=[];
+growthCheck($g->sendConfirmationBatch($send,20,'revoked-fixture@example.invalid')['sent']===0 && !$sent,
+    'Unsubscribe before confirmation blocks sending');
+$g->signup('uncertain-fixture@example.invalid');$result=$g->sendConfirmationBatch(static function(){throw new RuntimeException('private synthetic error');},20,'uncertain-fixture@example.invalid');
+growthCheck($result['failed']===1 && $g->run("SELECT status FROM growth_messages WHERE email='uncertain-fixture@example.invalid'")->fetchColumn()==='uncertain','Uncertain dedicated confirmation retained for review');
+$sent=[];growthCheck($g->sendConfirmationBatch($send,20,'uncertain-fixture@example.invalid')['sent']===0 && !$sent,'Uncertain dedicated transport is not automatically replayed');
 
 echo "PASS $checks growth assertions; all mail transports mocked.\n";

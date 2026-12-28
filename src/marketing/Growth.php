@@ -87,16 +87,21 @@ final class Growth
         return $s['confirmation_enabled']==='1' && (bool)filter_var($s['confirmation_from'],FILTER_VALIDATE_EMAIL)
             && (bool)filter_var($s['confirmation_reply_to'],FILTER_VALIDATE_EMAIL);
     }
-    private function confirmationMessage(array $m): array {
-        $s=$this->settings();$p=json_decode($m['payload'],true);
-        $token=$p['confirm']??null;
+    /** The only content used for an unconfirmed, recipient-requested email signup. */
+    private function confirmationContent(array $payload): array {
+        $token=$payload['confirm']??null;
         if(!is_string($token) || !preg_match('/^[a-f0-9]{64}$/D',$token))throw new \RuntimeException('Invalid confirmation payload.');
         $base=rtrim((string)($this->site['url']??'https://flipandstrip.com'),'/');
         if(!preg_match('~^https://[a-z0-9.-]+(?::[0-9]+)?$~i',$base))throw new \RuntimeException('Configure a valid HTTPS site URL.');
-        return ['to'=>$m['email'],'subject'=>'Confirm your email request',
-            'body'=>"Please verify that you requested email updates from Flip and Strip.\n\nConfirm your request:\n".$base.'/email-preferences.php#confirm='.rawurlencode($token).
-                "\n\nThis link expires 48 hours after your request. If you did not request this, ignore this email. You will not be subscribed unless you confirm.",
-            'from'=>$s['confirmation_from'],'reply_to'=>$s['confirmation_reply_to']];
+        $host=parse_url($base,PHP_URL_HOST);
+        return ['subject'=>'Confirm your Flip & Strip email signup',
+            'body'=>"You requested email updates from Flip & Strip at ".$host.".\n\nTo confirm your signup, open this link and confirm your choice:\n".
+                $base.'/email-preferences.php#confirm='.rawurlencode($token).
+                "\n\nThis link expires 48 hours after your request. If you did not request this signup, you can ignore this message. You will not be subscribed unless you confirm.\n\nQuestions? support@flipandstrip.com\n\nFlip & Strip"];
+    }
+    private function confirmationMessage(array $m): array {
+        $s=$this->settings();$content=$this->confirmationContent(json_decode($m['payload'],true));
+        return ['to'=>$m['email']]+$content+['from'=>$s['confirmation_from'],'reply_to'=>$s['confirmation_reply_to']];
     }
     public function sendConfirmationBatch(callable $sender,int $limit=20,?string $onlyRecipient=null,?int $afterId=null): array {
         if(!$this->confirmationReady())throw new \RuntimeException('Confirmation delivery is disabled or sender details are incomplete.');
@@ -276,20 +281,20 @@ final class Growth
     }
     public function message(array $m): array {
         $s=$this->settings();$p=json_decode($m['payload'],true);
+        if($m['kind']==='confirmation') {
+            // The older general worker can also claim a confirmation. Same
+            // transactional text, with its original independently configured routing.
+            return ['to'=>$m['email']]+$this->confirmationContent($p)+['from'=>$s['from_email'],'reply_to'=>$s['reply_to']];
+        }
         $base=rtrim((string)($this->site['url']??'https://flipandstrip.com'),'/');
         if(!preg_match('~^https://[a-z0-9.-]+(?::[0-9]+)?$~i',$base))throw new \RuntimeException('Configure a valid HTTPS site URL.');
         $unsubscribe=$base.'/email-preferences.php#unsubscribe='.rawurlencode($p['unsubscribe']);
-        if($m['kind']==='confirmation') {
-            $subject='Confirm your Flip and Strip email signup';
-            $body="You asked for new arrivals and offers from Flip and Strip.\n\nConfirm your signup:\n".$base.'/email-preferences.php#confirm='.rawurlencode($p['confirm'])."\n\nIf you did not request this, you can ignore this email.";
-        } else {
-            $cart=$this->run('SELECT * FROM growth_carts WHERE id=?',[$m['cart_id']])->fetch();
-            $subject=$m['kind']==='cart_link'?'Your saved Flip and Strip cart':'Still looking for those parts?';
-            $body=$m['kind']==='cart_link'?"Here is the cart you asked us to save.":"You asked for one reminder about your saved cart.";
-            $body.="\n\n";
-            foreach($this->catalog(json_decode($cart['items'],true)) as $item)$body.=$item['quantity'].' × '.$item['name']."\n";
-            $body.="\nReview your cart:\n".$base.'/recover-cart.php#'.rawurlencode($p['restore'])."\n\nPrices, shipping, and availability are checked again when you return. Items are not reserved.";
-        }
+        $cart=$this->run('SELECT * FROM growth_carts WHERE id=?',[$m['cart_id']])->fetch();
+        $subject=$m['kind']==='cart_link'?'Your saved Flip and Strip cart':'Still looking for those parts?';
+        $body=$m['kind']==='cart_link'?"Here is the cart you asked us to save.":"You asked for one reminder about your saved cart.";
+        $body.="\n\n";
+        foreach($this->catalog(json_decode($cart['items'],true)) as $item)$body.=$item['quantity'].' × '.$item['name']."\n";
+        $body.="\nReview your cart:\n".$base.'/recover-cart.php#'.rawurlencode($p['restore'])."\n\nPrices, shipping, and availability are checked again when you return. Items are not reserved.";
         $body.="\n\nFlip and Strip\n".$s['postal_address']."\n\nUnsubscribe from optional emails:\n".$unsubscribe;
         return ['to'=>$m['email'],'subject'=>$subject,'body'=>$body,'from'=>$s['from_email'],'reply_to'=>$s['reply_to']];
     }
