@@ -109,6 +109,7 @@ COMPATIBILITY = {
 # Exact already-merged main drift and finite large-original changes.
 # Bind preimages and postimages without admitting other repository changes.
 LATER_MAIN = {
+    'src/showcase/ShowcaseRepository.php': ('3e8071604930961a468072b78534456b5701d87d', '3a25e4bb80a40b3e9adf55953268b059b5084009'),
     'tests/manuals/browser/stage-diagnostics-test.py': ('20ab86f15ab6cee09e61d5c473b01022a1faf325', 'ad234b84b078b9d042872aaf2a4d9a462b9ab0e2'),
     'tests/manuals/browser/prepare.py': ('2a739976b909c86d06c7c9dd4f45fbc19af5888a', '6c23414b35dcdc3e17e152bd777848371fca5e9e'),
     'tests/manuals/browser/fixture-check.py': ('870fd6234b303c64166842aef2a7c0a4640c6a2e', '24911426c4600199c9a4bce82e54d1d1a12aac47'),
@@ -401,6 +402,12 @@ LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
     'tests/paypal-webhook-readiness-http-test.py': ('8a39f546b2498c1037f628e46d715555895b0a83', '87cfd3d2843ef49af62ddf98f7f9763814d4fa97'),
+    'tests/showcase-reward-verification-test.php': (None, 'd175faae0b7db217aea462e85933e16e40746369'),
+    'tests/showcase-reward-verification-guard-test.py': (None, '6e24545447add56ecf608a278d14998bb491b53a'),
+    'src/showcase/ShowcaseRewardVerificationMessage.php': (None, '0863c04c22732ad19f055bc912b35cf09e2b823f'),
+    'src/showcase/ShowcaseRewardVerification.php': (None, 'c099100133eec6c6dcf7b48f24183274111df2e4'),
+    'src/showcase/ShowcaseRewardPricing.php': (None, 'e6c620811883254da0bca95748f24b15f6edd2f3'),
+    'docs/showcase-reward-verification-preflight.md': (None, '18b705a2a9d74dd19c6c86edcccd338007ff8672'),
     'tests/keyboard-browser/shipping-return-help-browser.cjs': (None, '2917764a97b257f585ba7bf9466ff017b1c8cec7'),
     'docs/shipping-return-help.md': (None, '3657f8d7aa67824bfb724461fee710dcc6417931'),
     'tests/product-listing-image-test.php': ('c35a994e6e90294d657faf5b41d44329b3a68b8b', '43525a105c147bf69afee5e0df5ee2767a1d69ce'),
@@ -505,10 +512,10 @@ CHECKOUT_PARITY = {
     'tests/merchant-feed-price-test.php': (None, 'f8127a5e7855c1df244705e8292ba4a14b98391d'),
     '.github/workflows/admin-product-acceptance.yml': ('574c6bf56dd35bbbd0ace2b685a519d3c27a5956', '8ee685e45940069e616b13aab96563a86d8fe842'),
     'tests/manuals/browser/repository-compatibility-test.py': ('f9d4324e25a581da18d14f5601e93f955a8a1797', 'adb0cb20b00c38d8a97b25223ab76aa3afb15186'),
-    'docs/showcase-reward-pricing-preflight.md': (None, '88a5cdbf2da84b5d18732914b987840f97787d3e'),
-    'tests/showcase-reward-eligibility-preflight-test.php': (None, '8952d6c897e38f2937ba1b6d531d32162e4d93a9'),
+    'docs/showcase-reward-pricing-preflight.md': (None, 'c78a5b29cd02d20f8b6d11eaaaa49fef8018ab4d'),
+    'tests/showcase-reward-eligibility-preflight-test.php': (None, '70e69867a1a82718f431775b129bd6deff856274'),
     'src/payments/ApplePayFactory.php': ('45f6526d9d9c586e96cad95909c30802d3507c27', 'cc547d1eec05caf96f1d8f2ff39b19d0b1c4e8a7'),
-    'tests/wallet-override-price-http-test.py': (None, '872d068d7f9d29db0de975886a2dbbee4e2cc7c4'),
+    'tests/wallet-override-price-http-test.py': (None, 'e05d19a3b342dab81beb91b6d5f943d85440fc12'),
     'tests/manuals/browser/check.cjs': ('d204c4cc71a3c4f01c836489d7fa4c14afecd7c8', '6774d4bdb3610504b7757b84ab3914a65bfa244d'),
     'tests/manuals/browser/curl-opacity-check.cjs': (None, 'b3276cf15971f6be209c9983add36b7dcfadcb03'),
     'admin/error-monitor.php': ('0fd6a3a721b1f23ea1edd3e2c435570232a60fcd', '79183824675b8b99155f18adc448accf50325335'),
@@ -539,7 +546,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'e3e44b29fe3e9ee27963bf7ba49f3d48f96e67a8'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', 'a0896a9e60b600b82949a3b1376a04ac8aecd39f'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '4e3040138240c23e7cb87e9933670429c0fb74fb'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'f5eddeaccc07876fe52c20ff76a1f97fcd2889e0'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '6884bcb3fce9496c163f484cad01e56e12962842'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),

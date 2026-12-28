@@ -159,6 +159,68 @@ final class ShowcaseRepository
         });
     }
 
+    /** Internal reward proof handoff only, never a public route or sender.
+     * The trusted operation must not expose contact details to public callers or
+     * perform an external effect while this source transaction is held.
+     */
+    public function withCommittedRewardContact(string $id, string $retryHash, callable $operation)
+    {
+        if (!preg_match('/\A[a-f0-9]{32}\z/D', $id) || !preg_match('/\A[a-f0-9]{64}\z/D', $retryHash)) {
+            throw new \DomainException('No eligible committed submission.');
+        }
+        self::checkConnection($this->db);
+        return self::transaction($this->db, function () use ($id, $retryHash, $operation) {
+            self::checkSchema($this->db);
+            $query = $this->db->prepare('SELECT s.retry_key_sha256,s.payload_sha256,c.text_sha256 FROM main.showcase_submissions s
+                JOIN main.showcase_consent_versions c ON c.version=s.consent_version WHERE s.id=?');
+            $query->execute([$id]);
+            $binding = $query->fetch(\PDO::FETCH_ASSOC);
+            if (!$binding || !hash_equals($binding['retry_key_sha256'], $retryHash)) {
+                throw new \DomainException('No eligible committed submission.');
+            }
+            $row = $this->find($id);
+            // Committed pending-review submissions and approved submissions are
+            // equivalent for verification. Rejected/withdrawn cases stay held.
+            if (!in_array($row['status'], ['pending_review','approved'], true)) {
+                throw new \DomainException('No eligible committed submission.');
+            }
+            $this->readPhoto($row);
+            $record = ['display_name'=>$row['display_name'], 'caption'=>$row['caption'],
+                'contact_email'=>$row['contact_email'], 'status'=>'pending_review',
+                'consent_version'=>$row['consent_version'], 'consent_text_sha256'=>$row['consent_text_sha256'],
+                'photo'=>['sha256'=>$row['photo_sha256'], 'bytes'=>$row['photo_bytes'], 'mime'=>'image/jpeg',
+                    'width'=>$row['photo_width'], 'height'=>$row['photo_height']]];
+            $payloadHash = hash('sha256', json_encode([$record,$row['consent_text']], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            if (!hash_equals($binding['payload_sha256'], $payloadHash)
+                || !hash_equals($binding['text_sha256'], $row['consent_text_sha256'])
+                || strlen($row['contact_email']) > 254 || filter_var($row['contact_email'], FILTER_VALIDATE_EMAIL) === false) {
+                throw new \UnexpectedValueException('Committed submission integrity check failed.');
+            }
+            return $operation(['id'=>$id, 'retry_hash'=>$retryHash, 'payload_hash'=>$payloadHash,
+                'email'=>$row['contact_email']]);
+        });
+    }
+
+    /** Both private SQLite files must exist and be physically distinct. */
+    public function requireSeparateRewardStore(\PDO $other): void
+    {
+        self::checkConnection($this->db);
+        self::checkConnection($other);
+        $identity = static function (\PDO $connection): array {
+            $file = null;
+            foreach ($connection->query('PRAGMA database_list')->fetchAll(\PDO::FETCH_ASSOC) as $item) {
+                if ($item['name'] === 'main') { $file = $item['file']; }
+                elseif ($item['name'] !== 'temp') { throw new \LogicException('Unexpected attached reward database.'); }
+            }
+            $stat = is_string($file) && $file !== '' && is_file($file) ? @stat($file) : false;
+            if ($stat === false) { throw new \LogicException('Separate existing file-backed private reward storage required.'); }
+            return [$stat['dev'],$stat['ino']];
+        };
+        if ($other === $this->db || $identity($other) === $identity($this->db)) {
+            throw new \LogicException('Separate private reward storage required.');
+        }
+    }
+
     /** Private admin review data, not a public projection or serving API. */
     public function readForModeration(string $id, int $actorId): array
     {
