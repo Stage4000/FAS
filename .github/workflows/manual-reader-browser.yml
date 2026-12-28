@@ -217,6 +217,7 @@ jobs:
             /src/payments/PaidOrderNoticeSchema.php
             /src/payments/PaidOrderNoticeWorker.php
             /tests/paid-order-notice-capture-http-test.py
+            /tests/paypal-webhook-readiness-http-test.py
             /tests/paid-order-notice-worker-test.php
             /tests/paid-order-notice-wallet-factory-test.py
             /admin/sale.php

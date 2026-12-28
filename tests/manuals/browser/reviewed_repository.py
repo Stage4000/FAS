@@ -400,6 +400,7 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'tests/paypal-webhook-readiness-http-test.py': ('8a39f546b2498c1037f628e46d715555895b0a83', '87cfd3d2843ef49af62ddf98f7f9763814d4fa97'),
     'admin/index.php': ('0c2ff5ab648c104ffd94db81af57e7fad72759e5', '0dee71448ccec0b6a218a67592bafb3b71d3f8fb'),
     'src/utils/OrderReviewFlags.php': (None, '9b4d49a0b12b26e0814f8e7c2791bb292040d510'),
     'src/payments/PaidOrderNoticeSchema.php': (None, 'f39a57b53043ea88a28362c5ad6a966f9027c210'),
@@ -534,7 +535,7 @@ CHECKOUT_PARITY = {
     '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'e3e44b29fe3e9ee27963bf7ba49f3d48f96e67a8'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '685696fae895650dcd2ef6a2d6af1164aa657f2d'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '564cb8e22d9be0b1c40bc7ab02b328c8d10794a8'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'f5eddeaccc07876fe52c20ff76a1f97fcd2889e0'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '6884bcb3fce9496c163f484cad01e56e12962842'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),

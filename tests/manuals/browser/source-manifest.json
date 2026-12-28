@@ -3,10 +3,11 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
+    "tests/paypal-webhook-readiness-http-test.py": "87cfd3d2843ef49af62ddf98f7f9763814d4fa97",
     "src/utils/OrderReviewFlags.php": "9b4d49a0b12b26e0814f8e7c2791bb292040d510",
     "admin/index.php": "0dee71448ccec0b6a218a67592bafb3b71d3f8fb",
     "src/payments/PaidOrderNoticeSchema.php": "f39a57b53043ea88a28362c5ad6a966f9027c210",
-    ".github/workflows/manual-reader-browser.yml": "685696fae895650dcd2ef6a2d6af1164aa657f2d",
+    ".github/workflows/manual-reader-browser.yml": "564cb8e22d9be0b1c40bc7ab02b328c8d10794a8",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -355,7 +356,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "256342a169a602a07238df00ca7e172684825f6c",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "1e0719646cb1e2dffef49bc6caeb656c116a87e6",
+    "tests/manuals/browser/reviewed_repository.py": "676205413c479eabb8fa7886ef82db99a4f72e88",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -655,6 +656,7 @@
     "tests/paid-order-notice-worker-test.php": "e1a4408722292c5617ad6d744ec7a83fe7069f51"
   },
   "allowed_changes": {
+    "tests/paypal-webhook-readiness-http-test.py": "M",
     "src/utils/OrderReviewFlags.php": "A",
     "src/payments/PaidOrderNoticeSchema.php": "A",
     "admin/index.php": "M",

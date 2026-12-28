@@ -26,6 +26,8 @@ FILES = [
     "src/utils/SqliteSchemaDefinition.php",
     "src/integrations/PayPalAPI.php",
     "src/payments/PayPalWebhookSetup.php",
+    "src/payments/PaidOrderNoticePolicy.php",
+    "src/payments/PaidOrderNoticeSchema.php",
     "src/utils/ErrorMonitor.php",
     "src/utils/Analytics.php",
     "src/utils/Timezone.php",
