@@ -32,7 +32,16 @@ for name in ["logo.png", "FLIPANDSTRIP.COM_d00a_018a.jpg"]:
         shutil.copy2(ROOT / "gallery" / name, SITE / "gallery" / name)
 if (ROOT / "gallery/favicons").is_dir():
     shutil.copytree(ROOT / "gallery/favicons", SITE / "gallery/favicons")
-shutil.copy2(ROOT / "gallery/FLIPANDSTRIP.COM_d00a_018a.jpg", SITE / "gallery/default.jpg")
+# The official keyboard sparse checkout deliberately has no inventory
+# photo. Use the same independent synthetic RGB image as the full synthetic
+# suite when unavailable, without writing into the checkout or weakening
+# responsive-image assertions. An explicitly materialized source is retained.
+source_photo=SITE/"gallery/FLIPANDSTRIP.COM_d00a_018a.jpg"
+if not source_photo.is_file():
+    subprocess.run(["php","-r",
+        '$im=imagecreatetruecolor(1280,960); imagefill($im,0,0,imagecolorallocate($im,60,90,120)); imagejpeg($im,$argv[1],90); imagedestroy($im);',
+        str(source_photo)],check=True)
+shutil.copy2(source_photo, SITE/"gallery/default.jpg")
 source="/gallery/FLIPANDSTRIP.COM_d00a_018a.jpg"
 with sqlite3.connect(SITE / "database/flipandstrip.db") as db:
     db.executescript((ROOT / "tests/fixtures/security-catalog.sql").read_text())
@@ -477,7 +486,12 @@ try:
         subprocess.run(["node",str(ROOT/"tests/keyboard-browser/shipping-return-help-browser.cjs"),ORIGIN],check=True)
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
             "fixture":str(BASE),"server_pid":server.pid,"production_verified":False}
-    (ROOT/"audit/seo-presentation-local.json").write_text(json.dumps(report,indent=2)+"\n")
+    # Preserve the existing local audit report when its directory exists.
+    # Hosted keyboard sparse checkout has no audit directory: use the
+    # disposable fixture for the file, while the same JSON is printed to CI.
+    audit=ROOT/"audit"
+    report_path=(audit if audit.is_dir() else BASE)/"seo-presentation-local.json"
+    report_path.write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))
 except:
     print("Fixture diagnostics:",BASE)

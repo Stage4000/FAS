@@ -116,9 +116,12 @@ jobs:
             /*.php
             /src/
             !/src/config/config*.php
+            /src/config/config.example.php
             /includes/
             /api/products.php
             /api/shipping-estimate.php
+            /api/product-check.php
+            /scripts/build-responsive-images.php
             /public/
             /tests/
             /gallery/hero-image.png
