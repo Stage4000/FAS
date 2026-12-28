@@ -50,6 +50,8 @@ jobs:
             /admin/products.php
             /tests/product-security-http-test.py
             /admin/product-content.php
+            /admin/product-quality.php
+            /tests/product-listing-image-test.php
             /docs/product-content-review.md
             /src/utils/ProductContent.php
             /tests/product-content-http-test.py

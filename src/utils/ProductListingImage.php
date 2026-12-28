@@ -25,6 +25,15 @@ final class ProductListingImage
         }));
     }
 
+    /** Canonical distinct source references, primary first, without placeholder fallback. */
+    public static function sourceReferences(array $product): array
+    {
+        $primary = self::sourcePrimary($product);
+        $references = $primary === null ? [] : [$primary];
+        $references = array_merge($references, self::sourceGallery($product));
+        return array_values(array_unique(array_map([self::class, 'normalize'], $references)));
+    }
+
     public static function forProduct(array $product): string
     {
         $primary = self::sourcePrimary($product);

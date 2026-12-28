@@ -23,6 +23,7 @@ final class ProductContentQuality
             'policy_copy_review'=>['Shipping / return wording review','Current listing notes mention a marketplace calculator, customer-provided shipping label or restocking charges. Review the actual item and confirm website-specific terms in the editor; this is not an automatic fee or policy decision.'],
             'duplicate_opening'=>['Repeated opening','Another listing starts with the same description. Verify the actual item.'],
             'description_relevance'=>['Check description identity','The description opening shares few meaningful words with the product title. This is a review hint.'],
+            'editorial_unavailable'=>['Editorial evidence unavailable','The saved editorial record could not be checked. Review this item before claiming readiness; its published content and imported source were not changed.'],
             'fitment_review'=>['Verify model / part number','The source model field may be a part number. Vehicle compatibility has not been verified separately.'],
         ];
         $result = [];
@@ -32,11 +33,27 @@ final class ProductContentQuality
         return $result;
     }
 
-    public static function description(array $product, ?array $review): string
+    /** Null means existing published evidence could not be assessed, not blank source copy. */
+    public static function description(array $product, ?array $review): ?string
     {
-        return $review && $review['published_json'] !== null
-            ? ProductContent::decode($review['published_json'])['description']
-            : (string)($product['description'] ?? '');
+        if (!$review || $review['published_json'] === null) {
+            return (string)($product['description'] ?? '');
+        }
+        try {
+            return ProductContent::validate(ProductContent::decode($review['published_json']), true)['description'];
+        } catch (\InvalidArgumentException | \JsonException | \RuntimeException $e) {
+            return null;
+        }
+    }
+
+    private static function draftReadable(array $review): bool
+    {
+        try {
+            ProductContent::validate(ProductContent::decode($review['draft_json']), false);
+            return true;
+        } catch (\InvalidArgumentException | \JsonException | \RuntimeException $e) {
+            return false;
+        }
     }
 
     private static function opening(string $text): string
@@ -48,10 +65,30 @@ final class ProductContentQuality
     {
         $counts = [];
         foreach ($products as $product) {
-            $opening = self::opening(self::description($product,$reviews[(int)$product['id']] ?? null));
+            $description = self::description($product,$reviews[(int)$product['id']] ?? null);
+            if ($description === null) continue;
+            $opening = self::opening($description);
             if (mb_strlen($opening) >= 50) $counts[$opening] = ($counts[$opening] ?? 0) + 1;
         }
         return $counts;
+    }
+
+    private static function hasCurrentReviewedFitment(array $product, ?array $review): bool
+    {
+        // Match the public evidence boundary, not the presence of a model,
+        // a private draft, a condition-only review or a previously valid claim.
+        if (!$review || $review['published_json'] === null
+            || trim((string)($product['sku'] ?? '')) === ''
+            || !hash_equals($review['source_hash'], ProductContent::sourceHash($product))) {
+            return false;
+        }
+        try {
+            $content = ProductContent::validate(ProductContent::decode($review['published_json']), true);
+        } catch (\InvalidArgumentException | \JsonException | \RuntimeException $e) {
+            // A legacy record that cannot validate its evidence never certifies fitment.
+            return false;
+        }
+        return isset($content['verified_fitment'], $content['fitment_evidence']);
     }
 
     public static function issues(array $product, ?array $review, array $openings): array
@@ -63,11 +100,14 @@ final class ProductContentQuality
         if ($review && $review['published_json'] !== null && $review['draft_json'] !== $review['published_json']) $keys[]='content_draft';
         $model = trim((string)($product['model'] ?? ''));
         if ($model !== '' && ProductCondition::identifier($model) === '') $keys[]='placeholder_mpn';
-        if ($model !== '' && ProductCondition::identifier($model) !== '') $keys[]='fitment_review';
+        if ($model !== '' && ProductCondition::identifier($model) !== ''
+            && !self::hasCurrentReviewedFitment($product, $review)) $keys[]='fitment_review';
         if (ProductCondition::identifier($model) !== '' && ProductCondition::merchantMpn($model) === '') $keys[]='unsupported_mpn';
         if (ProductIdentifierOutput::isHeld($product)) $keys[]='identifier_output_hold';
         if (ReviewedProductFacts::identifiers($product) !== null) $keys[]='identifier_reviewed_override';
         $description = self::description($product,$review);
+        if ($description === null || ($review && !self::draftReadable($review))) $keys[]='editorial_unavailable';
+        if ($description === null) return array_intersect_key(self::definitions(),array_flip($keys));
         if (preg_match('/\bebay\b|IMPORTANT BUYER NOTICE|porch pirates?/iu',$description)) $keys[]='marketplace_copy';
         // Review only language that remains in the currently displayed notes.
         // Existing source-only cleanup is preserved; published edits remain intact.
