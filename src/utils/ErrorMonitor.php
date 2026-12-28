@@ -209,8 +209,20 @@ class ErrorMonitor
     {
         if ($this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite') {
             // The SQLite created_at default is datetime('now') in UTC.
-            // Match the Analytics rolling elapsed-day cutoff, not site-local wall time.
-            return (new \DateTimeImmutable('@' . time()))->modify('-' . $days . ' days')->format('Y-m-d H:i:s');
+            // Signed elapsed seconds avoid PHP-version-specific '--1 days' parsing:
+            // zero means now, and a negative direct range means a future cutoff.
+            $seconds = $days * 86400;
+            if (!is_int($seconds)) {
+                throw new \InvalidArgumentException('Report day range is outside the UTC timestamp domain.');
+            }
+            $cutoff = time() - $seconds;
+            // SQLite's datetime text has a four-digit year (0000 through 9999).
+            // Reject overflow or an unrepresentable date instead of comparing
+            // a wrapped or variable-width timestamp against stored UTC strings.
+            if (!is_int($cutoff) || $cutoff < -62167219200 || $cutoff > 253402300799) {
+                throw new \InvalidArgumentException('Report day range is outside the UTC timestamp domain.');
+            }
+            return gmdate('Y-m-d H:i:s', $cutoff);
         }
         // Preserve the existing convention for other databases.
         return date('Y-m-d H:i:s', strtotime("-{$days} days"));

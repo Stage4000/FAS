@@ -126,6 +126,18 @@ namespace {
                         }
                         windowCheck(expectedWindow($rows,$now,$cutoff),readWindow($monitor,$analytics,0),"$season $zone direct zero-day boundary");
                         windowCheck(expectedWindow($rows,$now+86400,$cutoff),readWindow($monitor,$analytics,-1),"$season $zone direct negative range");
+                        windowCheck(expectedWindow($rows,$now+7*86400,$cutoff),readWindow($monitor,$analytics,-7),"$season $zone direct negative seven-day range");
+                        // These direct unsupported ranges must not silently wrap to
+                        // unrelated timestamps or broaden a report's result.
+                        foreach ([PHP_INT_MIN,PHP_INT_MAX,intdiv(PHP_INT_MIN,86400),-10000000,10000000] as $extreme) {
+                            foreach (['getSummary','getCountsByArea','getRecentEvents'] as $method) {
+                                $outcome='returned';
+                                try { $monitor->$method($extreme); }
+                                catch (InvalidArgumentException $e) { $outcome='rejected'; }
+                                catch (Throwable $e) { $outcome=get_class($e); }
+                                windowCheck('rejected',$outcome,"$season $zone $method rejects out-of-domain range $extreme");
+                            }
+                        }
                     }
                     if($days===365) windowCheck($analytics->getCheckoutDropoff(365),$analytics->getCheckoutDropoff(400),"$season $zone analytics upper clamp");
                     windowCheck($before,snapshot($db),"$season $days $zone no writes to stored rows");
