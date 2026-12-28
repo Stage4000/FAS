@@ -156,7 +156,7 @@ class EbaySyncHealth
         ]);
     }
 
-    public function recordRemovedSoldItem($syncLogId, $ebayItemId, array $product = null, $message = 'Sold or ended on eBay and removed from active inventory'): void
+    public function recordRemovedSoldItem($syncLogId, $ebayItemId, ?array $product = null, $message = 'Sold or ended on eBay and removed from active inventory'): void
     {
         $this->recordItemEvent([
             'sync_log_id' => $syncLogId,
@@ -173,7 +173,7 @@ class EbaySyncHealth
         ]);
     }
 
-    public function recordHiddenSoldItem($syncLogId, $ebayItemId, array $product = null, $message = 'Sold or ended on eBay and removed from active inventory'): void
+    public function recordHiddenSoldItem($syncLogId, $ebayItemId, ?array $product = null, $message = 'Sold or ended on eBay and removed from active inventory'): void
     {
         $this->recordRemovedSoldItem($syncLogId, $ebayItemId, $product, $message);
     }
