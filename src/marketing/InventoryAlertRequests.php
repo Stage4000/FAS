@@ -39,8 +39,13 @@ final class InventoryAlertRequests
             status TEXT NOT NULL CHECK(status IN ('pending','active','cancelled','expired','completed')),
             confirm_hash TEXT UNIQUE,cancel_hash TEXT UNIQUE,
             confirm_expires INTEGER NOT NULL,verified_at INTEGER,active_expires INTEGER,
-            baseline_json TEXT,closed_at INTEGER
+            baseline_json TEXT,closed_at INTEGER,verified_recipient_hash TEXT,pending_recipient_hash TEXT
         )");
+        // Explicit additive compatibility only. Historical verified rows are
+        // deliberately not backfilled or granted recipient authority.
+        $columns=array_column($db->query('PRAGMA table_info(inventory_alert_requests)')->fetchAll(\PDO::FETCH_ASSOC),'name');
+        if(!in_array('verified_recipient_hash',$columns,true))$db->exec('ALTER TABLE inventory_alert_requests ADD COLUMN verified_recipient_hash TEXT');
+        if(!in_array('pending_recipient_hash',$columns,true))$db->exec('ALTER TABLE inventory_alert_requests ADD COLUMN pending_recipient_hash TEXT');
         $db->exec("CREATE UNIQUE INDEX IF NOT EXISTS inventory_alert_open_scope ON inventory_alert_requests(email,scope_hash)
             WHERE status IN ('pending','active')");
     }
@@ -72,6 +77,31 @@ final class InventoryAlertRequests
         }
         return $value;
     }
+    /** Private exact verified-recipient drift proof, scrubbed on closure. */
+    public static function recipientProof(int $id,string $scopeHash,int $verifiedAt,string $recipient):string
+    {
+        if($id<1||$verifiedAt<1||preg_match('/^[a-f0-9]{64}$/D',$scopeHash)!==1||self::normalizeRecipient($recipient)!==$recipient){
+            throw new \InvalidArgumentException('Invalid private verified-recipient identity.');
+        }
+        return hash('sha256',json_encode(['inventory-verified-recipient-v1',$id,$scopeHash,$verifiedAt,$recipient],JSON_THROW_ON_ERROR));
+    }
+
+    private static function pendingProof(array $row):?string
+    {
+        try{
+            if(!is_string($row['scope_hash']??null)||preg_match('/^[a-f0-9]{64}$/D',$row['scope_hash'])!==1
+                ||!is_string($row['confirm_hash']??null)||preg_match('/^[a-f0-9]{64}$/D',$row['confirm_hash'])!==1
+                ||!is_int($row['consented_at']??null)||$row['consented_at']<1
+                ||self::normalizeRecipient($row['email']??null)!==$row['email'])return null;
+            return hash('sha256',json_encode(['inventory-pending-recipient-v1',$row['scope_hash'],$row['consented_at'],$row['confirm_hash'],$row['email']],JSON_THROW_ON_ERROR));
+        }catch(\InvalidArgumentException|\TypeError $e){return null;}
+    }
+    private static function hasPendingProof(array $row):bool
+    {
+        $proof=self::pendingProof($row);
+        return $proof!==null&&is_string($row['pending_recipient_hash']??null)&&hash_equals($row['pending_recipient_hash'],$proof);
+    }
+
     private static function capability(mixed $token):?string
     {
         return is_string($token)&&preg_match('/^[a-f0-9]{64}$/D',$token)===1?hash('sha256',$token):null;
@@ -100,15 +130,18 @@ final class InventoryAlertRequests
         return $this->atomic(function()use($email,$scopeJson,$scopeHash){
             $now=$this->now();
             $this->run("UPDATE inventory_alert_requests SET status='expired',closed_at=?,email='',scope_json='',confirm_hash=NULL,
-                cancel_hash=NULL,baseline_json=NULL WHERE email=? AND scope_hash=? AND status IN ('pending','active') AND
+                cancel_hash=NULL,baseline_json=NULL,verified_recipient_hash=NULL,pending_recipient_hash=NULL WHERE email=? AND scope_hash=? AND status IN ('pending','active') AND
                 ((status='pending' AND confirm_expires<=?) OR (status='active' AND active_expires<=?) OR consent_version<>?)",
                 [$now,$email,$scopeHash,$now,$now,self::CONSENT_VERSION]);
             if($this->run("SELECT 1 FROM inventory_alert_requests WHERE email=? AND scope_hash=? AND status IN ('pending','active')",
                 [$email,$scopeHash])->fetchColumn())return ['created'=>false];
             $confirm=bin2hex(random_bytes(32));$cancel=bin2hex(random_bytes(32));
-            $this->run("INSERT INTO inventory_alert_requests(email,scope_json,scope_hash,consent_version,consented_at,status,confirm_hash,cancel_hash,confirm_expires)
-                VALUES(?,?,?,?,?,'pending',?,?,?)",[$email,$scopeJson,$scopeHash,self::CONSENT_VERSION,$now,
-                hash('sha256',$confirm),hash('sha256',$cancel),$now+$this->confirmationTtl]);
+            $confirmHash=hash('sha256',$confirm);
+            $pendingProof=self::pendingProof(['email'=>$email,'scope_hash'=>$scopeHash,'consented_at'=>$now,'confirm_hash'=>$confirmHash]);
+            if($pendingProof===null)throw new \RuntimeException('Invalid private pending recipient proof.');
+            $this->run("INSERT INTO inventory_alert_requests(email,scope_json,scope_hash,consent_version,consented_at,status,confirm_hash,cancel_hash,confirm_expires,pending_recipient_hash)
+                VALUES(?,?,?,?,?,'pending',?,?,?,?)",[$email,$scopeJson,$scopeHash,self::CONSENT_VERSION,$now,
+                $confirmHash,hash('sha256',$cancel),$now+$this->confirmationTtl,$pendingProof]);
             return ['created'=>true,'id'=>(int)$this->db->lastInsertId(),'confirm'=>$confirm,'cancel'=>$cancel];
         });
     }
@@ -118,8 +151,10 @@ final class InventoryAlertRequests
     {
         $hash=self::capability($token);
         if($id<1||$hash===null)return false;
-        return (bool)$this->run("SELECT 1 FROM inventory_alert_requests WHERE id=? AND confirm_hash=? AND status='pending'
-            AND consent_version=? AND confirm_expires>?",[$id,$hash,self::CONSENT_VERSION,$this->now()])->fetchColumn();
+        $pending=$this->run("SELECT email,scope_hash,consented_at,confirm_hash,pending_recipient_hash FROM inventory_alert_requests
+            WHERE id=? AND confirm_hash=? AND status='pending' AND consent_version=? AND confirm_expires>?",
+            [$id,$hash,self::CONSENT_VERSION,$this->now()])->fetch(\PDO::FETCH_ASSOC);
+        return $pending!==false&&self::hasPendingProof($pending);
     }
 
     /** Server-owned current catalog snapshot is captured at verified activation. */
@@ -128,17 +163,18 @@ final class InventoryAlertRequests
         $hash=self::capability($token);if($hash===null)return false;
         $pending=$this->run("SELECT * FROM inventory_alert_requests WHERE confirm_hash=? AND status='pending'
             AND consent_version=? AND confirm_expires>?",[$hash,self::CONSENT_VERSION,$this->now()])->fetch(\PDO::FETCH_ASSOC);
-        if(!$pending)return false;
+        if(!$pending||!self::hasPendingProof($pending))return false;
         $scope=self::storedScope($pending);
         $baseline=InventoryAlertMatch::snapshot($scope,$catalog($scope));
         $baselineJson=json_encode($baseline,JSON_THROW_ON_ERROR);
         return $this->atomic(function()use($pending,$hash,$baselineJson){
             $now=$this->now();
-            return $this->run("UPDATE inventory_alert_requests SET status='active',verified_at=?,active_expires=?,baseline_json=?,confirm_hash=NULL
+            $recipientProof=self::recipientProof((int)$pending['id'],$pending['scope_hash'],$now,$pending['email']);
+            return $this->run("UPDATE inventory_alert_requests SET status='active',verified_at=?,active_expires=?,baseline_json=?,confirm_hash=NULL,verified_recipient_hash=?,pending_recipient_hash=NULL
                 WHERE id=? AND status='pending' AND confirm_hash=? AND consent_version=? AND consented_at=? AND scope_hash=?
-                AND scope_json=? AND email=? AND confirm_expires>?",
-                [$now,$now+$this->activeTtl,$baselineJson,$pending['id'],$hash,self::CONSENT_VERSION,$pending['consented_at'],
-                $pending['scope_hash'],$pending['scope_json'],$pending['email'],$now])->rowCount()===1;
+                AND scope_json=? AND email=? AND pending_recipient_hash=? AND confirm_expires>?",
+                [$now,$now+$this->activeTtl,$baselineJson,$recipientProof,$pending['id'],$hash,self::CONSENT_VERSION,$pending['consented_at'],
+                $pending['scope_hash'],$pending['scope_json'],$pending['email'],$pending['pending_recipient_hash'],$now])->rowCount()===1;
         });
     }
 
@@ -146,7 +182,7 @@ final class InventoryAlertRequests
     {
         $hash=self::capability($token);if($hash===null)return false;
         return $this->atomic(fn()=>$this->run("UPDATE inventory_alert_requests SET status='cancelled',closed_at=?,email='',scope_json='',
-            confirm_hash=NULL,cancel_hash=NULL,baseline_json=NULL WHERE cancel_hash=? AND status IN ('pending','active')",
+            confirm_hash=NULL,cancel_hash=NULL,baseline_json=NULL,verified_recipient_hash=NULL,pending_recipient_hash=NULL WHERE cancel_hash=? AND status IN ('pending','active')",
             [$this->now(),$hash])->rowCount()===1);
     }
 
@@ -156,7 +192,7 @@ final class InventoryAlertRequests
         return $this->atomic(function()use($limit){
             $now=$this->now();
             return $this->run("UPDATE inventory_alert_requests SET status='expired',closed_at=?,email='',scope_json='',confirm_hash=NULL,
-                cancel_hash=NULL,baseline_json=NULL WHERE id IN (SELECT id FROM inventory_alert_requests WHERE status IN ('pending','active')
+                cancel_hash=NULL,baseline_json=NULL,verified_recipient_hash=NULL,pending_recipient_hash=NULL WHERE id IN (SELECT id FROM inventory_alert_requests WHERE status IN ('pending','active')
                 AND ((status='pending' AND confirm_expires<=?) OR (status='active' AND active_expires<=?) OR consent_version<>?)
                 ORDER BY id LIMIT ?)",[$now,$now,$now,self::CONSENT_VERSION,$limit])->rowCount();
         });
@@ -168,7 +204,11 @@ final class InventoryAlertRequests
         if($id<1)return null;
         $row=$this->run("SELECT * FROM inventory_alert_requests WHERE id=? AND status='active' AND consent_version=?
             AND verified_at IS NOT NULL AND active_expires>?",[$id,self::CONSENT_VERSION,$this->now()])->fetch(\PDO::FETCH_ASSOC);
-        if(!$row)return null;
+        if(!$row||!is_string($row['verified_recipient_hash']??null))return null;
+        try{
+            $proof=self::recipientProof((int)$row['id'],$row['scope_hash'],(int)$row['verified_at'],$row['email']);
+        }catch(\InvalidArgumentException|\TypeError $e){return null;}
+        if(!hash_equals($row['verified_recipient_hash'],$proof))return null;
         $scope=self::storedScope($row);$baseline=json_decode($row['baseline_json'],true,32,JSON_THROW_ON_ERROR);
         if(!is_array($baseline)||!isset($baseline['scope_hash'])||!is_string($baseline['scope_hash'])||
             !hash_equals($row['scope_hash'],$baseline['scope_hash'])){

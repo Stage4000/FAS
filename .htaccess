@@ -44,6 +44,10 @@ ErrorDocument 404 /404.php
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
 
+    # Exact one-time inventory alert routes; absent private runtime remains closed.
+    RewriteRule ^inventory-alert/(confirm|cancel)$ inventory-alert.php [L]
+    RewriteRule ^api/inventory-alert/(request|confirm|cancel)$ inventory-alert.php [L]
+
     # Pretty URLs - Remove .php extension
     # SEO endpoints
     RewriteRule ^sitemap\.xml$ sitemap.php [L]

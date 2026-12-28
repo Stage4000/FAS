@@ -5,6 +5,7 @@ namespace FAS\Marketing;
 require_once __DIR__.'/../utils/ProductIdentifierOutput.php';
 require_once __DIR__.'/../utils/ProductCondition.php';
 require_once __DIR__.'/../payments/CheckoutPricing.php';
+require_once __DIR__.'/InventoryAlertCategoryScope.php';
 
 /**
  * Dormant matching foundation for an explicit one-time inventory request.
@@ -16,12 +17,12 @@ final class InventoryAlertMatch
     private const MAX_ROWS = 10000;
     private const MAX_MATCHES = 500;
 
-    /** Initial supported scope is an exact identifier with an explicit make. */
+    /** Supported scope is an exact identifier with an explicit make, optionally narrowed by server-derived category ancestry. */
     public static function scope(array $input): array
     {
-        // Reject unsupported category, model, collection, URL, or flag fields
+        // Reject unsupported client category/model/collection/URL/flag fields
         // instead of broadening a requested scope by dropping them.
-        if (count($input)!==2 || array_diff(array_keys($input),['search','manufacturer'])) {
+        if (count($input)<2 || count($input)>3 || array_diff(array_keys($input),['search','manufacturer','category_scope'])) {
             throw new \InvalidArgumentException('Choose a manufacturer and exact part identifier.');
         }
         $manufacturer=self::manufacturer($input['manufacturer']??null);
@@ -29,13 +30,20 @@ final class InventoryAlertMatch
         if ($manufacturer===null || $identifier===null) {
             throw new \InvalidArgumentException('Choose a manufacturer and exact part identifier.');
         }
-        return ['manufacturer'=>$manufacturer,'search'=>$identifier];
+        $scope=['manufacturer'=>$manufacturer,'search'=>$identifier];
+        if(array_key_exists('category_scope',$input)){
+            if(!is_array($input['category_scope']))throw new \InvalidArgumentException('Invalid server-derived category scope.');
+            $scope['category_scope']=InventoryAlertCategoryScope::canonical($input['category_scope']);
+        }
+        return $scope;
     }
 
     /** Rebuild only a supported same-origin storefront URL. */
     public static function catalogPath(array $scope): string
     {
-        return '/products?'.http_build_query(self::scope($scope),'','&',PHP_QUERY_RFC3986);
+        $scope=self::scope($scope);$query=['manufacturer'=>$scope['manufacturer'],'search'=>$scope['search']];
+        if(isset($scope['category_scope']))$query+=InventoryAlertCategoryScope::request($scope['category_scope']);
+        return '/products?'.http_build_query($query,'','&',PHP_QUERY_RFC3986);
     }
 
     private static function manufacturer(mixed $value): ?string
@@ -90,6 +98,14 @@ final class InventoryAlertMatch
         if ($display['held'] || self::manufacturer($display['brand'])!==$scope['manufacturer']
             || strlen($display['mpn'])>255 || preg_match('//u',$display['mpn'])!==1 || preg_match('/[\x00-\x1f\x7f]/',$display['mpn'])) return null;
         if (self::identifier($sku)!==$scope['search'] && self::identifier($display['mpn'])!==$scope['search']) return null;
+        $categoryIdentity=[];
+        if(isset($scope['category_scope'])){
+            $category=$scope['category_scope'];
+            if(!is_string($row['_inventory_alert_category_scope']??null)
+                ||!hash_equals(InventoryAlertCategoryScope::fingerprint($category),$row['_inventory_alert_category_scope'])
+                ||!InventoryAlertCategoryScope::includes($category,$row))return null;
+            foreach($category['selected'] as $i=>$categoryId)$categoryIdentity[]=(string)$row['ebay_store_cat'.($i+1).'_id'];
+        }
         // Price comes from the same authoritative checkout path. Reject malformed
         // raw legacy price values rather than coercing them into a free listing.
         if (!isset($row['website_override_cents'])) {
@@ -105,7 +121,9 @@ final class InventoryAlertMatch
             return null;
         }
         // Preserve exact source identity, not merely the normalization used for search.
-        return hash('sha256',json_encode([$scope,$id,$sku,$source,$external,$display['brand'],$display['mpn']],JSON_THROW_ON_ERROR));
+        $identity=[$scope,$id,$sku,$source,$external,$display['brand'],$display['mpn']];
+        if($categoryIdentity)$identity[]=$categoryIdentity;
+        return hash('sha256',json_encode($identity,JSON_THROW_ON_ERROR));
     }
 
     /** At activation/discovery, bind a bounded deterministic map to its exact scope. */

@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace FAS\Marketing;
 
 require_once __DIR__.'/InventoryAlertRequests.php';
+require_once __DIR__.'/InventoryAlertMessage.php';
 
 /** Dormant one-time receipt preflight. No recipient, sender, provider or scheduler. */
 final class InventoryAlertDelivery
@@ -10,10 +11,11 @@ final class InventoryAlertDelivery
     private \PDO $db;
     private InventoryAlertRequests $requests;
     private $clock;
+    private ?InventoryAlertMessage $message;
 
-    public function __construct(\PDO $db,int $confirmationTtl,int $activeTtl,?callable $clock=null)
+    public function __construct(\PDO $db,int $confirmationTtl,int $activeTtl,?callable $clock=null,?InventoryAlertMessage $message=null)
     {
-        $this->db=$db;$this->clock=$clock??static fn()=>time();
+        $this->db=$db;$this->clock=$clock??static fn()=>time();$this->message=$message;
         $this->requests=new InventoryAlertRequests($db,$confirmationTtl,$activeTtl,$this->clock);
     }
 
@@ -82,7 +84,7 @@ final class InventoryAlertDelivery
     private function current(array $active,int $candidate,string $fingerprint,callable $readCurrent):bool
     {
         if(!$this->sameRequest($active))return false;
-        $row=$readCurrent($candidate);
+        $row=$readCurrent($candidate,$active['scope']);
         if(!is_array($row)||!InventoryAlertMatch::stillEligible($active['scope'],$candidate,$fingerprint,$row))return false;
         return $this->sameRequest($active);
     }
@@ -105,7 +107,7 @@ final class InventoryAlertDelivery
             }
             if($status==='accepted'){
                 $this->run("UPDATE inventory_alert_requests SET status='completed',closed_at=?,email='',scope_json='',
-                    confirm_hash=NULL,cancel_hash=NULL,baseline_json=NULL WHERE id=? AND status='active' AND consent_version=?",
+                    confirm_hash=NULL,cancel_hash=NULL,baseline_json=NULL,verified_recipient_hash=NULL,pending_recipient_hash=NULL WHERE id=? AND status='active' AND consent_version=?",
                     [$now,$claim['request_id'],InventoryAlertRequests::CONSENT_VERSION]);
             }
             return $status;
@@ -122,6 +124,9 @@ final class InventoryAlertDelivery
         $current=InventoryAlertMatch::snapshot($active['scope'],$discover($active['scope']));
         $new=InventoryAlertMatch::newlyEligible($active['baseline'],$current);
         if(!$new)return 'no_match';
+        if($this->message===null)return 'unavailable';
+        // No transport attempt when an explicit approved message origin is absent.
+        $message=$this->message->available($active['scope']);
         $candidate=array_key_first($new);$fingerprint=$new[$candidate];
         if(!$this->current($active,$candidate,$fingerprint,$readCurrent))return 'not_eligible';
         $claim=$this->reserve($active,$candidate,$fingerprint);
@@ -146,7 +151,7 @@ final class InventoryAlertDelivery
 
         $status='unknown';$receipt=null;
         try{
-            $reply=$adapter(['request_id'=>$requestId,'candidate_id'=>$candidate,'submission_key'=>$claim['submission_key']]);
+            $reply=$adapter(['request_id'=>$requestId,'candidate_id'=>$candidate,'submission_key'=>$claim['submission_key'],'message'=>$message]);
             if(is_array($reply)&&count($reply)===2&&in_array($reply['status']??null,['accepted','not_submitted'],true)
                 &&is_string($reply['receipt']??null)&&$reply['receipt']!==''&&strlen($reply['receipt'])<=256
                 &&preg_match('//u',$reply['receipt'])===1&&!preg_match('/[\x00-\x1f\x7f]/',$reply['receipt'])){

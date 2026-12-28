@@ -27,11 +27,13 @@ if ($modelSlug) {
 $ebayAPI = null;
 $ebayCategories = [];
 $flatCategories = [];
+$inventoryAlertTaxonomy = [];
 $categoryScope = [$ebayCat1, $ebayCat2, $ebayCat3];
 try {
     $config = require __DIR__ . '/../src/config/config.php';
     $ebayAPI = new \FAS\Integrations\EbayAPI($config);
-    $categoryGroups = \FAS\Utils\CatalogCategoryGroups::groupSiblings($ebayAPI->getStoreCategoriesHierarchical());
+    $inventoryAlertTaxonomy = $ebayAPI->getStoreCategoriesHierarchical();
+    $categoryGroups = \FAS\Utils\CatalogCategoryGroups::groupSiblings($inventoryAlertTaxonomy);
     $selection = \FAS\Utils\CatalogCategoryGroups::selection($categoryGroups, $categoryScope);
     $categoryScope = $selection['scope'];
     [$ebayCat1, $ebayCat2, $ebayCat3] = $selection['selected'];

@@ -1,6 +1,6 @@
 """Actual disposable PHP HTTP request/confirm/cancel contract; no route or real transport installed."""
 from pathlib import Path
-import json,os,sqlite3,socket,subprocess,tempfile,time,urllib.request,urllib.error
+import json,os,sqlite3,socket,subprocess,tempfile,time,urllib.request,urllib.error,urllib.parse
 
 ROOT=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='fas-alert-enrollment-') as temp:
@@ -13,10 +13,16 @@ with tempfile.TemporaryDirectory(prefix='fas-alert-enrollment-') as temp:
     router=base/'router.php'
     router.write_text(r'''<?php
     require getenv('FAS_ALERT_FIXTURE_SOURCE');
+    require dirname(getenv('FAS_ALERT_FIXTURE_SOURCE')).'/InventoryAlertAdmission.php';
     $db=new PDO('sqlite:'.getenv('FAS_ALERT_FIXTURE_DB'));
     $catalog=static function($scope){
         file_put_contents(getenv('FAS_ALERT_FIXTURE_READS'),"read\n",FILE_APPEND);
-        return [['id'=>10,'sku'=>'SYN-10','manufacturer'=>'Fixture Make','model'=>'MPN1234','source'=>'manual','quantity'=>1,'is_active'=>1,'show_on_website'=>1,'price'=>100]];
+        $row=['id'=>10,'sku'=>'SYN-10','manufacturer'=>'Fixture Make','model'=>'MPN1234','source'=>'manual','quantity'=>1,'is_active'=>1,'show_on_website'=>1,'price'=>100];
+        if(isset($scope['category_scope'])){
+            $row+=['ebay_store_cat1_id'=>1,'ebay_store_cat2_id'=>11,'ebay_store_cat3_id'=>111,
+                '_inventory_alert_category_scope'=>FAS\Marketing\InventoryAlertCategoryScope::fingerprint($scope['category_scope'])];
+        }
+        return [$row];
     };
     // Synthetic-only sink in a 0700 TemporaryDirectory. Never call any mail provider.
     $verification=static function($data){
@@ -31,11 +37,15 @@ with tempfile.TemporaryDirectory(prefix='fas-alert-enrollment-') as temp:
         if(trim(file_get_contents(getenv('FAS_ALERT_FIXTURE_MODE')))==='expired'&&$calls++>0)return 1601;
         return 1000;
     };
-    $handler=new FAS\Marketing\InventoryAlertEnrollment($db,600,7200,$catalog,$verification,$clock);
+    $quota=new FAS\Marketing\InventoryAlertAdmission($db,str_repeat('q',32),50,3,100,600,static fn()=>1000);
+    $modeNow=trim(file_get_contents(getenv('FAS_ALERT_FIXTURE_MODE')));
+    $node=static fn($id,$name,$children=[])=>['id'=>$id,'name'=>$name,'children'=>$children];
+    $tree=static fn()=>[$node(1,'Other',[$node(11,'HONDA',[$node(111,'XR')])]),$node(2,'OTHER',[$node(21,'Honda',[$node(211,'xr')])]),$node(3,'Motorcycle',[$node(31,'HONDA',[$node(311,'XR')])])];
+    $handler=new FAS\Marketing\InventoryAlertEnrollment($db,600,7200,$catalog,$verification,$clock,$modeNow==='no-admission'?null:[$quota,'admit'],$modeNow==='no-tree'?null:$tree,$modeNow==='no-message'?null:new FAS\Marketing\InventoryAlertMessage('https://fixture.example.invalid'));
     $input=json_decode(file_get_contents('php://input'),true);
     header('Content-Type: application/json');header('Cache-Control: no-store');
     if(!is_array($input))$input=[];
-    $result=$handler->handle(ltrim(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),'/'),$_SERVER['REQUEST_METHOD'],$input);
+    $result=$handler->handle(ltrim(parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH),'/'),$_SERVER['REQUEST_METHOD'],$input,$modeNow==='no-actor'?null:'trusted-fixture-actor');
     http_response_code($result['status']);echo json_encode($result['body']);
     ''')
     with socket.socket() as listener:listener.bind(('127.0.0.1',0));port=listener.getsockname()[1]
@@ -72,6 +82,13 @@ with tempfile.TemporaryDirectory(prefix='fas-alert-enrollment-') as temp:
             check(request('request',valid)[0]==503 and not rows('inventory_alert_requests') and not sent(),'Malformed verification schema blocks retaining personal request')
             with sqlite3.connect(db) as conn:conn.execute('DROP TABLE inventory_alert_confirmations')
             subprocess.run(['php','-r',setup+" FAS\\Marketing\\InventoryAlertEnrollment::install($db);"],env=env,check=True)
+            check(request('request',valid)[0]==503 and not rows('inventory_alert_requests') and not sent(),'Missing private quota schema prevents request retention')
+            quota_setup=setup+" require dirname(getenv('FAS_ALERT_FIXTURE_SOURCE')).'/InventoryAlertAdmission.php'; (new FAS\\Marketing\\InventoryAlertAdmission($db,str_repeat('q',32),50,3,100,600,static fn()=>1000))->install();"
+            subprocess.run(['php','-r',quota_setup],env=env,check=True)
+            for missing in ['no-admission','no-actor','no-message']:
+                mode.write_text(missing)
+                check(request('request',valid)[0]==503 and not rows('inventory_alert_requests') and not sent(),'Unbound trusted actor or admission cannot retain request')
+            mode.write_text('accepted')
             check(request('request')[0]==405 and request('confirm')[0]==405 and request('cancel')[0]==405,'GET links/scanners do not mutate')
             for invalid in [dict(valid,consent=False),dict(valid,consent='1'),dict(valid,consent_version='newsletter'),dict(valid,email='bad'),dict(valid,url='https://example.invalid'),dict(valid,manufacturer=None)]:
                 check(request('request',invalid)[0]==422,'Malformed or unrelated request rejected')
@@ -83,6 +100,14 @@ with tempfile.TemporaryDirectory(prefix='fas-alert-enrollment-') as temp:
             payload=sent()[0];r=rows('inventory_alert_requests')[0];c=rows('inventory_alert_confirmations')[0]
             check(payload['recipient']=='fixture@example.invalid' and payload['catalog_path']=='/products?manufacturer=fixture%20make&search=mpn1234','Private adapter gets verified canonical scope only')
             check(payload['confirm_token']!=payload['cancel_token'] and r['status']=='pending','Separate capabilities, request still pending')
+            message=payload['message']
+            confirm_url='https://fixture.example.invalid/inventory-alert/confirm#'+payload['confirm_token']
+            cancel_url='https://fixture.example.invalid/inventory-alert/cancel#'+payload['cancel_token']
+            check(message['subject']=='Confirm your one-time inventory alert' and confirm_url in message['text'] and cancel_url in message['text']
+                  and 'explicitly confirm' in message['text'] and 'explicitly cancel' in message['text'],'Private mock gets exact fragment-only verification/cancel message with explicit action instructions')
+            check(payload['recipient'] not in message['text'] and 'does not subscribe you to marketing' in message['text']
+                  and all(urllib.parse.urlparse(url).query=='' for url in (confirm_url,cancel_url)),'Message contains no address, tracking, query secrets or promotional enrollment')
+
             serialized=json.dumps(first)+json.dumps(r)+json.dumps(c)
             check(payload['confirm_token'] not in serialized and payload['cancel_token'] not in serialized and payload['recipient'] not in json.dumps(first),'No raw capabilities in HTTP/database; recipient not disclosed in response')
             check(c['state']=='accepted' and c['receipt_hash'] and 'fixture-receipt' not in json.dumps(c),'Durable hashed confirmation receipt')
@@ -110,6 +135,38 @@ with tempfile.TemporaryDirectory(prefix='fas-alert-enrollment-') as temp:
             check(request('request',dict(valid,email='expired@example.invalid'))==first,'Pre-invocation expiry returns same generic response')
             check(len(sent())==prior_count and rows('inventory_alert_confirmations')[-1]['state']=='not_submitted','Expired capability does not call the mock verification adapter')
             check('mock sensitive failure' not in json.dumps(rows('inventory_alert_confirmations')),'Raw provider error never persisted')
+            mode.write_text('accepted')
+            # The original fixture address already charged two valid attempts.
+            # A new generation can use its last quota; subsequent differently
+            # scoped requests and duplicate cases cannot fan out verification.
+            check(request('request',dict(valid,search='NEWPART123'))==first and len(sent())==prior_count+1,'Last recipient budget permits one new generational verification')
+            remaining_count=len(rows('inventory_alert_requests'))
+            check(request('request',dict(valid,search='ANOTHERPART123'))==first and len(sent())==prior_count+1
+                  and len(rows('inventory_alert_requests'))==remaining_count,'Recipient denial is indistinguishable, retains no request and invokes no adapter')
+            with sqlite3.connect(db) as conn:
+                quota_text=json.dumps(conn.execute('SELECT * FROM inventory_alert_quota').fetchall())
+                check('fixture@example.invalid' not in quota_text and 'trusted-fixture-actor' not in quota_text,'Quota stores only pseudonymous bounded identities, not raw address or actor')
+            before_rows=len(rows('inventory_alert_requests'));before_attempts=len(sent())
+            category=dict(valid,email='category@example.invalid',cat3='211')
+            mode.write_text('no-tree')
+            check(request('request',category)[0]==503 and len(rows('inventory_alert_requests'))==before_rows and len(sent())==before_attempts,
+                  'Missing trusted server category tree does not silently broaden or retain a request')
+            mode.write_text('accepted')
+            check(request('request',dict(category,cat1='3'))[0]==422 and len(rows('inventory_alert_requests'))==before_rows and len(sent())==before_attempts,
+                  'Contradictory raw client category path rejected')
+            check(request('request',dict(valid,email='category@example.invalid',category_scope={'paths':[[1]]}))[0]==422 and len(sent())==before_attempts,
+                  'Client-supplied derived alias scope cannot be trusted')
+            check(request('request',category)==first and len(sent())==before_attempts+1,'Valid server-scoped category narrowing accepts generic request')
+            category_payload=sent()[-1]
+            check(category_payload['catalog_path']=='/products?manufacturer=fixture%20make&search=mpn1234&cat1=1&cat2=11&cat3=111',
+                  'Private verification adapter receives canonical verified category path')
+            check('https://fixture.example.invalid'+category_payload['catalog_path'] in category_payload['message']['text'],'Verification message retains the exact safe same-origin category-scoped link')
+            check(request('request',dict(category,cat3='111'))==first and len(sent())==before_attempts+1,
+                  'Equivalent raw category aliases are one pending generation')
+            check(request('confirm',{'token':category_payload['confirm_token'],'intent':True})==good
+                  and rows('inventory_alert_requests')[-1]['status']=='active','Verified category narrowing becomes active with same generic response')
+
+
             print(f'PASS {len(checks)} actual private mock verification HTTP contract assertions; no external provider or production route')
         finally:
             server.terminate();server.wait(timeout=10)

@@ -48,7 +48,7 @@ rejects(fn()=>iterator_to_array($catalog->discover($scope+['category'=>'anything
 check(iterator_to_array($catalog->discover(['manufacturer'=>"Fixture Make' OR 1=1 --",'search'=>'MPN1234']))===[],'Prepared SQL input cannot expand scope');
 check($sourceRows()===$before,'Actual query-only catalog unchanged');
 $private=new PDO('sqlite::memory:');Requests::install($private);Delivery::install($private);
-$requests=new Requests($private,600,7200,static fn()=>1000);$delivery=new Delivery($private,600,7200,static fn()=>1000);
+$requests=new Requests($private,600,7200,static fn()=>1000);$delivery=new Delivery($private,600,7200,static fn()=>1000,new \FAS\Marketing\InventoryAlertMessage('https://fixture.example.invalid'));
 $r=$requests->request('pipeline@example.invalid',$scope,Requests::CONSENT_VERSION,true);
 check($requests->confirm($r['confirm'],$discover),'Verified current server-owned baseline');
 check($delivery->attempt($r['id'],$discover,$current,static fn()=>throw new RuntimeException('Unexpected call'))==='no_match','Existing match never emits mock receipt');

@@ -1,0 +1,25 @@
+.inventory-alert-request { --alert-bg:#fff; --alert-text:#22282e; --alert-muted:#4f5861; --alert-border:#cdd3d9; --alert-accent:#922c37; --alert-focus:#1463aa; max-width:42rem; padding:clamp(1.1rem,4vw,2rem); border:1px solid var(--alert-border); border-radius:.8rem; color:var(--alert-text); background:var(--alert-bg); box-sizing:border-box; font-family:system-ui, sans-serif; line-height:1.55; overflow-wrap:anywhere; }
+.inventory-alert-request * { box-sizing:border-box; }
+.inventory-alert-eyebrow { display:block; color:var(--alert-accent); font-size:.85rem; font-weight:760; margin-bottom:.4rem; }
+.inventory-alert-request h2 { font-size:clamp(1.45rem,3vw,1.9rem); line-height:1.2; letter-spacing:-.02em; margin:0 0 .75rem; }
+.inventory-alert-request p { margin:.6rem 0 1rem; }
+.inventory-alert-scope { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); gap:.65rem 1rem; border:1px solid var(--alert-border); border-radius:.55rem; padding:.9rem; margin:1.4rem 0 .65rem; }
+.inventory-alert-scope dt { color:var(--alert-muted); font-size:.87rem; font-weight:600; }
+.inventory-alert-scope dd { margin:0; font-weight:650; min-width:0; }
+.inventory-alert-hint { color:var(--alert-muted); font-size:.9rem; }
+.inventory-alert-request fieldset { border:0; padding:0; margin:1.35rem 0 0; min-width:0; }
+.inventory-alert-request label { display:block; font-weight:630; }
+.inventory-alert-request input[type=email] { display:block; width:100%; min-height:2.9rem; font:inherit; color:var(--alert-text); background:var(--alert-bg); border:1px solid var(--alert-border); border-radius:.45rem; padding:.6rem .8rem; margin:.4rem 0 1rem; }
+.inventory-alert-request .inventory-alert-consent { display:flex; align-items:flex-start; gap:.75rem; font-weight:450; font-size:.95rem; margin-bottom:1.2rem; }
+.inventory-alert-consent input { flex:0 0 auto; width:1.2rem; height:1.2rem; margin-top:.18rem; accent-color:var(--alert-accent); }
+.inventory-alert-request button { width:100%; min-height:3rem; padding:.75rem 1rem; color:#fff; border:1px solid #9d2935; border-radius:.5rem; background:#9d2935; font:inherit; font-weight:700; cursor:pointer; }
+.inventory-alert-request button:disabled, .inventory-alert-request fieldset:disabled button { background:#dfe3e6; border-color:#bec5ca; color:#495057; cursor:default; }
+.inventory-alert-request :focus-visible { outline:.18rem solid var(--alert-focus); outline-offset:.18rem; }
+.inventory-alert-request .inventory-alert-status { color:var(--alert-muted); margin:.85rem 0 0; min-height:1.6em; font-size:.95rem; }
+@media(max-width:24rem){.inventory-alert-scope{grid-template-columns:1fr;gap:.2rem}.inventory-alert-scope dd{margin-bottom:.55rem}}
+@media(prefers-color-scheme:dark){.inventory-alert-request{--alert-bg:#242a30;--alert-text:#f0f2f4;--alert-muted:#d2d8df;--alert-border:#64707c;--alert-accent:#ff9ba8;--alert-focus:#a7d2ff}.inventory-alert-request button{background:#b73947;border-color:#b73947}.inventory-alert-request fieldset:disabled button{background:#3d4650;border-color:#657383;color:#e3e8ed}}
+
+/* Explicit catalog theme takes precedence over OS defaults. */
+[data-theme="dark"] .inventory-alert-request{--alert-bg:#242a30;--alert-text:#f0f2f4;--alert-muted:#d2d8df;--alert-border:#64707c;--alert-accent:#ff9ba8;--alert-focus:#a7d2ff}
+[data-theme="light"] .inventory-alert-request{--alert-bg:#fff;--alert-text:#22282e;--alert-muted:#4f5861;--alert-border:#cdd3d9;--alert-accent:#922c37;--alert-focus:#1463aa}
+.inventory-alert-request{margin-bottom:1rem}
