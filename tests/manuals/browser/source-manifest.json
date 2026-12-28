@@ -3,6 +3,8 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
+    "DEPLOYMENT.md": "d775c91f088dee264fbe42d060efce16fc6c03c3",
+    "tests/deployment-guidance-source-test.py": "ec95fe79422f5c0aa5bbede96f818132e6b91b56",
     "tests/paypal-webhook-readiness-http-test.py": "87cfd3d2843ef49af62ddf98f7f9763814d4fa97",
     "tests/showcase-reward-verification-test.php": "d175faae0b7db217aea462e85933e16e40746369",
     "tests/showcase-reward-verification-guard-test.py": "6e24545447add56ecf608a278d14998bb491b53a",
@@ -366,7 +368,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "256342a169a602a07238df00ca7e172684825f6c",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "72265a54de1ddd7eccf35564bc3321f03e077f98",
+    "tests/manuals/browser/reviewed_repository.py": "f3918ee4cd3969ffc549210db5a5c9a620c1bf05",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -666,6 +668,8 @@
     "tests/paid-order-notice-worker-test.php": "e1a4408722292c5617ad6d744ec7a83fe7069f51"
   },
   "allowed_changes": {
+    "DEPLOYMENT.md": "M",
+    "tests/deployment-guidance-source-test.py": "A",
     "tests/paypal-webhook-readiness-http-test.py": "M",
     "tests/showcase-reward-verification-test.php": "A",
     "tests/showcase-reward-verification-guard-test.py": "A",

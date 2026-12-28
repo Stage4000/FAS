@@ -401,6 +401,8 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'DEPLOYMENT.md': ('5ef793b166863b31e0d3b48e616431c738955de3', 'd775c91f088dee264fbe42d060efce16fc6c03c3'),
+    'tests/deployment-guidance-source-test.py': (None, 'ec95fe79422f5c0aa5bbede96f818132e6b91b56'),
     'tests/paypal-webhook-readiness-http-test.py': ('8a39f546b2498c1037f628e46d715555895b0a83', '87cfd3d2843ef49af62ddf98f7f9763814d4fa97'),
     'tests/manuals/intake-capacity-test.py': ('7b4132d4b3e2d25158a56c42a09164dd7d56092f', '60167b98e66f006845edd75c606e25ba2e762071'),
     'scripts/manuals-intake-capacity.py': ('d7f167734d6244624013d5c44bfef11596a01d0b', 'e168f5099ed08e5804c04102d6dc3bf4d1539086'),
