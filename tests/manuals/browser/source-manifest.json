@@ -3,6 +3,8 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
+    "tests/ebay-remaining-quantity-test.php": "063b9ce43dbc47a12863ad92a4a3c98259bbfa75",
+    "src/utils/EbaySyncHealth.php": "7a4bb08a7852bf22af3a2f169c24296f112eba81",
     "DEPLOYMENT.md": "d775c91f088dee264fbe42d060efce16fc6c03c3",
     "tests/deployment-guidance-source-test.py": "ec95fe79422f5c0aa5bbede96f818132e6b91b56",
     "tests/paypal-webhook-readiness-http-test.py": "87cfd3d2843ef49af62ddf98f7f9763814d4fa97",
@@ -19,7 +21,7 @@
     "src/utils/OrderReviewFlags.php": "9b4d49a0b12b26e0814f8e7c2791bb292040d510",
     "admin/index.php": "0dee71448ccec0b6a218a67592bafb3b71d3f8fb",
     "src/payments/PaidOrderNoticeSchema.php": "f39a57b53043ea88a28362c5ad6a966f9027c210",
-    ".github/workflows/manual-reader-browser.yml": "871a0b3e4fa8a0654e7f2b21e46d879edceccf2a",
+    ".github/workflows/manual-reader-browser.yml": "35876d071061258d72d456c99f2b5139aaf2ce57",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -368,7 +370,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "256342a169a602a07238df00ca7e172684825f6c",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "1a20702bcbcabbd561621b84ca21763ece312f3f",
+    "tests/manuals/browser/reviewed_repository.py": "ada9463e8cef95bbe4305d3fe2324f66a5184f4d",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -668,6 +670,7 @@
     "tests/paid-order-notice-worker-test.php": "e1a4408722292c5617ad6d744ec7a83fe7069f51"
   },
   "allowed_changes": {
+    "src/utils/EbaySyncHealth.php": "M",
     "DEPLOYMENT.md": "M",
     "tests/deployment-guidance-source-test.py": "A",
     "tests/paypal-webhook-readiness-http-test.py": "M",

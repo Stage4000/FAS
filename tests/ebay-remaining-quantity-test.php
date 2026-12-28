@@ -29,7 +29,15 @@ namespace FAS\Integrations {
 namespace {
     require_once __DIR__ . '/../src/integrations/EbayAPI.php';
     require_once __DIR__ . '/../src/utils/SyncLogger.php';
-    require_once __DIR__ . '/../src/utils/EbaySyncHealth.php';
+    // Treat declaration deprecations in the reviewed class as test failures.
+    set_error_handler(static function ($severity, $message, $file, $line) {
+        throw new ErrorException($message, 0, $severity, $file, $line);
+    }, E_DEPRECATED);
+    try {
+        require_once __DIR__ . '/../src/utils/EbaySyncHealth.php';
+    } finally {
+        restore_error_handler();
+    }
     require_once __DIR__ . '/../src/utils/ErrorMonitor.php';
     require_once __DIR__ . '/../src/models/Product.php';
 
@@ -44,6 +52,28 @@ namespace {
                 . ', got ' . var_export($actual, true));
         }
     }
+
+    // PHP 8.4 warns on implicit nullable parameters; the explicit type must
+    // preserve both historical no-product rows and real product snapshots.
+    $healthDb = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $health = new EbaySyncHealth($healthDb);
+    $health->ensureTables();
+    $fixtureProduct = ['id'=>57,'name'=>'Fixture','sku'=>'S57','ebay_url'=>'https://example.invalid/item'];
+    $health->recordRemovedSoldItem(null, 'removed-none');
+    $health->recordRemovedSoldItem(null, 'removed-null', null);
+    $health->recordRemovedSoldItem(null, 'removed-product', $fixtureProduct);
+    $health->recordHiddenSoldItem(null, 'hidden-none');
+    $health->recordHiddenSoldItem(null, 'hidden-null', null);
+    $health->recordHiddenSoldItem(null, 'hidden-product', $fixtureProduct);
+    $healthRows=$healthDb->query('SELECT ebay_item_id,product_id,product_name,product_sku,ebay_url,event_type,status FROM ebay_sync_item_events ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    assertQuantityResult([
+        ['ebay_item_id'=>'removed-none','product_id'=>null,'product_name'=>null,'product_sku'=>null,'ebay_url'=>null,'event_type'=>'removed_sold','status'=>'removed'],
+        ['ebay_item_id'=>'removed-null','product_id'=>null,'product_name'=>null,'product_sku'=>null,'ebay_url'=>null,'event_type'=>'removed_sold','status'=>'removed'],
+        ['ebay_item_id'=>'removed-product','product_id'=>57,'product_name'=>'Fixture','product_sku'=>'S57','ebay_url'=>'https://example.invalid/item','event_type'=>'removed_sold','status'=>'removed'],
+        ['ebay_item_id'=>'hidden-none','product_id'=>null,'product_name'=>null,'product_sku'=>null,'ebay_url'=>null,'event_type'=>'removed_sold','status'=>'removed'],
+        ['ebay_item_id'=>'hidden-null','product_id'=>null,'product_name'=>null,'product_sku'=>null,'ebay_url'=>null,'event_type'=>'removed_sold','status'=>'removed'],
+        ['ebay_item_id'=>'hidden-product','product_id'=>57,'product_name'=>'Fixture','product_sku'=>'S57','ebay_url'=>'https://example.invalid/item','event_type'=>'removed_sold','status'=>'removed']
+    ],$healthRows,'Explicit nullable eBay sync health handlers preserve exact stored rows');
 
     function listingXml(string $id, ?int $total, ?int $sold, string $status = 'Active'): string
     {
