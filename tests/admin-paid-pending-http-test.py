@@ -1,6 +1,8 @@
 """Actual authenticated order list using disposable SQLite and no merchant traffic."""
 from pathlib import Path
 import http.cookiejar
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -106,6 +108,22 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
             status,body=request(href)
             check(status==200 and rows(body)=={o[1] for o in orders},'All orders unchanged')
             check('href="orders.php?status=paid_pending"' in body and re.search(r'>\s*2 paid; fulfillment pending',body),'Pending card shows exact paid subset count and navigation')
+            dashboard_path='/admin/index.php'
+            def dashboard_counts():
+                status,body=request(dashboard_path)
+                check(status==200,'Authenticated main dashboard remains available')
+                counts=dict(re.findall(r'data-order-review-count="([^"]+)">\s*([^<]+?)\s*</strong>',body))
+                return counts,body
+            counts,dashboard=dashboard_counts()
+            check(counts=={'paid_pending':'2','missing_service':'3','no_order_tracking':'1','notice_review':'Unavailable'},
+                  'Main dashboard exact order review summaries distinguish unavailable receipt data')
+            for review_link in ('orders.php?status=paid_pending','orders.php?review=missing_service','orders.php?review=no_order_tracking','orders.php?review=notice_review','shipping-operations.php'):
+                check('href="'+review_link+'"' in dashboard,'Dashboard links to exact existing review workspace: '+review_link)
+            section=dashboard.split('id="order-review-dashboard"',1)[1].split('</section>',1)[0]
+            check('buyer@' not in section and 'fixture-2@example.invalid' not in section and 'FIX-PAIDPENDING' not in section,
+                  'Dashboard review summary exposes only counts, not private order/customer details')
+            check(request(dashboard_path,who=client())[0]==302,'Anonymous dashboard never displays order review data')
+
             check(body.count('Paid — fulfillment pending')==3,'Only two paid/Pending rows plus filter label')
             check('&lt;Fixture paid second&gt;' in body,'Synthetic customer name stays escaped')
             status,body=request(href+'?status=paid_pending')
@@ -174,6 +192,9 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
                 detail=request('/admin/order-details.php?id=2')[1]
                 check('Checkout service storage is unavailable' in detail and 'No checkout service was saved for this order' not in detail,
                       'Detail distinguishes pre-migration storage from a missing saved service')
+                counts,_=dashboard_counts()
+                check(counts=={'paid_pending':'2','missing_service':'Unavailable','no_order_tracking':'1','notice_review':'Unavailable'},
+                      'Dashboard missing shipping storage is unavailable, not zero or every paid order')
                 check(rows(request(href+'?status=paid_pending')[1])=={'FIX-PAIDPENDING','FIX-PAIDPENDING2'},
                       'Legacy status filters still function without shipping storage')
                 with sqlite3.connect(dbfile) as db:
@@ -183,6 +204,82 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
                 with sqlite3.connect(dbfile) as db:
                     db.execute('ALTER TABLE fixture_saved_services RENAME TO order_shipping')
             check(snapshot()==original and service_snapshot()==original_services,'Disposable storage rename restored exact rows')
+            # A partial/ambiguous shipping table must not pretend to have zero
+            # missing choices and must not expose fabricated detail evidence.
+            with sqlite3.connect(dbfile) as db:
+                db.execute('ALTER TABLE order_shipping RENAME TO fixture_saved_services')
+                db.execute('CREATE TABLE order_shipping(order_id INTEGER,provider TEXT,courier_name TEXT,service_name TEXT,quoted_cents INTEGER,currency TEXT,origin_json TEXT,packages_json TEXT,PRIMARY KEY(order_id,provider))')
+            try:
+                counts,_=dashboard_counts()
+                check(counts['missing_service']=='Unavailable','Dashboard detects ambiguous shipping identity')
+                status,body=request(href+'?review=missing_service')
+                check(status==200 and not rows(body) and 'Checkout service storage is unavailable' in body,'Orders uses same unavailable shipping evidence guard')
+                status,body=request('/admin/order-details.php?id=2')
+                check(status==200 and 'Checkout service storage is unavailable' in body and 'No checkout service was saved for this order' not in body,
+                      'Detail does not infer missing selection from ambiguous shipping storage')
+            finally:
+                with sqlite3.connect(dbfile) as db:
+                    db.execute('DROP TABLE order_shipping')
+                    db.execute('ALTER TABLE fixture_saved_services RENAME TO order_shipping')
+            check(snapshot()==original and service_snapshot()==original_services,'Shipping identity fixture leaves actual order and quote unchanged')
+
+
+            # Merchant notice review: absent storage is distinct from old orders or failed sends.
+            status,body=request(href+'?review=notice_review')
+            check(status==200 and not rows(body) and 'Merchant paid-order notice receipt storage is unavailable' in body
+                  and 'No merchant notice records evaluated' in body,'Unavailable notice receipt storage cannot claim legacy orders failed')
+            with sqlite3.connect(dbfile) as db:
+                check(db.execute("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('paid_order_notice_intents','paid_order_notice_receipts')").fetchone()[0]==0,
+                      'Notice review never initializes private storage')
+                db.execute("CREATE TABLE paid_order_notice_intents(order_id INTEGER PRIMARY KEY,status TEXT)")
+                db.execute("CREATE TABLE paid_order_notice_receipts(order_id INTEGER PRIMARY KEY,status TEXT,receipt_hash TEXT)")
+                db.executemany("INSERT INTO paid_order_notice_intents VALUES(?,'queued')",[(1,),(2,),(3,),(4,),(6,),(7,),(8,),(9,)])
+                db.executemany("INSERT INTO paid_order_notice_receipts VALUES(?,?,'mock-sensitive-hash')",
+                               [(1,'unknown'),(2,'unknown'),(3,'not_submitted'),(4,'<script>fixture</script>'),(6,'accepted'),(8,'withdrawn'),(9,'submitting')])
+                intents_before=db.execute('SELECT * FROM paid_order_notice_intents ORDER BY order_id').fetchall()
+                receipts_before=db.execute('SELECT * FROM paid_order_notice_receipts ORDER BY order_id').fetchall()
+            status,body=request(href+'?review=notice_review')
+            check(status==200 and rows(body)=={'FIX-PAIDPENDING','FIX-PROCESSING'} and 'value="notice_review" selected' in body,
+                  'Only explicit unknown/non-submission merchant receipts enter review filter')
+            check('Merchant paid-order notice outcome unknown' in body and 'Merchant paid-order notice not submitted' in body,'Distinct failure/unknown labels')
+            counts,_=dashboard_counts()
+            check(counts=={'paid_pending':'2','missing_service':'3','no_order_tracking':'1','notice_review':'2'},
+                  'Dashboard exact merchant notice review count matches list and excludes other outcomes')
+
+            check('mock-sensitive-hash' not in body and 'delivered to' not in body,'Receipt hashes and unverified delivery are never displayed')
+            check('FIX-UNPAID' not in rows(body) and '<script>fixture</script>' not in request(href)[1],
+                  'Unpaid orders and malformed stored receipt statuses never create invented notice evidence')
+            check(rows(request(href+'?status=paid_pending&review=notice_review')[1])=={'FIX-PAIDPENDING'},'Notice review combines with payment filter')
+            check(rows(request(href+'?review=notice_review&search=FIX-PROCESSING')[1])=={'FIX-PROCESSING'},'Notice review combines with search')
+            body=request(href)[1]
+            check('Merchant paid-order notice submission accepted; delivery unconfirmed' in body and
+                  'Merchant paid-order notice queued' in body and 'Merchant paid-order notice withdrawn before submission' in body and
+                  'Merchant paid-order notice submission pending' in body,'Queued, accepted-unconfirmed, withdrawn and submitting remain distinct')
+            check('Merchant paid-order notice' not in request('/admin/order-details.php?id=10')[1].split('Shipping Information')[0],
+                  'Legacy order without intent receives no invented notice status')
+            detail=request('/admin/order-details.php?id=2')[1]
+            check('Merchant paid-order notice outcome unknown' in detail and 'mock-sensitive-hash' not in detail,'Detail shows same safe held state')
+            check(request(href+'?review=notice_review',who=client())[0]==302,'Receipt view retains existing authenticated scope')
+            with sqlite3.connect(dbfile) as db:
+                check(db.execute('SELECT * FROM paid_order_notice_intents ORDER BY order_id').fetchall()==intents_before and
+                      db.execute('SELECT * FROM paid_order_notice_receipts ORDER BY order_id').fetchall()==receipts_before,
+                      'List/detail reads preserve all notice storage')
+                db.execute('ALTER TABLE paid_order_notice_receipts RENAME TO fixture_notice_receipts')
+            try:
+                status,body=request(href+'?review=notice_review')
+                check(status==200 and not rows(body) and 'Merchant paid-order notice receipt storage is unavailable' in body,
+                      'Missing receipt table never treats queued intents as failed')
+                with sqlite3.connect(dbfile) as db:
+                    db.execute('CREATE TABLE paid_order_notice_receipts(order_id INTEGER,status TEXT,PRIMARY KEY(order_id,status))')
+                    db.executemany('INSERT INTO paid_order_notice_receipts VALUES(?,?)',[(2,'accepted'),(2,'unknown')])
+                status,body=request(href+'?review=notice_review')
+                check(status==200 and not rows(body) and 'Merchant paid-order notice receipt storage is unavailable' in body,
+                      'Ambiguous composite receipt identity is unavailable, never a selected receipt')
+            finally:
+                with sqlite3.connect(dbfile) as db:
+                    db.execute('DROP TABLE IF EXISTS paid_order_notice_receipts')
+                    db.execute('ALTER TABLE fixture_notice_receipts RENAME TO paid_order_notice_receipts')
+            check(snapshot()==original and service_snapshot()==original_services,'Notice review never mutates orders or shipping selections')
 
             # Authorized status changes use an enumerated transition value. Both
             # rendered text and persisted state remain safe for historical values.
@@ -220,6 +317,70 @@ with tempfile.TemporaryDirectory(prefix='fas-paid-pending-http-') as temp:
                     columns=[col[1] for col in db.execute('PRAGMA table_info(orders)')]
                 expected[1][columns.index('order_status')]=target
                 check(after==[tuple(row) for row in expected],'Only requested order status changes: '+target)
+            # Exercise the real installed immutable intent schema; historical status-only
+            # fixtures above cannot accidentally display reconstructed notice content.
+            with sqlite3.connect(dbfile) as db:
+                db.execute('DROP TABLE paid_order_notice_intents')
+                db.execute('DROP TABLE paid_order_notice_receipts')
+            subprocess.run(['php','-r',r"""require $argv[1].'/src/payments/PaidOrderNoticeQueue.php';require $argv[1].'/src/payments/PaidOrderNoticeDelivery.php';$db=new PDO('sqlite:'.$argv[2]);FAS\Payments\PaidOrderNoticeQueue::install($db);FAS\Payments\PaidOrderNoticeDelivery::install($db);""",str(site),str(dbfile)],env=env,check=True)
+            with sqlite3.connect(dbfile) as db:
+                db.execute("UPDATE orders SET payment_status='completed',payment_method='paypal',order_status='pending' WHERE id=6")
+                saved = ('saved','easyship','Snapshot <Carrier>','Original & Service',1234,'USD')
+                absent = ('missing',None,None,None,None,None)
+                free = ('saved','free','Free shipping','Free',0,'USD')
+                for oid,shipping in [(1,saved),(2,saved),(3,saved),(4,saved),(5,saved),(6,free),(7,absent),(8,saved),(9,saved)]:
+                    provider_id=f'SYNORDER{oid}';capture_id=f'SYNCAPTURE{oid}'
+                    db.execute('UPDATE orders SET paypal_order_id=?,paypal_transaction_id=? WHERE id=?',(provider_id,capture_id,oid))
+                    capture_hash=hashlib.sha256(json.dumps([provider_id,capture_id],separators=(',',':')).encode()).hexdigest()
+                    if oid==9: capture_hash='f'*64
+                    db.execute("""INSERT INTO paid_order_notice_intents(order_id,capture_hash,payment_method,settlement,shipping_state,provider,courier_name,service_name,quoted_cents,currency,status,created_at)
+                        VALUES(?,?,'paypal',?,?,?,?,?,?,?,'queued',1000)""",(oid,capture_hash,'review' if oid==2 else 'paid',*shipping))
+                db.execute("INSERT INTO paid_order_notice_receipts(order_id,submission_key,status,started_at,receipt_hash) VALUES(8,'SYNTHETIC-SECRET','unknown',1000,'SYNTHETIC-RECEIPT')")
+                # Current shipping is deliberately different: the preview is capture evidence,
+                # not a new shipping quote or the order's present service display.
+                db.execute("UPDATE order_shipping SET courier_name='Current different carrier',service_name='Current shipping service',quoted_cents=9999 WHERE order_id=3")
+            def preview(oid,who=admin):
+                status,body=request(f'/admin/order-details.php?id={oid}',who=who)
+                match=re.search(r'<details[^>]+id="merchant-notice-preview"[^>]*>(.*?)</details>',body,re.S)
+                return status,match.group(1) if match else ''
+            def notice_snapshot():
+                with sqlite3.connect(dbfile) as db:
+                    return tuple(db.execute('SELECT * FROM '+table+' ORDER BY order_id').fetchall()
+                                 for table in ('paid_order_notice_intents','paid_order_notice_receipts'))
+            before_notices=notice_snapshot();before_orders=snapshot();before_services=service_snapshot()
+            status,body=preview(3)
+            check(status==200 and 'Preview saved merchant notice' in body and 'Paid order received: internal order #3' in body
+                  and 'Carrier: Snapshot &lt;Carrier&gt;' in body and 'Service: Original &amp; Service' in body
+                  and 'Saved quoted shipping amount: $12.34 USD' in body,'Actual authenticated preview uses canonical immutable snapshot and escapes labels')
+            check('Current different carrier' not in body and 'Current shipping service' not in body and '$99.99' not in body
+                  and 'SYNCAPTURE3' not in body and 'SYNORDER3' not in body and 'fixture-3@example.invalid' not in body,
+                  'Preview does not reconstruct shipping or expose buyer or payment references')
+            check('Read-only preview' in body and 'does not send, queue or confirm delivery' in body
+                  and '<form' not in body and '<button' not in body,'Preview is explicitly nonoperative and provides no send control')
+            body=preview(2)[1]
+            check('Payment captured — review required: internal order #2' in body and 'Do not fulfill it until reviewed.' in body,
+                  'Manual capture review warning preserved by canonical message renderer')
+            check('Saved quoted shipping amount: $0.00 USD' in preview(6)[1],'Captured free shipping keeps exact zero')
+            check('No original checkout shipping selection was saved.' in preview(7)[1] and 'do not guess the carrier' in preview(7)[1],
+                  'Missing original selection does not invent carrier, service or price')
+            for oid in (1,4,5,8,9,10):
+                check(preview(oid)==(200,''),f'Unpaid/refunded/cancelled/held/invalid/legacy {oid} has no preview')
+            check(preview(3,client())==(302,''),'Anonymous cannot see preview evidence')
+            check(notice_snapshot()==before_notices and snapshot()==before_orders and service_snapshot()==before_services,
+                  'Preview GET does not alter notice intents, receipts, orders or shipping')
+            with sqlite3.connect(dbfile) as db:
+                db.execute("UPDATE paid_order_notice_intents SET service_name=? WHERE order_id=3",('bad\nlabel',))
+            check(preview(3)==(200,''),'Malformed saved message is unavailable and never rendered')
+            with sqlite3.connect(dbfile) as db:
+                db.execute("UPDATE paid_order_notice_intents SET service_name='Original service' WHERE order_id=3")
+                for status in ('submitting','accepted','not_submitted','unknown','withdrawn'):
+                    db.execute("UPDATE paid_order_notice_receipts SET status=? WHERE order_id=8",(status,))
+                    # Commit before HTTP read because PHP uses an independent connection.
+                    db.commit()
+                    check(preview(8)==(200,''),f'{status} receipt cannot enable an eligible-preview or retry')
+            with sqlite3.connect(dbfile) as db:
+                db.execute('ALTER TABLE paid_order_notice_receipts RENAME TO fixture_preview_receipts')
+            check(preview(3)==(200,''),'Missing receipt evidence fails closed without preview')
             print('Verified authenticated order status boundary and safe historical display')
             print(f'PASS {CHECKS} authenticated paid/Pending order list assertions')
         except Exception:

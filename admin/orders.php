@@ -4,6 +4,8 @@ require_once __DIR__ . '/../src/config/Database.php';
 require_once __DIR__ . '/../src/utils/Timezone.php';
 require_once __DIR__ . '/../src/models/Order.php';
 require_once __DIR__ . '/../src/shipping/ShippingOrder.php';
+require_once __DIR__ . '/../src/payments/PaidOrderNoticeReview.php';
+require_once __DIR__ . '/../src/utils/OrderReviewFlags.php';
 
 $auth = new AdminAuth();
 $auth->requireLogin();
@@ -29,28 +31,29 @@ if (!is_string($status)) $status = 'all';
 $search = $_GET['search'] ?? '';
 if (!is_string($search)) $search = '';
 $review = $_GET['review'] ?? 'all';
-if (!is_string($review) || !in_array($review, ['all','missing_service','no_order_tracking'], true)) $review = 'all';
+if (!is_string($review) || !in_array($review, ['all','missing_service','no_order_tracking','notice_review'], true)) $review = 'all';
 
 // These read-only flags report only stored evidence, never carrier handoff or email delivery.
-$serviceStorageAvailable = \FAS\Shipping\ShippingOrder::installed($db);
-$missingService = $serviceStorageAvailable
-    ? "payment_status = 'completed' AND order_status IN ('pending','paid','processing','shipped')
-        AND NOT EXISTS (SELECT 1 FROM order_shipping WHERE order_id = orders.id)"
-    : "1 = 0";
-$missingTracking = "payment_status = 'completed' AND order_status IN ('processing','shipped')
-    AND COALESCE(TRIM(tracking_number, ' ' || char(9) || char(10) || char(11) || char(13)), '') = ''";
-
+$reviewFlags = \FAS\Utils\OrderReviewFlags::conditions($db);
+$serviceStorageAvailable = $reviewFlags['shipping_available'];
+$noticeStorageAvailable = $reviewFlags['notice_available'];
+$noticeStatus = $reviewFlags['notice_status'];
+$noticeReview = $reviewFlags['notice_review'];
+$missingService = $reviewFlags['missing_service'];
+$missingTracking = $reviewFlags['no_order_tracking'];
+$paidPending = $reviewFlags['paid_pending'];
 
 // Build query - only select columns needed for list view
 $sql = "SELECT id, order_number, customer_name, customer_email, created_at, 
         total_amount, payment_status, order_status,
         CASE WHEN {$missingService} THEN 1 ELSE 0 END AS missing_saved_service,
-        CASE WHEN {$missingTracking} THEN 1 ELSE 0 END AS no_order_tracking
+        CASE WHEN {$missingTracking} THEN 1 ELSE 0 END AS no_order_tracking,
+        {$noticeStatus} AS merchant_notice_status
         FROM orders WHERE 1=1";
 $params = [];
 
 if ($status === 'paid_pending') {
-    $sql .= " AND payment_status = 'completed' AND order_status = 'pending'";
+    $sql .= " AND ({$paidPending})";
 } elseif ($status !== 'all') {
     $sql .= " AND order_status = ?";
     $params[] = $status;
@@ -60,6 +63,8 @@ if ($review === 'missing_service') {
     $sql .= " AND ({$missingService})";
 } elseif ($review === 'no_order_tracking') {
     $sql .= " AND ({$missingTracking})";
+} elseif ($review === 'notice_review') {
+    $sql .= " AND ({$noticeReview})";
 }
 
 if (!empty($search)) {
@@ -80,7 +85,7 @@ $orders = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $statsQuery = "SELECT 
     COUNT(*) as total_orders,
     SUM(CASE WHEN order_status = 'pending' THEN 1 ELSE 0 END) as pending_orders,
-    SUM(CASE WHEN payment_status = 'completed' AND order_status = 'pending' THEN 1 ELSE 0 END) as paid_pending_orders,
+    SUM(CASE WHEN {$paidPending} THEN 1 ELSE 0 END) as paid_pending_orders,
     SUM(CASE WHEN order_status = 'processing' THEN 1 ELSE 0 END) as processing_orders,
     SUM(CASE WHEN order_status = 'completed' THEN 1 ELSE 0 END) as completed_orders,
     SUM(CASE WHEN order_status = 'cancelled' THEN 1 ELSE 0 END) as cancelled_orders,
@@ -187,6 +192,7 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                         <option value="all" <?php echo $review === 'all' ? 'selected' : ''; ?>>All review flags</option>
                         <option value="missing_service" <?php echo $review === 'missing_service' ? 'selected' : ''; ?> <?php echo !$serviceStorageAvailable ? 'disabled' : ''; ?>>No saved checkout service</option>
                         <option value="no_order_tracking" <?php echo $review === 'no_order_tracking' ? 'selected' : ''; ?>>No order tracking number recorded</option>
+                        <option value="notice_review" <?php echo $review === 'notice_review' ? 'selected' : ''; ?> <?php echo !$noticeStorageAvailable ? 'disabled' : ''; ?>>Merchant paid-order notice review</option>
                     </select>
                 </div>
                 <div class="col-md-4">
@@ -213,6 +219,9 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
     <?php if (!$serviceStorageAvailable): ?>
         <div class="alert alert-secondary" role="status">Checkout service storage is unavailable. Missing saved services cannot be determined or filtered until storage is initialized.</div>
     <?php endif; ?>
+    <?php if (!$noticeStorageAvailable): ?>
+        <p class="small text-muted" role="status">Merchant paid-order notice receipt storage is unavailable. No notification failure or delivery determination is made.</p>
+    <?php endif; ?>
     <p class="small text-muted mb-3">Review flags describe stored order records. An order tracking number is not proof of carrier handoff, and an empty number does not establish that no label or shipment exists. <a href="shipping-operations.php">Review carrier tracking and shipping notifications.</a></p>
 
     <!-- Orders Table -->
@@ -236,7 +245,7 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                             <tr>
                                 <td colspan="7" class="text-center py-4">
                                     <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
-                                    <p class="text-muted"><?php echo $review === 'missing_service' && !$serviceStorageAvailable ? 'No service records evaluated' : 'No orders found'; ?></p>
+                                    <p class="text-muted"><?php echo $review === 'missing_service' && !$serviceStorageAvailable ? 'No service records evaluated' : ($review === 'notice_review' && !$noticeStorageAvailable ? 'No merchant notice records evaluated' : 'No orders found'); ?></p>
                                 </td>
                             </tr>
                         <?php else: ?>
@@ -292,6 +301,9 @@ $stats = $db->query($statsQuery)->fetch(PDO::FETCH_ASSOC);
                                         <?php endif; ?>
                                         <?php if (!empty($order['no_order_tracking'])): ?>
                                             <small class="d-block fw-semibold mt-1">No order tracking number recorded</small>
+                                        <?php endif; ?>
+                                        <?php if ($noticeLabel = \FAS\Payments\PaidOrderNoticeReview::label($order['merchant_notice_status'])): ?>
+                                            <small class="d-block fw-semibold mt-1"><?php echo htmlspecialchars($noticeLabel, ENT_QUOTES, 'UTF-8'); ?></small>
                                         <?php endif; ?>
                                     </td>
                                     <td>

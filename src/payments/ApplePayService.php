@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace FAS\Payments;
 
 require_once __DIR__.'/../shipping/ShippingOrder.php';
+require_once __DIR__.'/PaidOrderNoticeQueue.php';
 
 /** One immutable FAS order and one idempotent PayPal order per payment attempt. */
 final class ApplePayService
@@ -16,6 +17,9 @@ final class ApplePayService
     private $shippingConfigResolver;
     private string $wallet;
     private string $paymentSource;
+    private bool $preparePaidNotice=false;
+
+    public function setPaidNoticePreparation(bool $enabled):void { $this->preparePaidNotice=$enabled; }
 
     public function setSecurityGate(callable $gate): void { $this->securityGate = $gate; }
     private function securityGate(string $kind, string $id): void
@@ -448,6 +452,9 @@ final class ApplePayService
                 [$review ? 'pending' : 'processing', $a['paypal_order_id'], $captureId, $notes, $order['id']]);
             $state = $review ? 'review' : 'paid';
             $this->run('UPDATE applepay_attempts SET capture_id = ?, status = ?, updated_at = ? WHERE id = ?', [$captureId, $state, time(), $a['id']]);
+            if ($this->preparePaidNotice && PaidOrderNoticeQueue::recordFresh($this->db,(int)$order['id'],$state)==='unavailable') {
+                error_log('Paid order notice intent unavailable; no notification was attempted.');
+            }
             return $this->result($this->attempt($a['id']), $state);
         });
     }

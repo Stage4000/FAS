@@ -4,6 +4,7 @@ require_once __DIR__ . '/../src/config/Database.php';
 require_once __DIR__ . '/../src/models/Product.php';
 require_once __DIR__ . '/../src/utils/Timezone.php';
 require_once __DIR__ . '/../src/utils/CSRF.php';
+require_once __DIR__ . '/../src/utils/OrderReviewFlags.php';
 
 $auth = new AdminAuth();
 $auth->requireLogin();
@@ -17,6 +18,7 @@ use FAS\Utils\CSRF;
 
 // Get database connection
 $pdo = Database::getInstance()->getConnection();
+$orderReviewCounts = \FAS\Utils\OrderReviewFlags::summary($pdo);
 
 // Get product count
 $productModel = new Product($pdo);
@@ -50,6 +52,15 @@ $lastSyncTimestamp = $lastSyncRow && $lastSyncRow['last_sync_timestamp']
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://unpkg.com/aos@2.3.1/dist/aos.css" rel="stylesheet">
     <link rel="stylesheet" href="css/admin-style.css">
+    <style>
+        #order-review-dashboard .order-review-action { color:#343a40; border-color:#6c757d; }
+        #order-review-dashboard .order-review-action:hover { color:#242629; background:#e9ecef; }
+        [data-theme="dark"] #order-review-dashboard .order-review-action { color:#e5e7eb; border-color:#9ca3af; }
+        [data-theme="dark"] #order-review-dashboard .order-review-action:hover { color:#fff; background:#3b4250; }
+        #order-review-dashboard .order-review-followup { color:#a20b2b; text-decoration:underline; }
+        [data-theme="dark"] #order-review-dashboard .order-review-followup { color:#ff9ab2; }
+        #order-review-dashboard a:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+    </style>
 </head>
 <body class="bg-light">
     <?php include __DIR__ . '/includes/nav.php'; ?>
@@ -129,6 +140,39 @@ $lastSyncTimestamp = $lastSyncRow && $lastSyncRow['last_sync_timestamp']
                         </div>
                     </div>
                 </div>
+
+                <section id="order-review-dashboard" class="card border-0 shadow-sm mb-4" aria-labelledby="order-review-heading">
+                    <div class="card-header bg-white">
+                        <h2 id="order-review-heading" class="h5 mb-0">Orders needing review</h2>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted small mb-3">Based on stored order records, not a confirmation of carrier handoff or message delivery.</p>
+                        <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3">
+                            <?php
+                            $orderReviewCards = [
+                                'paid_pending'=>['Paid, fulfillment pending','orders.php?status=paid_pending','Review paid orders'],
+                                'missing_service'=>['Missing saved shipping choice','orders.php?review=missing_service','Review shipping choices'],
+                                'no_order_tracking'=>['Order tracking number missing','orders.php?review=no_order_tracking','Review tracking numbers'],
+                                'notice_review'=>['Merchant notice needs review','orders.php?review=notice_review','Review notice outcomes'],
+                            ];
+                            foreach ($orderReviewCards as $key=>[$label,$href,$action]):
+                                $count=$orderReviewCounts[$key];
+                            ?>
+                                <div class="col">
+                                    <div class="border rounded h-100 p-3 d-flex flex-column align-items-start">
+                                        <h3 class="h6"><?php echo htmlspecialchars($label, ENT_QUOTES, 'UTF-8'); ?></h3>
+                                        <strong class="h3 mb-2" data-order-review-count="<?php echo htmlspecialchars($key, ENT_QUOTES, 'UTF-8'); ?>"><?php echo $count === null ? 'Unavailable' : number_format($count); ?></strong>
+                                        <?php if ($count === null): ?>
+                                            <p class="small text-muted mb-2">Stored evidence could not be evaluated.</p>
+                                        <?php endif; ?>
+                                        <a class="btn btn-outline-secondary btn-sm mt-auto order-review-action" href="<?php echo htmlspecialchars($href, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($action, ENT_QUOTES, 'UTF-8'); ?></a>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="small text-muted mt-3 mb-0">A missing tracking number is not proof of no shipment. Use <a href="shipping-operations.php" class="order-review-followup">shipping operations</a> for carrier, label and customer tracking-email follow-ups.</p>
+                    </div>
+                </section>
 
                 <!-- eBay Sync Section -->
                 <div class="card border-0 shadow-sm mb-4">
