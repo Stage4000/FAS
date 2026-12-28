@@ -3,7 +3,7 @@
   "baseline_tree": "8fdf7f25f130ddbda16d7b27ecc90fb6c7699345",
   "scope": "Integrated v2 source-only candidate. Independent final review and actual hosted browser execution remain required. No deployment authorization.",
   "source_blobs": {
-    ".github/workflows/manual-reader-browser.yml": "147539c4ff483af5a9ecbebed6e3f7b532487a9a",
+    ".github/workflows/manual-reader-browser.yml": "407ae15b2081b80ee8a20e409a1d68ba186e01a2",
     "admin/auth.php": "f387c7c6657d247e0709951b17f5da45f160aa74",
     "admin/css/admin-notifications.css": "39af8610c1ae4c1a57f00ddcfb56187745123545",
     "admin/css/admin-style.css": "61aea4e802731d01af115ae4688ea5088f91f47c",
@@ -352,7 +352,7 @@
     "tests/keyboard-browser/email-restore.cjs": "a61acd755f553713983952046870b3c554ce257b",
     "tests/keyboard-browser/catalog-scroll-guard-test.py": "256342a169a602a07238df00ca7e172684825f6c",
     "tests/manuals/browser/reviewed-repository.json": "2e8387efb83c4b12d78a31fe694dd57288bdeee8",
-    "tests/manuals/browser/reviewed_repository.py": "98c0932e7f89d6343cfb9d146a10dfed655f2f5b",
+    "tests/manuals/browser/reviewed_repository.py": "38a73b510c5249c411f9dd274d268aeaa91a798b",
     "tests/manuals/browser/repository-compatibility-test.py": "adb0cb20b00c38d8a97b25223ab76aa3afb15186",
     "docs/manuals-whole-repository-gates.md": "19a0a0185b79871f6c41d16adabbf3b5917111b4",
     "docs/manuals-motion-interruption.md": "0a4690b90deb5a2eb8dce7b3d67789bc98819e18",
@@ -597,7 +597,10 @@
     "tests/native-select-inventory-test.py": "66714c2efcb0ad60700cf5ffb7719cdee411107d",
     "docs/customer-dropdown-source-inventory.md": "a38083038002305180c8b54e7d0a2cb918b78702",
     "docs/growth.md": "2ebefdb4fce9e30158e68fb644541fd34c94d1b7",
-    "tests/growth-test.php": "3f1ea3b4b2aeee42e583861acf602a38d1b59bd3"
+    "tests/growth-test.php": "3f1ea3b4b2aeee42e583861acf602a38d1b59bd3",
+    "docs/merchant-feed-validation.md": "5bc9b8231aa620b779801f06562429e0788f438c",
+    "scripts/check-merchant-feed.py": "dbf1c8cce04c6aea523ee39542b6d5c29e70eea8",
+    "tests/merchant-feed-page-parity-http-test.py": "05f83fade9c834a806020ad7a42684b23e1e8d7a"
   },
   "allowed_changes": {
     "admin/index.php": "M",
@@ -1345,6 +1348,9 @@
     "tests/inventory-alert-enrollment-http-test.py": "A",
     "tests/native-select-inventory-test.py": "A",
     "docs/customer-dropdown-source-inventory.md": "A",
-    "docs/growth.md": "M"
+    "docs/growth.md": "M",
+    "docs/merchant-feed-validation.md": "M",
+    "scripts/check-merchant-feed.py": "M",
+    "tests/merchant-feed-page-parity-http-test.py": "A"
   }
 }
