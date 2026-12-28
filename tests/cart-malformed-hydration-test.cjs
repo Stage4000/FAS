@@ -10,6 +10,10 @@ const capBlock="                const cappedQuantity = Number(stockLimit);\n    
 const sources={baseline:before,candidate:source,'hydration-only':guardOnly};
 const cartSource=fs.readFileSync(path.join(root,'cart.php'),'utf8');assert.equal(digest(cartSource),'70e1ebb8777af67a94377dfc6d5b237b65f409da448f7ce10b32c757a1606b59');
 const checkoutSource=fs.readFileSync(path.join(root,'checkout.php'),'utf8');
+const checkoutHelpLine='<p class="small mb-0 mt-2"><a href="/contact#shipping-returns" class="alert-link">Shipping and return help</a></p>\n';
+function restoreCheckoutHelp(source){assert.equal(digest(source),'20b67595c8eff0e2e62eec50962fa878b8e032ceff21f7d0fef171b1453ddf06');assert.equal(source.split(checkoutHelpLine).length,2);const prior=source.replace(checkoutHelpLine,'');assert.equal(digest(prior),'0733c4a39a093c2fe3dc5ce3ef49e2469674b30de62a486f7783e12fea08b46d');return prior;}
+const preHelpCheckout=restoreCheckoutHelp(checkoutSource);
+assert.throws(()=>restoreCheckoutHelp(preHelpCheckout));assert.throws(()=>restoreCheckoutHelp(checkoutSource+'changed'));
 // The exact reviewed storefront guidance adds two contextual blocks only.
 // Preserve the historical checkout identity and formatting consumer checks.
 const checkoutPriceGuidanceBlocks = [
@@ -31,7 +35,7 @@ function restoreCheckoutPriceGuidance(source) {
  assert.equal(digest(source),'537cd2c0434b565accc77bc0c0605192102a0f6993bf88efda0ce0b98892d7de','exact historical checkout preimage required');
  return source;
 }
-const historicalCheckout=restoreCheckoutPriceGuidance(checkoutSource);
+const historicalCheckout=restoreCheckoutPriceGuidance(preHelpCheckout);
 assert.throws(()=>restoreCheckoutPriceGuidance(historicalCheckout));
 assert.throws(()=>restoreCheckoutPriceGuidance(checkoutSource+'\n'));
 assert.throws(()=>restoreCheckoutPriceGuidance(checkoutSource.slice(0,-1)));

@@ -39,6 +39,7 @@ $sellerRatingConfig = fasGetSellerRatingConfig();
                         <li><a href="/products/boat" class="text-white-50 text-decoration-none">Boat Parts</a></li>
                         <li><a href="/about" class="text-white-50 text-decoration-none">About Us</a></li>
                         <li><a href="/contact" class="text-white-50 text-decoration-none">Contact</a></li>
+                        <li><a href="/contact#shipping-returns" class="text-white-50 text-decoration-none">Shipping and returns</a></li>
                         <li><a href="/cart" class="text-white-50 text-decoration-none">Shopping Cart</a></li>
                     </ul>
                 </div>

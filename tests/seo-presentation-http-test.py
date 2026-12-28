@@ -118,6 +118,45 @@ try:
     check(status==200,"Product detail renders")
     check('href="/contact?part=1"' in body and 'Ask about this part' in body,
           "Public in-stock listing includes a contextual contact CTA")
+    guide_link='href="/contact#shipping-returns"'
+    check(guide_link+' class="d-inline-block mt-1">Shipping and return help</a>' in body,
+          "Actual product links to direct shipping and returns help without altering item terms")
+    code,_,checkout_help=request('/checkout')
+    check(code==200 and guide_link+' class="alert-link">Shipping and return help</a>' in checkout_help,
+          "Actual checkout guidance includes direct shipping/return help")
+    for page in [body,checkout_help,request('/products')[2]]:
+        check(guide_link+' class="text-white-50 text-decoration-none">Shipping and returns</a>' in page,
+              "Shared storefront footer provides keyboard-native help link")
+    code,_,guide=request('/contact')
+    help_section=re.search(r'<section id="shipping-returns"[^>]*>(.*?)</section>',guide,re.S)
+    check(code==200 and help_section and guide.count('id="shipping-returns"')==1 and guide.count('id="direct-support"')==1,
+          "Shipping and returns help and existing direct support have unique fragment targets")
+    check(all(text in help_section[1] for text in ['Rates are calculated at checkout before payment.','Eligible orders may be returned within 30 days.','Returns are not accepted for final-sale listings.','contact us before ordering.','ask about eligibility and next steps for your specific order.']),
+          "Help repeats existing terms and invites specific support, not blanket eligibility")
+    check('id="direct-support"' in help_section[1] and 'mailto:support@flipandstrip.com' in help_section[1] and 'sms:+14073085294' in help_section[1],
+          "Existing direct support channels are included in the help section without a second navigation")
+    check(not re.search(r'restock\w* fee|[0-9]+%|return labels?|return shipping (?:is|will be)',help_section[1],re.I),
+          "No unsupported fee, label or return shipping procedure introduced")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        before_policy=db.execute("SELECT * FROM products ORDER BY id").fetchall()
+        columns=[r[1] for r in db.execute("PRAGMA table_info(products)")]
+        item=dict(zip(columns,db.execute("SELECT * FROM products WHERE id=1").fetchone()))
+        item.update(id=6419,sku="FW103 FAS",name="Synthetic final sale policy fixture")
+        db.execute("INSERT INTO products(%s) VALUES(%s)"%( ",".join(item), ",".join("?"*len(item))),list(item.values()))
+    try:
+        code,_,final_page=request('/product/6419/synthetic-final-sale-policy-fixture')
+        check(code==200 and 'Returns are not accepted for this item.' in final_page and guide_link in final_page and 'Eligible orders may be returned within 30 days.' not in final_page,
+              "Exact own final sale remains item-specific even with general help link")
+        with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+            db.execute("UPDATE products SET sku='SYNTHETIC-DRIFT' WHERE id=6419")
+        code,_,review_page=request('/product/6419/synthetic-final-sale-policy-fixture')
+        check(code==200 and "Contact us to confirm this item's return terms before ordering." in review_page and guide_link in review_page and 'Returns are not accepted for this item.' not in review_page,
+              "SKU drift remains review-required; general link cannot substitute eligibility")
+    finally:
+        with sqlite3.connect(SITE/"database/flipandstrip.db") as db:db.execute("DELETE FROM products WHERE id=6419")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==before_policy,
+              "Help reads do not rewrite inventory")
     def inquiry_snapshot():
         with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
             return db.execute("SELECT * FROM products ORDER BY id").fetchall()
@@ -434,6 +473,8 @@ try:
     with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
         check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==whitespace_before,
               "Whitespace display normalization does not mutate imported rows")
+    if "--policy-browser" in sys.argv:
+        subprocess.run(["node",str(ROOT/"tests/keyboard-browser/shipping-return-help-browser.cjs"),ORIGIN],check=True)
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
             "fixture":str(BASE),"server_pid":server.pid,"production_verified":False}
     (ROOT/"audit/seo-presentation-local.json").write_text(json.dumps(report,indent=2)+"\n")

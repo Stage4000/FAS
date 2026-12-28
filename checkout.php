@@ -56,6 +56,7 @@ require_once __DIR__ . '/includes/header.php';
 <li>Review the complete total before approving your chosen payment method.</li>
 <li>Eligible orders are covered by a 30-day return policy.</li>
 </ul>
+<p class="small mb-0 mt-2"><a href="/contact#shipping-returns" class="alert-link">Shipping and return help</a></p>
 </div>
 </div>
 </div>

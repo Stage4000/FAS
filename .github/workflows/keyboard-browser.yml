@@ -181,6 +181,15 @@ jobs:
             exec runuser -u "$1" -- env NODE_PATH="$2/fas-visual-deps/node_modules" FAS_VISUAL_ASSETS="$2/fas-visual-assets" \
               python3 tests/inventory-alert-storefront-http-test.py --browser
           ' _ "$(id -un)" "$RUNNER_TEMP" | tee "$RUNNER_TEMP/fas-keyboard-output/inventory-alert-storefront.log"
+      - name: Storefront shipping and return help with loopback only
+        run: |
+          set -o pipefail
+          sudo unshare --net -- bash -c '
+            set -euo pipefail
+            ip link set lo up
+            exec runuser -u "$1" -- env NODE_PATH="$2/fas-visual-deps/node_modules" FAS_VISUAL_ASSETS="$2/fas-visual-assets" \
+              python3 tests/seo-presentation-http-test.py --policy-browser
+          ' _ "$(id -un)" "$RUNNER_TEMP" | tee "$RUNNER_TEMP/fas-keyboard-output/shipping-return-help.log"
       - name: Upload synthetic keyboard evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
