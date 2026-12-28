@@ -131,6 +131,15 @@ $db->exec("UPDATE analytics_events SET created_at='2000-01-01 00:00:00' WHERE se
                     assert panel.count(href)==1,(days,area)
                     assert request('/admin/'+href.replace('&amp;','&'))[0]==200,(days,area)
                 assert 'reports refresh independently' in panel
+            # Invalid and omitted UI windows retain their existing 30-day default;
+            # the cutoff fix does not add unsupported monitor ranges.
+            for path in ['/admin/error-monitor.php','/admin/error-monitor.php?days=invalid',
+                         '/admin/error-monitor.php?days=0','/admin/error-monitor.php?days=365',
+                         '/admin/analytics.php','/admin/analytics.php?days=invalid','/admin/analytics.php?days=1']:
+                status,default_report=request(path)
+                assert status==200,(path,status)
+                select=re.search(r'<select[^>]*name="days"[^>]*>(.*?)</select>',default_report,re.S)
+                assert select and re.search(r'<option value="30"\s+selected\b',select[1]),path
             status,report=request('/admin/analytics.php?days=365')
             assert status==200
             panel=report.split('Checkout Activity</h5>',1)[1].split('</table>',1)[0]

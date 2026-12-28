@@ -205,10 +205,33 @@ class ErrorMonitor
         $this->record($area, $exception->getMessage(), $context);
     }
 
+    private function reportCutoff(int $days): string
+    {
+        if ($this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            // The SQLite created_at default is datetime('now') in UTC.
+            // Signed elapsed seconds avoid PHP-version-specific '--1 days' parsing:
+            // zero means now, and a negative direct range means a future cutoff.
+            $seconds = $days * 86400;
+            if (!is_int($seconds)) {
+                throw new \InvalidArgumentException('Report day range is outside the UTC timestamp domain.');
+            }
+            $cutoff = time() - $seconds;
+            // SQLite's datetime text has a four-digit year (0000 through 9999).
+            // Reject overflow or an unrepresentable date instead of comparing
+            // a wrapped or variable-width timestamp against stored UTC strings.
+            if (!is_int($cutoff) || $cutoff < -62167219200 || $cutoff > 253402300799) {
+                throw new \InvalidArgumentException('Report day range is outside the UTC timestamp domain.');
+            }
+            return gmdate('Y-m-d H:i:s', $cutoff);
+        }
+        // Preserve the existing convention for other databases.
+        return date('Y-m-d H:i:s', strtotime("-{$days} days"));
+    }
+
     public function getSummary(int $days = 30): array
     {
         $this->ensureTables();
-        $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+        $cutoff = $this->reportCutoff($days);
 
         return [
             'total' => $this->scalarPrepared('SELECT COUNT(*) FROM error_monitor_events WHERE created_at >= ?', [$cutoff]),
@@ -221,7 +244,7 @@ class ErrorMonitor
     public function getCountsByArea(int $days = 30): array
     {
         $this->ensureTables();
-        $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+        $cutoff = $this->reportCutoff($days);
         $stmt = $this->db->prepare("
             SELECT area, COUNT(*) AS total,
                 SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open_total,
@@ -238,7 +261,7 @@ class ErrorMonitor
     public function getRecentEvents(int $days = 30, int $limit = 100, string $area = '', string $status = ''): array
     {
         $this->ensureTables();
-        $cutoff = date('Y-m-d H:i:s', strtotime("-{$days} days"));
+        $cutoff = $this->reportCutoff($days);
         $where = ['created_at >= ?'];
         $params = [$cutoff];
 
