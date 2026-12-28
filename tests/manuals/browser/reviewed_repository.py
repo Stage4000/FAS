@@ -532,7 +532,7 @@ CHECKOUT_PARITY = {
     'tests/footer-credit-test.py': ('be248d948cb205a5ce2204fd52a5327ea02873a9', '762315fadbf6c84d3b6fdff9b03591f28ec8360f'),
     'tests/seo-presentation-http-test.py': ('86e39bad26015946ae15144bb02806e84bdee261', 'b1cf5cb1e6bb9c717f78746dd09bbae298ca9e69'),
     'tests/keyboard-browser/shipping_identity.py': ('8f15e574ea484f87a662f91fcf574184116574c1', '68449739208be77a161cb2fd5bfbf5ad5b2a00fa'),
-    'tests/catalog-heading-identity-test.py': ('a93b52c9c7928de26b3bc9437da7ed97a35cffb1', 'ccfc688d5626af01901924ffb48fa1d320804f80'),
+    'tests/catalog-heading-identity-test.py': ('a93b52c9c7928de26b3bc9437da7ed97a35cffb1', 'ec7002ff17db62c50afcb1e589e768ef2f7a1b59'),
     'api/shipping-estimate.php': ('6f68638d9c961e75bfbb7594a616ffb868f4bc75', '95a503d17442bbd6d835832b28476e118259a1c4'),
     'tests/shipping-http-test.py': ('d762bd99352b30d23bb7b5577cbe36d6920ed32a', '06b849bdd7334b8d073f169357aead6d20c98fdc'),
     'docs/ebay-trading-api-migration-preflight.md': (None, '98f54fe4b792c60c9503a3388c616d7adedcbc17'),
