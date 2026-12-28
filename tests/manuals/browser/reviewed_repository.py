@@ -401,6 +401,7 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
+    'tests/growth-generation-test.py': ('4088a45990f41d365d94d0879c17acbd861e08fa', '973ca82a88df345e86150d2fda0459e55491b303'),
     'tests/ebay-remaining-quantity-test.php': ('ac53e8cd9705355f1fdcd794e3adc2bd896d17ce', '063b9ce43dbc47a12863ad92a4a3c98259bbfa75'),
     'src/utils/EbaySyncHealth.php': ('0baf0cf32f04427597993c1e98fe4f43e331d86d', '7a4bb08a7852bf22af3a2f169c24296f112eba81'),
     'DEPLOYMENT.md': ('5ef793b166863b31e0d3b48e616431c738955de3', 'd775c91f088dee264fbe42d060efce16fc6c03c3'),
@@ -508,8 +509,8 @@ CHECKOUT_PARITY = {
     'admin/merchant-feed-health.php': ('acf76cfa8c3f77b18b9a1188bd15238129e0572d', '0a6db989527b47361ea11ee60e569418be1976a5'),
     'tests/merchant-health-price-http-test.py': (None, '75ee5ac896081813f0a01fd8a7343b78beb3f9ff'),
     'includes/growth.php': ('08cc91eb11ee20cb70720678ea72a9f4d186b91a', '13e2beb5ab4d7d192bfbcd8b09969f4dad5493b2'),
-    'src/marketing/Growth.php': ('00def8c10b170a4634b64d4ddae96f85b71795bc', '7d1aeeaaa39ddc416b13420db26cc398adfea3b1'),
-    'tests/growth-price-http-test.py': (None, '7a6dab549b9aec3baac6164e1e09aa72cb9a5088'),
+    'src/marketing/Growth.php': ('00def8c10b170a4634b64d4ddae96f85b71795bc', 'eaf1e9b253a5f9a0a32741e9e180d37744b1a9cc'),
+    'tests/growth-price-http-test.py': (None, '0d742dd989f334d191ee9b9a7da35353a26f50a3'),
     'products.php': ('8e66e1bbfd33ebb7de23566de02de128c9bdb2d8', '471e7c53dc69a953eafe1f7f49c0d6c7784030b1'),
     'api/products.php': ('0a2d249d1d42369eaca44d348b63feeff5681f1b', '3b8c7955a2bd9b61961bba47fe617029912a3a30'),
     'includes/catalog-query.php': ('f1a14d265149162ac6f4641b8094c449b8472115', 'c5417f66cfdeab985c7fb11d9ae8c5470a21a599'),
