@@ -8,8 +8,13 @@ require_once __DIR__.'/../src/manuals/view-http.php';
 try {
     $id = manualsViewPositive($argv[1] ?? null);
     $input = $argv[2] ?? '';
-    if (!$id || count($argv) !== 3 || !is_file($input) || is_link($input)) {
-        throw new RuntimeException('Usage: php scripts/manuals-reviewed-text.php ID REVIEWED_JSON');
+    $expectedCurrentSha = null;
+    if (count($argv) === 4 && preg_match('/^--expected-current-sha=([a-f0-9]{64})$/D', $argv[3], $matches) === 1) {
+        $expectedCurrentSha = $matches[1];
+    }
+    if (!$id || !in_array(count($argv), [3,4], true) ||
+        (count($argv) === 4 && $expectedCurrentSha === null) || !is_file($input) || is_link($input)) {
+        throw new RuntimeException('Usage: php scripts/manuals-reviewed-text.php ID REVIEWED_JSON [--expected-current-sha=SHA256]');
     }
     $handle = fopen($input, 'rb');
     if (!$handle) throw new RuntimeException('Cannot read reviewed input');
@@ -42,10 +47,25 @@ try {
         foreach (range(1, count($manifest['pages'])) as $page) $view->pageBytes($page);
         $textSha = hash('sha256', $raw);
         $target = $dir.'/reviewed-text.json';
-        if (($manifest['reviewed_text_sha256'] ?? null) === $textSha && is_file($target) &&
-            !is_link($target) && hash_file('sha256', $target) === $textSha) {
+        // A reviewed replacement is conditional on the actual active revision
+        // observed when preparing the review, not simply the current lock owner.
+        $activeSha = null;
+        if (array_key_exists('reviewed_text_sha256', $manifest)) {
+            $activeSha = $manifest['reviewed_text_sha256'];
+            if (!is_string($activeSha) || preg_match('/^[a-f0-9]{64}$/D', $activeSha) !== 1) {
+                throw new RuntimeException('Invalid active reviewed text receipt');
+            }
+            $view->reviewedText();
+        }
+        if ($expectedCurrentSha !== null && $expectedCurrentSha !== $activeSha) {
+            throw new RuntimeException('Active reviewed text changed; reconcile and review the current revision');
+        }
+        if ($activeSha === $textSha) {
             echo json_encode(['manual_id'=>$id,'sha256'=>$textSha,'unchanged'=>true], JSON_THROW_ON_ERROR)."\n";
             exit;
+        }
+        if ($activeSha !== null && $expectedCurrentSha === null) {
+            throw new RuntimeException('Replacing active reviewed text requires --expected-current-sha for the reviewed revision');
         }
         $token = gmdate('Ymd\THis\Z').'-'.bin2hex(random_bytes(6));
         $backup = $dir.'/.text-backup-'.$token;
@@ -66,6 +86,7 @@ try {
                 chmod($temps[$i], 0600);
             }
             if (file_get_contents($manifestPath) !== $manifestBytes) throw new RuntimeException('View receipt changed during install');
+            if ($activeSha !== null) $view->reviewedText();
             if (!rename($temps[0], $target) || !rename($temps[1], $manifestPath)) throw new RuntimeException('Cannot activate text receipt; restore the private rollback copy');
         } finally { foreach ($temps as $temp) if (is_file($temp)) unlink($temp); }
         \FAS\Manuals\ViewPages::open($config['storage_path'], $web, $id, $sha)->reviewedText();

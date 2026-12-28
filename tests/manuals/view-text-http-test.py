@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import urllib.parse
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -14,7 +15,7 @@ import io
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PHP = shutil.which('php')
+PHP = os.environ.get('FAS_TEST_PHP') or shutil.which('php')
 IMAGE = base64.b64decode('UklGRjAAAABXRUJQVlA4ICQAAACwAgCdASoQABgAPm0skUWkIqGYBABABsS0gAA9kAAA/vshgAA=')
 SHA = hashlib.sha256(b'Synthetic original, never public').hexdigest()
 SEED = r'''<?php
@@ -108,6 +109,13 @@ def run():
         receipt.pop('reviewed_text_sha256')
         manifest_path.write_text(json.dumps(receipt))
         previous=manifest_path.read_bytes()
+        before_first={p.name:p.stat().st_mtime_ns for p in view.iterdir()}
+        assert subprocess.run(installer+['--expected-current-sha='+hashlib.sha256(raw).hexdigest()],capture_output=True).returncode!=0
+        assert manifest_path.read_bytes()==previous and text_path.read_bytes()==raw
+        after_first={p.name:p.stat().st_mtime_ns for p in view.iterdir()}
+        assert set(after_first)-set(before_first)<={'.reviewed-text-install.lock'}
+        assert {name:after_first[name] for name in before_first}==before_first
+        checks+=3
         result=subprocess.run(installer,check=True,capture_output=True,text=True)
         installed=json.loads(result.stdout)
         assert installed['unchanged'] is False
@@ -127,6 +135,70 @@ def run():
         image_path.write_bytes(valid_image)
         assert {p.name:p.stat().st_mtime_ns for p in view.iterdir() if p!=image_path}=={k:v for k,v in before_repeat.items() if k!=image_path.name}
         checks+=9
+        # Two separately reviewed batches may start from the same active receipt.
+        # Serial lock acquisition alone must not permit the stale batch to erase
+        # the first batch's reviewed strings, approved blank or section labels.
+        if not serve:
+            sha=lambda data:hashlib.sha256(data).hexdigest()
+            lease=lambda digest:'--expected-current-sha='+digest
+            state=lambda: (manifest_path.read_bytes(),text_path.read_bytes(),
+                {x.name:(x.stat().st_size,x.stat().st_mtime_ns) for x in view.iterdir()})
+            batch_b=json.loads(raw)
+            batch_b['pages'][2]['ocr_approved']=True
+            batch_b['pages'][2]['text']=''
+            batch_b['outline'].append({'approved':True,'page':3,'title':'Reviewed additional section'})
+            raw_b=json.dumps(batch_b,separators=(',',':')).encode()
+            batch_c=json.loads(raw)
+            batch_c['pages'][0]['text']='Explicitly reviewed corrected text.'
+            raw_c=json.dumps(batch_c,separators=(',',':')).encode()
+            def reject_replacement(data, extra=()):
+                nonlocal checks
+                review_input.write_bytes(data)
+                before=state()
+                result=subprocess.run(installer+list(extra),capture_output=True,text=True)
+                assert result.returncode!=0,'Unleased or stale reviewed-text replacement was accepted'
+                assert state()==before,'Rejected reviewed-text replacement touched active bytes or directory artifacts'
+                checks+=2
+            reject_replacement(raw_b)
+            reject_replacement(raw_b,('invalid-lease',))
+            reject_replacement(raw_b,(lease('0'*64),))
+            review_input.write_bytes(raw_b)
+            installed_b=json.loads(subprocess.run(installer+[lease(sha(raw))],check=True,capture_output=True,text=True).stdout)
+            assert installed_b['unchanged'] is False and installed_b['sha256']==sha(raw_b)
+            assert json.loads(manifest_path.read_bytes())['reviewed_text_sha256']==sha(raw_b) and text_path.read_bytes()==raw_b
+            assert (view/installed_b['backup']/'reviewed-text.json').read_bytes()==raw
+            checks+=3
+            reject_replacement(raw_c,(lease(sha(raw)),))
+            reject_replacement(raw)
+            reject_replacement(raw_b,(lease(sha(raw)),))
+            before_repeat_b=state()
+            review_input.write_bytes(raw_b)
+            assert json.loads(subprocess.run(installer+[lease(sha(raw_b))],check=True,capture_output=True,text=True).stdout)['unchanged'] is True
+            assert state()==before_repeat_b
+            checks+=2
+            # A malformed or unauthenticated current sidecar is not repaired
+            # implicitly by supplying its old manifest hash.
+            text_path.write_bytes(raw_b+b'corrupt')
+            reject_replacement(raw_c,(lease(sha(raw_b)),))
+            text_path.write_bytes(raw_b)
+            valid_receipt=manifest_path.read_bytes()
+            malformed=json.loads(valid_receipt);malformed['reviewed_text_sha256']=None
+            manifest_path.write_text(json.dumps(malformed))
+            reject_replacement(raw_c)
+            manifest_path.write_bytes(valid_receipt)
+            # An explicit correction against the actual reviewed revision is
+            # supported; the hash guard is not a prohibition on approved edits.
+            review_input.write_bytes(raw_c)
+            installed_c=json.loads(subprocess.run(installer+[lease(sha(raw_b))],check=True,capture_output=True,text=True).stdout)
+            assert installed_c['unchanged'] is False and text_path.read_bytes()==raw_c
+            assert (view/installed_c['backup']/'reviewed-text.json').read_bytes()==raw_b
+            assert json.loads(manifest_path.read_bytes())['reviewed_text_sha256']==sha(raw_c)
+            checks+=3
+            review_input.write_bytes(raw)
+            restored_a=json.loads(subprocess.run(installer+[lease(sha(raw_c))],check=True,capture_output=True,text=True).stdout)
+            assert restored_a['sha256']==sha(raw) and text_path.read_bytes()==raw
+            assert json.loads(manifest_path.read_bytes())['reviewed_text_sha256']==sha(raw)
+            checks+=2
         with socket.socket() as probe:
             probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]
         log=(root/'php.log').open('wb')

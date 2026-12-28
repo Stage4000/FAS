@@ -70,11 +70,31 @@ The page-set digest is SHA-256 over UTF-8 lines with a final newline:
 
 ## Installation and rollback
 
-After independent review, run from the application checkout:
+After independent review, run from the application checkout. For a first active
+sidecar (the current view receipt has no reviewed-text digest), use:
 
 ```sh
 php scripts/manuals-reviewed-text.php ID /private/reviewed-input.json
 ```
+
+To replace an active sidecar with a different reviewed bundle, prepare it against
+the independently verified current receipt and sidecar SHA-256, preserve already
+approved strings (including approved blanks) and outline entries unless their
+changes are separately reviewed, and pass that exact active digest:
+
+```sh
+php scripts/manuals-reviewed-text.php ID /private/reviewed-input.json --expected-current-sha=EXACT_ACTIVE_SHA256
+```
+
+The installer checks the current receipt and validates the active sidecar under
+its existing lock before permitting a replacement. A missing or stale expected
+digest, or corrupt active receipt/sidecar, refuses the replacement without
+creating a new backup or changing active bytes. Do not simply retry a stale
+bundle with a new digest: reconcile and independently review against the new
+active revision first. The digest is a concurrency check, not an OCR accuracy or
+review guarantee. An independently reviewed correction can still replace the
+active revision with its exact digest. Exact byte-identical repeats need no
+expected digest and remain unchanged; if a digest is supplied, it must match.
 
 The CLI binds to the catalog's current original, validates the complete page set
 and text receipt, and checks every image. It retains a private `.text-backup-*`
