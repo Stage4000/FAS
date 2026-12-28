@@ -449,6 +449,7 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
                         <div class="col-sm-6">
                             <div class="fw-semibold">Shipping Support</div>
                             <div class="text-muted">Rates are calculated at checkout before payment.</div>
+                            <a href="/contact#shipping-returns" class="d-inline-block mt-1">Shipping and return help</a>
                         </div>
                         <div class="col-sm-6">
                             <?php if ($productReturnPolicy === 'final_sale'): ?>

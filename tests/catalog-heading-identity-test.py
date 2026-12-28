@@ -38,7 +38,22 @@ check(next(e for e in manifest['files'] if e['path']=='products.php')['candidate
 h.verify_candidate(manifest,candidate);check(True)
 
 footer_path='includes/footer.php'
-footer=candidate[footer_path]
+current_footer=candidate[footer_path]
+before,after,marker=h.shipping_identity.SHIPPING_RETURN_HELP_PINS[footer_path]
+check(h.sha256(current_footer)==after)
+check(current_footer.count(marker)==1)
+# Historical support/footer controls apply to the exact verified predecessor
+# after removing only this reviewed successor line. Do not normalize edits
+# that change any other byte or bypass the existing exact heading guard.
+footer=h.shipping_identity.restore_pre_shipping_return_help(footer_path,current_footer)
+check(h.sha256(footer)==before)
+check(h.shipping_identity.later_heading_preimage(footer_path,current_footer)==h.shipping_identity.later_heading_preimage(footer_path,footer))
+reject(lambda:h.shipping_identity.restore_pre_shipping_return_help(footer_path,footer))
+for changed in (current_footer+b'changed',current_footer.replace(marker,marker+marker,1),
+                current_footer.replace(b'>Shipping and returns</a>',b'>Changed link</a>',1)):
+ check(changed!=current_footer)
+ reject(lambda b=changed:h.shipping_identity.restore_pre_shipping_return_help(footer_path,b))
+ reject(lambda b=changed:h.verify_candidate(manifest,dict(candidate,**{footer_path:b})))
 check(h.sha256(footer)==h.shipping_identity.SUPPORT_FOOTER_SHA256)
 check(h.sha256(h.shipping_identity.restore_pre_public_support_footer(footer))==h.shipping_identity.MANUALS_FOOTER_SHA256)
 check(footer.count(h.shipping_identity.MANUALS_FOOTER_LINE)==1)

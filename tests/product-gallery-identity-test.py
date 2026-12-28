@@ -13,7 +13,10 @@ def rejected(fn):
     try: fn()
     except (ValueError, KeyError): check(True)
     else: raise AssertionError('Unexpected source accepted')
-product = (ROOT / 'product.php').read_bytes()
+actual_help_product=(ROOT/'product.php').read_bytes()
+product=h.shipping_identity.restore_pre_shipping_return_help('product.php',actual_help_product)
+for mutation in [product,actual_help_product+b'changed']:
+    rejected(lambda mutation=mutation:h.shipping_identity.restore_pre_shipping_return_help('product.php',mutation))
 manifest = json.loads((ROOT / 'tests/keyboard-browser/heading-sources.json').read_text())
 manifest['files'] = [e for e in manifest['files'] if e['path'] == 'product.php']
 check(h.sha256(product) == h.shipping_identity.PRODUCT_PRESENTATION_AFTER)

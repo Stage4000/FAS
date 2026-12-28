@@ -31,7 +31,11 @@ for index in range(9):
 bad=copy.deepcopy(manifest);bad['files'].append(bad['files'][0]);rejected(lambda:h.decode_manifest(bad))
 bad=copy.deepcopy(manifest);bad['files'][0]['path']='../config.php';rejected(lambda:h.decode_manifest(bad))
 # GBP source is exact, reversible, and cannot mask unrelated footer edits.
-footer = (suite.parents[1]/'includes/footer.php').read_bytes()
+current_help_footer=(suite.parents[1]/'includes/footer.php').read_bytes()
+footer=h.shipping_identity.restore_pre_shipping_return_help('includes/footer.php',current_help_footer)
+check(h.sha256(footer)==h.shipping_identity.SUPPORT_FOOTER_SHA256)
+for bad in [footer,current_help_footer+b'changed',current_help_footer[:-1]]:
+    rejected(lambda:h.shipping_identity.restore_pre_shipping_return_help('includes/footer.php',bad))
 prior_support = h.shipping_identity.restore_pre_public_support_footer(footer)
 check(h.sha256(prior_support) == h.shipping_identity.MANUALS_FOOTER_SHA256)
 for invalid_support in (prior_support, footer+b'changed', footer.replace(b'support@flipandstrip.com', b'other@example.invalid',1)):
@@ -48,7 +52,7 @@ for bad_footer in [pre_gbp, footer+b'changed', footer+h.GBP_FOOTER_LINE,
 
 # All historical controls retain heading/copy differences, but render the
 # exact reviewed forms with the same readiness as the candidate.
-runtime = {p: (suite.parents[1]/p).read_bytes() for p in h.EXPECTED_PATHS}
+runtime = {p: h.shipping_identity.normalize_shipping_return_help(p,(suite.parents[1]/p).read_bytes()) for p in h.EXPECTED_PATHS}
 photo_runtime = h.trim_photo_prior_product('candidate',runtime['product.php'])
 related_runtime = h.photo_prior_product('candidate',photo_runtime)
 check(h.sha256(photo_runtime)==h.PHOTO_PRODUCT_CURRENT_SHA256)
@@ -189,7 +193,11 @@ for path,changes in manifest['residual_changes'].items():
 bad=dict(cart_candidate);bad['cart.php']+=b'changed';rejected(lambda:h.cart_restoration(bad,baseline))
 
 # Exact clipboard delta is normalized for historical heading identity only.
-product=(suite.parents[1]/'product.php').read_bytes()
+actual_help_product=(suite.parents[1]/'product.php').read_bytes()
+product=h.shipping_identity.restore_pre_shipping_return_help('product.php',actual_help_product)
+check(h.sha256(product)==h.shipping_identity.PRODUCT_PRESENTATION_AFTER)
+for bad in [product,actual_help_product+b'changed',actual_help_product[:-1]]:
+    rejected(lambda:h.shipping_identity.restore_pre_shipping_return_help('product.php',bad))
 previous_product=h.restore_pre_gallery_focus(h.restore_pre_live_checkout_product(product))
 check(h.sha256(previous_product)==h.shipping_identity.HASHES['product.php'][0])
 check(h.sha256(h.shipping_identity.restore('product.php',previous_product))==h.GALLERY_FIXED_SHA256)

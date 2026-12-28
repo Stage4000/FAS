@@ -98,6 +98,8 @@ jobs:
             /contact.php
             /tests/footer-credit-test.py
             /tests/seo-presentation-http-test.py
+            /tests/keyboard-browser/shipping-return-help-browser.cjs
+            /docs/shipping-return-help.md
             /api/shipping-estimate.php
             /tests/shipping-http-test.py
             /docs/ebay-trading-api-migration-preflight.md

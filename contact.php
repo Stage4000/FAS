@@ -89,8 +89,19 @@ if (!file_exists($configFile)) {
         </form>
         </div>
 
-        <div class="alert alert-light border mt-5">
-            <h2 class="h5"><i class="fas fa-headset me-2"></i>Direct Support</h2>
+        <section id="shipping-returns" tabindex="-1" aria-labelledby="shipping-returns-heading" class="border rounded-3 p-3 p-md-4 mt-5" style="scroll-margin-top: 6rem;">
+            <h2 id="shipping-returns-heading" class="h5 mb-3">Shipping and return help</h2>
+            <dl class="mb-3">
+                <dt>Shipping rates</dt>
+                <dd>Rates are calculated at checkout before payment.</dd>
+                <dt>Eligible returns</dt>
+                <dd>Eligible orders may be returned within 30 days.</dd>
+                <dt>Final sale and item-specific terms</dt>
+                <dd class="mb-0">Returns are not accepted for final-sale listings. If an item's return terms need confirmation, contact us before ordering.</dd>
+            </dl>
+            <p class="mb-3">Have a question about starting a return? Contact support to ask about eligibility and next steps for your specific order.</p>
+            <div id="direct-support" class="border-top pt-3">
+            <h3 class="h6"><i class="fas fa-headset me-2"></i>Direct Support</h3>
             <p class="mb-2">
                 <strong>Email support:</strong>
                 <a href="mailto:support@flipandstrip.com">support@flipandstrip.com</a>
@@ -100,7 +111,8 @@ if (!file_exists($configFile)) {
                 <a href="sms:+14073085294">407 308 5294</a>
                 <span class="text-muted ms-2">Text us for a quick response.</span>
             </p>
-        </div>
+            </div>
+        </section>
 
         <div class="alert alert-secondary mt-5">
             <h2 class="h5"><i class="fas fa-clock me-2"></i>Response Time</h2>

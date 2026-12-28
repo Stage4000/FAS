@@ -20,7 +20,14 @@ def reject(fn):
         raise AssertionError('Unexpected shipping source accepted')
 
 manifest = json.loads((ROOT/'tests/keyboard-browser/heading-sources.json').read_text())
-raw = {p:(ROOT/p).read_bytes() for p in h.EXPECTED_PATHS}
+for path,(before,after,marker) in s.SHIPPING_RETURN_HELP_PINS.items():
+    current=(ROOT/path).read_bytes()
+    check(h.sha256(current)==after)
+    prior=s.restore_pre_shipping_return_help(path,current)
+    check(h.sha256(prior)==before)
+    for mutation in [prior,current+b'changed',current.replace(marker,marker+marker)]:
+        reject(lambda mutation=mutation:s.restore_pre_shipping_return_help(path,mutation))
+raw = {p:s.normalize_shipping_return_help(p,(ROOT/p).read_bytes()) for p in h.EXPECTED_PATHS}
 check(set(s.HASHES) == set(s.COPIES) == {'product.php', 'cart.php'})
 check([len(s.COPIES[p]) for p in ['product.php','cart.php']] == [3,1])
 h.verify_candidate(manifest,raw); check(True)

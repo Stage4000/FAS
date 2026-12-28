@@ -320,6 +320,7 @@ def restore_pre_responsive_hero(data):
 
 
 def heading_identity_bytes(path, data):
+    data=shipping_identity.normalize_shipping_return_help(path,data)
     if path == 'product.php' and sha256(data) in {LIVE_CHECKOUT_PRODUCT_SHA256, shipping_identity.DETAIL_PRICE_AFTER, shipping_identity.PRODUCT_PRESENTATION_AFTER}:
         data = restore_pre_live_checkout_product(data)
     if path == 'cart.php' and sha256(data) == LIVE_CHECKOUT_CART_SHA256:
@@ -525,6 +526,7 @@ def decode_manifest(manifest):
     return baseline
 
 def verify_candidate(manifest, candidate):
+    candidate={p:shipping_identity.normalize_shipping_return_help(p,b) for p,b in candidate.items()}
     # Bind actual reviewed sources before historical copy normalization.
     historical = {'product.php': 'e0283b86a81c7c5631f556f7671abe5ae838e7e475772990ea39b437dae8af03', 'cart.php': '31408066a41b8b31820f059059ff07e5647ede30083c3d7bbdec612bcda37b70'}
     candidate = {p: restore_pre_live_checkout_product(b) if p == 'product.php' and sha256(b) in {LIVE_CHECKOUT_PRODUCT_SHA256, shipping_identity.DETAIL_PRICE_AFTER, shipping_identity.PRODUCT_PRESENTATION_AFTER} else b
@@ -1123,7 +1125,10 @@ def run_heading_variants(root, site, origin, assets, output):
     suite = root / 'tests/keyboard-browser'
     manifest = json.loads((suite / 'heading-sources.json').read_text())
     baseline = decode_manifest(manifest)
-    runtime_candidate = {p: (site / p).read_bytes() for p in EXPECTED_PATHS}
+    runtime_actual = {p: (site / p).read_bytes() for p in EXPECTED_PATHS}
+    # Heading/CTA/related-photo historical comparisons isolate their preceding
+    # exact source. The independently tested help links are not the variable.
+    runtime_candidate = {p:shipping_identity.normalize_shipping_return_help(p,b) for p,b in runtime_actual.items()}
     photo_runtime = trim_photo_prior_product('candidate',runtime_candidate['product.php'])
     related_runtime = photo_prior_product('candidate',photo_runtime)
     candidate = {p: storage_identity.restore(p, data) for p, data in runtime_candidate.items()}
@@ -1217,7 +1222,7 @@ def run_heading_variants(root, site, origin, assets, output):
             if report.is_file():
                 reports[variant] = json.loads(report.read_text())
     finally:
-        for path, data in runtime_candidate.items():
+        for path, data in runtime_actual.items():
             (site/path).write_bytes(data)
         verify_candidate(manifest, {p: (site/p).read_bytes() for p in EXPECTED_PATHS})
     failures += evaluate_reports(reports)

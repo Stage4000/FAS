@@ -44,6 +44,27 @@ SUPPORT_FOOTER_SHA256 = '107cb2e6c39757d0033a5c40505a543f8b498a7bdb593d936ed2638
 SUPPORT_FOOTER_OLD = b'FLIPANDSTRIPCYCLES@GMAIL.COM'
 SUPPORT_FOOTER_NEW = b'support@flipandstrip.com'
 
+# Exact source-only help links are normalized solely for historical controls;
+# actual runtime help navigation is independently browser-tested.
+SHIPPING_RETURN_HELP_PINS = {'product.php': ('6331a191c59bf7ef205e37231ecb9ea53a1d073e73e478b4b93635b3113e0902', '542d833ceeb29d567b2880816f2358723f729bb320ba35a9b5c0335a83407470', b'                            <a href="/contact#shipping-returns" class="d-inline-block mt-1">Shipping and return help</a>\n'), 'checkout.php': ('0733c4a39a093c2fe3dc5ce3ef49e2469674b30de62a486f7783e12fea08b46d', '20b67595c8eff0e2e62eec50962fa878b8e032ceff21f7d0fef171b1453ddf06', b'<p class="small mb-0 mt-2"><a href="/contact#shipping-returns" class="alert-link">Shipping and return help</a></p>\n'), 'includes/footer.php': ('107cb2e6c39757d0033a5c40505a543f8b498a7bdb593d936ed263880b1951b8', 'd5d142a22809cec9a9ccfa529b4f70aef5f62f6e43cd716ed61fde18d1d057e0', b'                        <li><a href="/contact#shipping-returns" class="text-white-50 text-decoration-none">Shipping and returns</a></li>\n')}
+
+
+def restore_pre_shipping_return_help(path,data):
+    before,after,marker=SHIPPING_RETURN_HELP_PINS[path]
+    if hashlib.sha256(data).hexdigest()!=after or data.count(marker)!=1:
+        raise ValueError('Exact reviewed shipping/return help successor required: '+path)
+    restored=data.replace(marker,b'',1)
+    if hashlib.sha256(restored).hexdigest()!=before:
+        raise ValueError('Exact source help preimage required: '+path)
+    return restored
+
+
+def normalize_shipping_return_help(path,data):
+    if path in SHIPPING_RETURN_HELP_PINS and hashlib.sha256(data).hexdigest()==SHIPPING_RETURN_HELP_PINS[path][1]:
+        return restore_pre_shipping_return_help(path,data)
+    return data
+
+
 def restore_pre_public_support_footer(data):
     if hashlib.sha256(data).hexdigest() != SUPPORT_FOOTER_SHA256 or data.count(SUPPORT_FOOTER_NEW) != 2:
         raise ValueError('Exact reviewed public support footer required')
@@ -229,6 +250,7 @@ def restore_pre_related_merchandising(data):
     return data
 
 def later_heading_preimage(path, data):
+    data=normalize_shipping_return_help(path,data)
     if path == 'includes/product-merchandising.php' and hashlib.sha256(data).hexdigest() == RELATED_MERCHANDISING_AFTER:
         data = restore_pre_related_merchandising(data)
     if path == 'product.php' and hashlib.sha256(data).hexdigest() == PRODUCT_PRESENTATION_AFTER:
@@ -262,6 +284,7 @@ def later_heading_preimage(path, data):
 
 
 def restore(path, data):
+    data=normalize_shipping_return_help(path,data)
     if path == "cart.php":
         data = later_heading_preimage(path, data)
     pins = HASHES.get(path)
