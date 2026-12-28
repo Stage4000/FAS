@@ -1,246 +1,164 @@
-# Deployment and Update Guide
-
-## Initial Deployment
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/Stage4000/FAS.git
-cd FAS
-```
-
-### 2. Set Up the Application
-
-The database and configuration files are pre-initialized for easy deployment:
-
-```bash
-# Set FAS_INITIAL_ADMIN_USERNAME, FAS_INITIAL_ADMIN_EMAIL,
-# and FAS_INITIAL_ADMIN_PASSWORD in the server environment first.
-php admin/init-admin.php
-```
-
-The first administrator signs in with the credentials you configured. No default password is created.
-
-### 3. Configure the Site
-
-1. Login to admin at `/admin/`
-2. **Immediately change your password** at `/admin/password.php`
-3. Configure API credentials at `/admin/settings.php`:
-   - eBay API credentials
-   - PayPal credentials
-   - EasyShip API key
-   - Tawk.to chat settings (optional)
-
-### 4. Protect Your Data (Important!)
-
-After deployment with live data, protect your configuration and database from being overwritten by git updates:
-
-#### Option A: Tell Git to Ignore Changes (Recommended)
-
-The `.gitignore` file is already configured to protect your data, but since these files are already tracked by git, you need to tell git to ignore future changes:
-
-```bash
-# Tell git to ignore changes to the database and config
-git update-index --assume-unchanged database/flipandstrip.db
-git update-index --assume-unchanged src/config/config.php
-```
-
-This ensures that:
-- Your local modifications won't be committed
-- Git updates won't overwrite your files
-- You can safely pull updates without losing data
-
-To undo this later (e.g., to commit intentional changes):
-
-```bash
-git update-index --no-assume-unchanged database/flipandstrip.db
-git update-index --no-assume-unchanged src/config/config.php
-```
-
-#### Option B: Use Local Filename
-
-Rename files to use `.local` suffix (already protected):
-
-```bash
-# Rename database
-mv database/flipandstrip.db database/flipandstrip.db.local
-
-# Update config to point to new database location
-# Edit src/config/config.php and change the path:
-'database' => [
-    'driver' => 'sqlite',
-    'path' => __DIR__ . '/../../database/flipandstrip.db.local'
-]
-```
-
-## Updating the Application
-
-### Pull Updates Safely
-
-If you protected your files as described above, you can safely pull updates:
-
-```bash
-# Backup your database first!
-cp database/flipandstrip.db database/backups/backup-$(date +%Y%m%d).db
-
-# Pull updates
-git pull origin main
-```
-
-Your local data and configuration will be preserved.
-
-### Backup Strategy
-
-Regular backups are essential:
-
-```bash
-# Create automated backup script
-cat > database/backup.sh << 'EOF'
-#!/bin/bash
-DATE=$(date +%Y%m%d-%H%M%S)
-cp database/flipandstrip.db database/backups/backup-$DATE.db
-# Keep only last 30 days of backups
-find database/backups/ -name "backup-*.db" -mtime +30 -delete
-EOF
-
-chmod +x database/backup.sh
-
-# Add to crontab for daily backups
-# crontab -e
-# Add: 0 2 * * * /path/to/FAS/database/backup.sh
-```
-
-## File Protection Summary
-
-### Protected by .gitignore
-
-The following files are protected in `.gitignore` and changes to them won't be tracked:
-
-**Configuration Files:**
-- `src/config/config.php` - Main configuration (use git update-index to activate protection)
-- `src/config/config.production.php` - Production config
-- `src/config/config.local.php` - Local config
-- `admin/settings.json` - Admin settings
-- `admin/config.json` - Admin configuration
-- `.env`, `.env.local`, `.env.production` - Environment files
-
-**Database Files:**
-- `database/flipandstrip.db` - Main database (use git update-index to activate protection)
-- `database/flipandstrip.db.local` - Local database copy
-- `database/*.backup` - Backup files
-- `database/backups/` - Backup directory
-- `database/*.sql` - SQL files
-- `*.sql.backup`, `*.sql.gz`, `*.sql.bak` - SQL backups
-
-**User Data:**
-- `/public/uploads/*` - User uploaded files
-- `/gallery/uploads/*` - Gallery images
-- `/sessions/` - Session files
-- `*.sess`, `session_*` - Session data
-
-**Logs and Cache:**
-- `*.log`, `logs/`, `debug.log`, `app.log` - Log files
-- `/cache/`, `/storage/cache/` - Cache directories
-- `gallery/cache/`, `gallery/thumbs/` - Image cache
-
-**Backups and Exports:**
-- `admin/backups/` - Admin backup directory
-- `admin/exports/` - Admin export directory
-- `exports/`, `backups/` - Data exports and backups
-
-### Initially Tracked (for easy deployment)
-
-These files ARE in the repository initially for easy first-time deployment:
-
-- `src/config/config.php` - Included with safe defaults
-- `database/flipandstrip.db` - Included as pre-initialized empty database
-
-**After deployment with live data**, use `git update-index --assume-unchanged` to tell git to ignore changes to these files (see "Protect Your Data" section above).
-
-## Configuration File Management
-
-### Development Environment
-
-Use the included config file:
-```
-src/config/config.php (from repository)
-```
-
-### Production Environment
-
-After initial deployment, either:
-
-**Option 1**: Uncomment `src/config/config.php` in `.gitignore` to stop tracking changes
-
-**Option 2**: Copy to a local version:
-
-```bash
-cp src/config/config.php src/config/config.php.local
-```
-
-Then update `src/config/Database.php` to require the `.local` version:
-
-```php
-$config = require __DIR__ . '/config.php.local';
-```
-
-## Troubleshooting
-
-### "Database file keeps getting overwritten"
-
-Make sure you've protected your database as described in step 4 of Initial Deployment.
-
-### "Config changes are lost after git pull"
-
-Make sure `src/config/config.php` is in your `.gitignore` or you're using the `.local` version.
-
-### "Permission errors on database"
-
-```bash
-chmod 755 database/
-chmod 666 database/flipandstrip.db
-```
-
-Make sure your web server has write access to the database directory.
-
-## Security Recommendations
-
-1. **Change Default Admin Password** - Do this immediately after deployment
-2. **Protect Database File** - Follow the protection steps above
-3. **Regular Backups** - Automate database backups
-4. **Secure API Credentials** - Never commit real credentials to git
-5. **File Permissions** - Set appropriate permissions on sensitive files:
-   ```bash
-   chmod 600 src/config/config.php
-   chmod 755 database/
-   chmod 666 database/flipandstrip.db
+# Deployment and update guide
+
+This document describes the source boundary and the evidence an operator must
+establish before a release. A GitHub merge, passing tests, or the existence of
+a Plesk account does not establish that deployment is manual or automatic, that
+a particular host is the release target, or that the source is deployed there.
+Do not use this document as authorization to deploy, initialize a live database,
+change hosting or credentials, enable a provider, or send messages.
+
+## Current source and private state
+
+The repository contains source and example configuration, not an initialized
+production database or private configuration:
+
+- `src/config/config.example.php` is a template; the current
+  `src/config/Database.php` requires the operator's `src/config/config.php` and
+  uses its configured SQLite path.
+- `database/schema.sqlite.sql` is the tracked schema. The ordinary local
+  `database/flipandstrip.db` and `src/config/config.php` are ignored and
+  untracked in this checkout. A private deployment may use a different
+  configured database path.
+- Actual configuration, databases and attached/private ledgers, session data,
+  credentials and environment files, uploaded originals/pages/images, logs,
+  caches, backups and exports are runtime or private state. Keep them out of
+  source commits and release payloads. Inspect the actual target's ignore and
+  protected-data boundaries without disclosing values.
+
+Git ignore rules do not protect data from a deployment tool, a file copy, a
+future tracked-file change, an initialization script or operator error.
+Index flags are not a backup or a deployment safety boundary. Never assume
+an unrestricted pull, mirror, reset, or synchronization will preserve
+configuration, databases, uploaded files or locally installed overlays.
+
+## New isolated installation only
+
+This section is for a separately authorized **new, empty installation**. It is
+not an update or rollback procedure for an existing site.
+
+1. Review the exact approved source revision, requirements and target. Prepare
+   a private operator-owned configuration from the example with verified values
+   and a new, nonexistent SQLite path. Do not overwrite an existing config.
+   Keep provider access, optional delivery and tracking disabled during
+   isolated acceptance.
+2. With the intended new config and **verified absent database path**, the
+   source initializer creates the SQLite tables:
+
+   ```sh
+   php database/init-sqlite.php
    ```
 
-## Cron Jobs
+   The initializer can prompt to **delete** an existing database. If it detects
+   an existing file, abort; never confirm recreation on an existing system.
+   Do not run the initializer as an upgrade or migration.
+3. For the freshly initialized database only, supply the first administrator
+   username, email and password privately through the supported environment
+   values `FAS_INITIAL_ADMIN_USERNAME`, `FAS_INITIAL_ADMIN_EMAIL` and
+   `FAS_INITIAL_ADMIN_PASSWORD`. There is no default password. Do not echo,
+   commit or share real credentials. The CLI creates an initial admin only when
+   one does not already exist:
 
-Set up automated eBay synchronization:
+   ```sh
+   php admin/init-admin.php
+   ```
 
-```bash
-# Edit crontab
-crontab -e
+4. Use a verified serving configuration and least-privilege identities for the
+   application and its intended private writable locations. Confirm protected
+   files cannot be served publicly. Do not grant broad recursive or world
+   write permissions to resolve an access error. Confirm the precise account,
+   directory and intended operation first.
+5. Complete isolated authentication, storefront/admin and data-state fixtures
+   with synthetic data. Real payment, shipping, eBay, mail, tracking or public
+   activation requires its own approved setup and acceptance.
 
-# Add one of these:
-# Sync every hour:
-0 * * * * /usr/bin/php /path/to/FAS/cron/ebay-sync-cron.php >> /var/log/fas-sync.log 2>&1
+## Existing installation: release preflight
 
-# Sync every 6 hours:
-0 */6 * * * /usr/bin/php /path/to/FAS/cron/ebay-sync-cron.php >> /var/log/fas-sync.log 2>&1
+Do not perform an existing-site update until the operator has approved an
+exact release scope and all of the following are verified for that target.
+Unknown coupling, target identity, preimage, backup or rollback is a stop
+condition, not an invitation to guess or perform a blanket file update.
 
-# Sync daily at 2 AM:
-0 2 * * * /usr/bin/php /path/to/FAS/cron/ebay-sync-cron.php >> /var/log/fas-sync.log 2>&1
-```
+- **Target and deployment coupling:** identify the actual serving host,
+  document root, deployed source version, release process and any external
+  Git/Plesk hook, scheduler or automatic deployment trigger. Establish whether
+  a source push or merge can change live behavior, and whether a contemplated
+  action is separately authorized for that target. GitHub acceptance workflows
+  test source; their success does not prove the external deployment behavior.
+- **Exact preimages and overlays:** compare the current target's relevant file
+  identities to the approved reviewed source and selected changes. Inventory
+  locally installed or separately deployed files, routing, shared header/footer,
+  configuration and protected data. Preserve existing blog/manual routes,
+  private assets and integration overlays. Do not replace an entire tree or
+  overwrite newer local files merely because they differ from Git. Hold on an
+  unexplained mismatch until its owner approves the exact resolution.
+- **Storage and security:** verify actual metered hosting quota headroom,
+  filesystem bytes/inodes, relevant temporary/original/generated/backup
+  locations, upload/proxy limits, runtime account and required private
+  permissions. Keep operating and rollback reserve; do not infer free capacity
+  from an advertised plan or a different mount. Verify private routes/ACLs,
+  current runtime and required configuration without printing credentials.
+- **Fresh consistent backup and restore proof:** before changes, identify all
+  affected databases (including private SQLite ledgers and journals/WAL where
+  applicable), protected files, immutable originals/assets and local
+  configuration. Use a verified transaction-consistent backup method, such as
+  the SQLite backup mechanism, or an explicitly approved quiesced-writer
+  procedure that accounts for every relevant writer and attached store.
+  An ordinary copy of a database while it is being written is not a verified
+  backup. Retain protected file preimages and hashes separately from the release,
+  with enough headroom to restore. Validate the actual new backup by restoring
+  a disposable isolated copy, checking integrity and foreign keys, relevant
+  records/assets, and an application smoke test. A historical successful restore
+  does not prove the current backup is usable.
+- **Exact migration and rollback:** review any named additive schema changes
+  against the current verified schema and protected storage. Do not recreate,
+  repair or automatically initialize mismatched live state. Define source
+  preimages, the authorized rollback procedure and how to preserve live writes
+  since any backup. Include explicit ownership of old/new jobs and durable
+  delivery receipts, especially unknown/accepted outcomes. A source rollback
+  must not reset data, resurrect withdrawn content, or replay historical
+  notifications. A full database restore is a separate consequential action,
+  not a routine code rollback.
 
-See `cron/README.md` for more details.
+## Controlled update and acceptance
 
-## Support
+Only after these gates and separate applicable approval, use the verified
+release mechanism for the exact intended target and reviewed files. This
+guide does not assume a deployment command or configure a host. Isolate and
+test the exact source next to the current verified preimages, retain a release
+and rollback record, and keep configuration, user data and locally owned
+assets outside source replacement. If a migration is required, apply only its
+approved explicit schema scope with the fresh backup/rollback plan.
 
-For Google Pay deployment, account activation, the shared wallet migration, and the PayPal webhook ID, follow [Google Pay setup](docs/google-pay.md). Local tests do not replace sandbox and live-payment acceptance checks.
+Run a synthetic staging acceptance with disposable stores and mock providers,
+keeping all real outbound effects disabled. Verify actual target file hashes,
+approved changes and unchanged protected areas after a separately authorized
+rollout; confirm the correct serving process and any needed operator-controlled
+cache/reload behavior. Check authentication and relevant routes, public/private
+boundaries, shared storefront/admin navigation, current saved data and existing
+job behavior. Do not infer real delivery, provider, payment or fulfillment
+acceptance from source tests.
 
-- **eBay User Token Guide**: `/admin/ebay-token-guide.php`
-- **Database Documentation**: `database/README.md`
-- **Cron Setup**: `cron/README.md`
+For feature-specific boundaries consult the exact current source and reviewed
+notes, including [manuals reader](docs/manuals-system.md),
+[paid-order notice](docs/paid-order-notice-preflight.md),
+[inventory alerts](docs/inventory-alert-one-time-preflight.md),
+[Showcase verification](docs/showcase-reward-verification-preflight.md),
+[growth and confirmations](docs/growth.md), and [Google Pay](docs/google-pay.md).
+Older milestone notes may describe previous runtime behavior; reconcile
+against the verified actual source and host before applying anything.
+A separately approved real acceptance step may still be needed; source checks
+alone are not permission to enable a disabled feature.
+
+Existing confirmation, paid-order, inventory-alert and carrier/tracking jobs may
+have independent owners and historical records. Verify actual ownership, cutoff,
+private binding, approved destination and receipt reconciliation before any
+separately approved change. Do not schedule, start, stop, resend or replay jobs
+based on this source guide. Keep tracking disabled as directed by the owner.
+
+If post-release evidence differs, stop additional changes and use the verified
+rollback plan for the affected source preimages. Preserve live orders, current
+consent, private records, data and immutable assets. Do not drop a ledger,
+delete an unreferenced file, restart an unknown attempt, or restore over newer
+writes merely to make the code revision look clean. Confirm the operator's
+explicit recovery authority and exact state after rollback; record any unknown
+result without claiming successful deployment or rollback.
