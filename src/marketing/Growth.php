@@ -309,6 +309,30 @@ final class Growth
         if(!$this->ready())throw new \RuntimeException('Email sending is disabled or sender details are incomplete.');
         return $this->dispatchBatch($sender,$limit,false);
     }
+    // Confirmation rows are never requeued after a claim. Fence every terminal
+    // update to the exact captured row, generation and claim timestamp.
+    private const CONFIRMATION_CLAIM_WHERE = "id=? AND kind='confirmation' AND status='sending' AND claimed_at=? AND dedupe=? AND email=? AND payload=?";
+    private function confirmationClaimParams(array $m): array {
+        return [$m['id'],$m['claimed_at'],$m['dedupe'],$m['email'],$m['payload']];
+    }
+    private function confirmationClaimCurrent(array $m): bool {
+        $payload=json_decode($m['payload'],true);
+        if(!is_array($payload)||!is_string($payload['confirm']??null)||!preg_match('/^[a-f0-9]{64}$/D',$payload['confirm']))return false;
+        // One read of the durable claim AND current recipient/token eligibility
+        // immediately before invoking the adapter. This cannot eliminate a
+        // process pause between the final check and external submission.
+        $now=$this->now();
+        return (bool)$this->run("SELECT 1 FROM growth_messages WHERE ".self::CONFIRMATION_CLAIM_WHERE."
+            AND EXISTS (SELECT 1 FROM growth_contacts c WHERE c.email=growth_messages.email
+                AND c.status='pending' AND c.confirm_hash=? AND c.confirm_expires>?)",
+            array_merge($this->confirmationClaimParams($m),[self::hash($payload['confirm']),$now]))->fetchColumn();
+    }
+    private function updateConfirmationClaim(array $m,string $set,array $params=[]): int {
+        // The SET expressions are private fixed call-site literals; all row
+        // identity, status and payload values remain bound parameters.
+        return $this->run("UPDATE growth_messages SET ".$set." WHERE ".self::CONFIRMATION_CLAIM_WHERE,
+            array_merge($params,$this->confirmationClaimParams($m)))->rowCount();
+    }
     private function dispatchBatch(callable $sender,int $limit,bool $confirmationOnly,?string $onlyRecipient=null,?int $afterId=null): array {
         $result=['sent'=>0,'failed'=>0,'cancelled'=>0,'deferred'=>0];
         $scope=$confirmationOnly?" AND kind='confirmation'":'';
@@ -319,21 +343,43 @@ final class Growth
         for($i=0;$i<min(100,max(1,$limit));$i++) {
             $m=$this->transaction(function()use($scope,$scopeParams){
                 $m=$this->run("SELECT * FROM growth_messages WHERE status='queued' AND due<=?".$scope." ORDER BY id LIMIT 1",array_merge([$this->now()],$scopeParams))->fetch();
-                if($m)$this->run("UPDATE growth_messages SET status='sending',claimed_at=? WHERE id=?",[$this->now(),$m['id']]);
+                if($m){
+                    $m['claimed_at']=$this->now();
+                    $this->run("UPDATE growth_messages SET status='sending',claimed_at=? WHERE id=?",[$m['claimed_at'],$m['id']]);
+                }
                 return $m;
             });
             if(!$m)break;
             try {
+                $isConfirmation=$m['kind']==='confirmation';
                 if(!$this->eligible($m)) {
-                    $cancelled=$this->run("UPDATE growth_messages SET status='cancelled',payload='{}' WHERE id=? AND status='sending'",[$m['id']])->rowCount();
+                    $cancelled=$isConfirmation?$this->updateConfirmationClaim($m,"status='cancelled',payload='{}'")
+                        :$this->run("UPDATE growth_messages SET status='cancelled',payload='{}' WHERE id=? AND status='sending'",[$m['id']])->rowCount();
                     $result[$cancelled?'cancelled':'deferred']++;continue;
                 }
-                $ok=$sender($confirmationOnly?$this->confirmationMessage($m):$this->message($m));
-                $this->run("UPDATE growth_messages SET status=?,sent_at=?,error=?,payload='{}' WHERE id=?",
-                    [$ok?'sent':'failed',$ok?$this->now():null,$ok?null:'transport_rejected',$m['id']]);
+                $mail=$confirmationOnly?$this->confirmationMessage($m):$this->message($m);
+                if($isConfirmation&&!$this->confirmationClaimCurrent($m)){
+                    // Do not send a retired claim or a revoked/expired token.
+                    // A stale uncertain outcome is not cancelled or requeued.
+                    $cancelled=$this->updateConfirmationClaim($m,"status='cancelled',payload='{}'");
+                    $result[$cancelled?'cancelled':'deferred']++;continue;
+                }
+                $ok=$sender($mail);
+                $outcome=[$ok?'sent':'failed',$ok?$this->now():null,$ok?null:'transport_rejected'];
+                if($isConfirmation){
+                    if($this->updateConfirmationClaim($m,"status=?,sent_at=?,error=?,payload='{}'",$outcome)!==1){
+                        // Another worker retired this attempt; preserve its
+                        // unknown outcome for review, never claim success/replay.
+                        $result['failed']++;continue;
+                    }
+                }else{
+                    $this->run("UPDATE growth_messages SET status=?,sent_at=?,error=?,payload='{}' WHERE id=?",
+                        array_merge($outcome,[$m['id']]));
+                }
                 $result[$ok?'sent':'failed']++;
             } catch(\Throwable $e) {
-                $this->run("UPDATE growth_messages SET status='uncertain',error='delivery_unconfirmed' WHERE id=?",[$m['id']]);
+                if($m['kind']==='confirmation')$this->updateConfirmationClaim($m,"status='uncertain',error='delivery_unconfirmed'");
+                else $this->run("UPDATE growth_messages SET status='uncertain',error='delivery_unconfirmed' WHERE id=?",[$m['id']]);
                 $result['failed']++;
             }
         }
