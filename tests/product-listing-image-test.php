@@ -41,4 +41,17 @@ foreach (['gallery/card.jpg', 'HTTPS://example.invalid/card.jpg'] as $image) {
         throw new RuntimeException('Shared merchandising card did not render selected gallery image');
     }
 }
-echo 'PASS 14 image selection/nonmutation cases, 3 listing wiring checks, 2 shared card renders' . PHP_EOL;
+$sourceCases = [
+    [[], []],
+    [['image_url'=>' ', 'images'=>'[{},[],1,true," "]'], []],
+    [['images'=>'{"0":"gallery/object.jpg"}'], []],
+    [['images'=>'[" gallery/one.jpg ","/gallery/one.jpg",null,{"x":"ignored"}]'], ['/gallery/one.jpg']],
+    [['image_url'=>' gallery/primary.jpg ', 'images'=>'[" /gallery/primary.jpg ","https://example.invalid/second.jpg"]'], ['/gallery/primary.jpg','https://example.invalid/second.jpg']],
+];
+foreach ($sourceCases as [$product,$expected]) {
+    $before=$product;
+    if (\FAS\Utils\ProductListingImage::sourceReferences($product)!==$expected || $product!==$before) {
+        throw new RuntimeException('Unexpected canonical source photo references or product mutation');
+    }
+}
+echo 'PASS 14 image selection/nonmutation, 5 source reference, 3 listing wiring and 2 shared card renders' . PHP_EOL;

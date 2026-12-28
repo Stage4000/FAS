@@ -22,6 +22,9 @@ shutil.copytree(ROOT/"admin",SITE/"admin",ignore=shutil.ignore_patterns(
 dbfile=SITE/"database/flipandstrip.db"
 password=subprocess.check_output(["php","-r",'echo password_hash("Local-test-only",PASSWORD_DEFAULT);'],text=True)
 with sqlite3.connect(dbfile) as db:
+    # The reused SEO fixture has already exercised its placeholder MPN. Give this
+    # independent editorial fixture a real synthetic source identifier for the fitment queue.
+    db.execute("UPDATE products SET model=? WHERE id=1",["SYNTHETIC-MPN-ONE"])
     db.execute("CREATE TABLE admin_users(id INTEGER PRIMARY KEY,username TEXT,password_hash TEXT,email TEXT,role TEXT,is_active INTEGER,last_login TEXT)")
     db.execute("INSERT INTO admin_users VALUES(9001,'content-fixture',?,'fixture@example.invalid','admin',1,NULL)",[password])
 
@@ -109,12 +112,18 @@ try:
         return [ET.tostring(item) for item in ET.fromstring(value).findall("./channel/item")]
     feed_before=feed_items(feed)
     public_before=request(path,who=client())[2]
+    def fitment_queue_includes_fixture():
+        status,headers,quality=request("/admin/product-quality.php?issue=fitment_review&search=SYNTHETIC-MPN-ONE")
+        check(status==200 and "private, no-store" in headers["Cache-Control"],"Fitment review queue remains authenticated and private")
+        return 'product-content.php?id=1' in quality
+    check(fitment_queue_includes_fixture(),"Legacy MPN and description alone still require fitment review")
     check('id="reviewed-listing-facts"' not in public_before,"Legacy MPN/condition never become verified evidence claims")
     body,tokens=editor()
     partial={**copy,"verified_fitment":evidence_claims["verified_fitment"]}
     check(post({**tokens,**partial,"action":"draft"})[0]==303,"Incomplete evidence-bound draft may be saved privately")
     check(evidence_claims["verified_fitment"] in editor()[0] and all(value not in request(path,who=client())[2] for value in visible_claims),
           "Private claim draft is not emitted")
+    check(fitment_queue_includes_fixture(),"Private draft alone does not clear the fitment review queue")
     body,tokens=editor()
     check(post({**tokens,**partial,"action":"publish","verified":"1","verified_evidence":"1"})[0]==422,"Fitment publication requires its documented reference")
     missing_condition={**copy,**evidence_claims,"condition_evidence":""}
@@ -136,6 +145,7 @@ try:
     check(all(value in evidence_page for value in visible_claims) and "Synthetic scratch &lt; 2 mm" in evidence_page,
           "Public reviewed claims are exact escaped statements")
     check(all(value not in evidence_page for value in private_references),"Private evidence references never appear in public HTML")
+    check(not fitment_queue_includes_fixture(),"Published source-current, documented fitment clears only the fitment review queue")
     # Before synthetic requests that deliberately type the fixture reference as a
     # query, verify that publishing/reading the reviewed record never logs it.
     fixture_log=(BASE/"server.log").read_text()
@@ -159,6 +169,7 @@ try:
         db.execute("UPDATE products SET sku='' WHERE id=1")
     try:
         check('id="reviewed-listing-facts"' not in request(path,who=client())[2], "Identity change immediately withholds evidence-bound claims")
+        check(fitment_queue_includes_fixture(),"Missing SKU restores review queue with the concealed current source claims")
         _,fresh_tokens=editor()
         check(post({**fresh_tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==422,
               "Missing SKU cannot establish an evidence-bound publication")
@@ -169,11 +180,13 @@ try:
         with sqlite3.connect(dbfile) as db:
             db.execute("UPDATE products SET sku=? WHERE id=1",[sku])
     check('id="reviewed-listing-facts"' in request(path,who=client())[2],"Exact current source snapshot re-exposes its already reviewed claims")
+    check(not fitment_queue_includes_fixture(),"Restoring the exact reviewed source clears its fitment warning again")
     body,tokens=editor()
     draft={**copy,"description":"Private replacement draft."}
     check(post({**tokens,**draft,"action":"draft"})[0]==303,"Further draft saves without withdrawing publication")
     check(copy["description"] in request(path)[2] and "Private replacement draft." not in request(path)[2],"Public page retains published revision")
     check('id="reviewed-listing-facts"' in request(path,who=client())[2],"Unpublished replacement draft does not withdraw reviewed facts")
+    check(not fitment_queue_includes_fixture(),"A replacement private draft does not conceal published current fitment")
     check(post({**tokens,**draft,"action":"draft"})[0]==409,"Stale revision cannot overwrite another editor")
     check(post({**tokens,**copy,**evidence_claims,"action":"publish","verified":"1","verified_evidence":"1"})[0]==409,
           "Stale revision cannot publish evidence-bound claims")
@@ -188,11 +201,13 @@ try:
     check('id="reviewed-listing-facts"' not in stale_page and all(value not in stale_page for value in visible_claims+private_references), "Changed source leaves legacy published description but withholds all evidence-bound facts")
     quality=request("/admin/product-quality.php?issue=source_changed")[2]
     check("Synthetic test part" in quality and "Review content" in quality,"Quality dashboard exposes changed-source review")
+    check(fitment_queue_includes_fixture(),"Stale published evidence returns to the fitment review queue")
     body,tokens=editor()
     check(post({**tokens,**copy,"action":"withdraw"})[0]==422,"Withdrawal requires explicit confirmation")
     check(post({**tokens,**copy,"action":"withdraw","confirm_withdraw":"1"})[0]==303,"Withdrawal returns to source on explicit request")
     check("Changed synthetic source after import" in request(path)[2] and copy["seo_title"] not in request(path)[2],"Withdrawal clears description and metadata overrides")
     check('id="reviewed-listing-facts"' not in request(path,who=client())[2],"Withdrawal removes any previously published evidence-bound facts")
+    check(fitment_queue_includes_fixture(),"Withdrawn evidence again requires review")
     body,tokens=editor()
     invalid_status,_,invalid_body=post({**tokens,"description":"<script>alert(1)</script>","action":"draft"})
     check(invalid_status==422 and "&lt;script&gt;alert(1)&lt;/script&gt;" in invalid_body,"HTML content is rejected and escaped text remains available for correction")
@@ -224,8 +239,33 @@ try:
     check(request(path)[0]==503 and request("/google-merchant-feed.php")[0]==503,"Corrupt editorial storage fails retriably without exposing stale source as reviewed")
     editor_status,_,editor_body=request("/admin/product-content.php?id=1")
     check(editor_status==503 and "<fieldset disabled" in editor_body,"Corrupt review storage disables editor mutations")
-    with sqlite3.connect(dbfile) as db:db.execute("UPDATE product_content_reviews SET published_json=? WHERE product_id=1",[valid])
+    status,headers,queue=request("/admin/product-quality.php?issue=editorial_unavailable")
+    check(status==200 and 'private, no-store' in headers.get("Cache-Control","") and "Editorial evidence unavailable" in queue
+          and 'product-content.php?id=1' in queue,"Corrupt item is explicitly flagged in authenticated quality queue instead of taking it down")
+    check('product-content.php?id=3' not in queue,"Unavailable filter excludes unrelated inventory")
+    check('Field completeness unavailable' in queue and 'excluded from the average' in queue,"Unknown editorial score cannot be represented by completeness percent")
+    status,headers,all_queue=request("/admin/product-quality.php")
+    check(status==200 and 'product-content.php?id=1' in all_queue and 'product-content.php?id=3' in all_queue,
+          "Other quality-review work stays available alongside isolated corrupt record")
+    check('product-content.php?id=1' not in request("/admin/product-quality.php?issue=ready")[2],
+          "Corrupt editorial record cannot enter ready filter")
+    with sqlite3.connect(dbfile) as db:
+        check(db.execute("SELECT published_json FROM product_content_reviews WHERE product_id=1").fetchone()[0]=='corrupt',
+              "Quality review never repairs, withdraws or publishes corrupt content")
+
+    with sqlite3.connect(dbfile) as db:
+        draft=db.execute("SELECT draft_json FROM product_content_reviews WHERE product_id=1").fetchone()[0]
+        db.execute("UPDATE product_content_reviews SET published_json=?,draft_json='corrupt-draft' WHERE product_id=1",[valid])
+    check(request(path)[0]==200 and request("/google-merchant-feed.php")[0]==200,"Corrupt private draft does not alter valid published output")
+    check(request("/admin/product-content.php?id=1")[0]==503,"Invalid private draft keeps individual editor unavailable")
+    status,headers,queue=request("/admin/product-quality.php?issue=editorial_unavailable")
+    check(status==200 and 'product-content.php?id=1' in queue and 'Field completeness unavailable' in queue,
+          "Corrupt private draft is explicitly review-required even when public content is intact")
+    with sqlite3.connect(dbfile) as db:
+        db.execute("UPDATE product_content_reviews SET draft_json=? WHERE product_id=1",[draft])
     check(request(path)[0]==200,"Restored storage recovers storefront")
+    check('product-content.php?id=1' not in request("/admin/product-quality.php?issue=editorial_unavailable")[2],
+          "Valid restored editorial evidence clears only the unavailable filter")
     with sqlite3.connect(dbfile) as db:
         event_columns=[r[1] for r in db.execute("PRAGMA table_info(product_content_history)")]
         check(event_columns==["id","product_id","revision","action","actor_id","created_at"],"Review activity excludes passwords, request bodies and tokens")
@@ -247,6 +287,31 @@ try:
         check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==wording_before and
               db.execute("SELECT * FROM product_content_reviews ORDER BY product_id").fetchall()==review_before,
               "Read-only queue does not edit catalog or published review records")
+    # Staff quality dashboard must report canonical stored image evidence, not
+    # cast malformed JSON into bogus thumbnails or resolve relative paths under /admin.
+    with sqlite3.connect(dbfile) as db:
+        photo_original=db.execute("SELECT name,image_url,images FROM products WHERE id=3").fetchone()
+    photo_path="/admin/product-quality.php?search=Photo+quality+fixture"
+    for primary,gallery,missing,src in [
+        (" ", json.dumps([{}, [] , 9, True, " "]), True, None),
+        ("", json.dumps({"0":"/gallery/fixture-ignored.png"}), True, None),
+        ("", json.dumps([" gallery/fixture-real.png ", {"x":"ignored"}, None, "/gallery/fixture-real.png"]), False, "/gallery/fixture-real.png"),
+        (" gallery/fixture-primary.png ", json.dumps([" /gallery/fixture-primary.png ", "https://example.invalid/fixture-second.png"]), False, "/gallery/fixture-primary.png"),
+    ]:
+        with sqlite3.connect(dbfile) as db:
+            db.execute("UPDATE products SET name='Photo quality fixture',image_url=?,images=? WHERE id=3",(primary,gallery))
+            before_photo=db.execute("SELECT * FROM products WHERE id=3").fetchone()
+        status,headers,quality=request(photo_path)
+        check(status==200 and "private, no-store" in headers["Cache-Control"],"Photo quality evidence stays private")
+        entry=re.search(r'<span class="quality-product-thumb">(.*?)</span>',quality,re.S)
+        check(entry is not None and ((src is None and '<img' not in entry[1]) or (src is not None and 'src="'+src+'"' in entry[1])),
+              "Thumbnail uses only genuine normalized source string evidence; no malformed entries")
+        status,headers,photo_missing=request(photo_path+"&issue=photos")
+        check(status==200 and ("product-content.php?id=3" in photo_missing)==missing,"Missing Photos uses canonical genuine source records")
+        with sqlite3.connect(dbfile) as db:
+            check(db.execute("SELECT * FROM products WHERE id=3").fetchone()==before_photo,"Quality report does not rewrite imported photo references")
+    with sqlite3.connect(dbfile) as db:
+        db.execute("UPDATE products SET name=?,image_url=?,images=? WHERE id=3",photo_original)
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic inventory","checks":len(rows),"passed":rows,"origin":ORIGIN,"fixture":str(BASE),"server_pid":fixture.server.pid,"production_verified":False}
     (ROOT/"audit/seo-content-local.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps(report,indent=2))

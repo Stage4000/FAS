@@ -4,6 +4,7 @@ require_once __DIR__ . '/../src/config/Database.php';
 require_once __DIR__ . '/../src/models/Product.php';
 require_once __DIR__ . '/../src/utils/Seo.php';
 require_once __DIR__ . '/../src/utils/ProductContentQuality.php';
+require_once __DIR__ . '/../src/utils/ProductListingImage.php';
 
 use FAS\Config\Database;
 use FAS\Models\Product;
@@ -94,31 +95,8 @@ function pqIssueDefinitions(): array
 
 function pqProductImages(array $product): array
 {
-    $images = [];
-    $primaryImage = trim((string)($product['image_url'] ?? ''));
-
-    if ($primaryImage !== '') {
-        $images[] = $primaryImage;
-    }
-
-    $galleryImages = $product['images'] ?? null;
-    if (is_string($galleryImages) && trim($galleryImages) !== '') {
-        $decodedImages = json_decode($galleryImages, true);
-        if (is_array($decodedImages)) {
-            $galleryImages = $decodedImages;
-        }
-    }
-
-    if (is_array($galleryImages)) {
-        foreach ($galleryImages as $image) {
-            $image = trim((string)$image);
-            if ($image !== '') {
-                $images[] = $image;
-            }
-        }
-    }
-
-    return array_values(array_unique($images));
+    // This is source-reference evidence only, not an image reachability or rights check.
+    return \FAS\Utils\ProductListingImage::sourceReferences($product);
 }
 
 function pqProductIssues(array $product, ?array $review = null, array $openings = []): array
@@ -127,7 +105,8 @@ function pqProductIssues(array $product, ?array $review = null, array $openings 
     $issues = [];
     $images = pqProductImages($product);
     $missingDimensions = [];
-    $descriptionText = pqCleanText(\FAS\Utils\ProductContentQuality::description($product, $review));
+    $description = \FAS\Utils\ProductContentQuality::description($product, $review);
+    $descriptionText = $description === null ? null : pqCleanText($description);
 
     if (empty($images)) {
         $issues['photos'] = $definitions['photos'];
@@ -160,7 +139,7 @@ function pqProductIssues(array $product, ?array $review = null, array $openings 
         $issues['category'] = $definitions['category'];
     }
 
-    if ($descriptionText === '' || strlen($descriptionText) < 80) {
+    if ($descriptionText !== null && ($descriptionText === '' || strlen($descriptionText) < 80)) {
         $issues['seo'] = $definitions['seo'];
         $issues['seo']['note'] = $descriptionText === ''
             ? 'Description is blank.'
@@ -174,8 +153,9 @@ function pqProductIssues(array $product, ?array $review = null, array $openings 
     return array_merge($issues, \FAS\Utils\ProductContentQuality::issues($product, $review, $openings));
 }
 
-function pqQualityScore(array $issues): int
+function pqQualityScore(array $issues): ?int
 {
+    if (isset($issues['editorial_unavailable'])) return null;
     $weights = [
         'photos' => 25,
         'dimensions' => 15,
@@ -260,7 +240,8 @@ $summary = [
     'hidden' => 0,
     'ready' => 0,
     'needs_cleanup' => 0,
-    'average_score' => 0,
+    'average_score' => null,
+    'assessed_scores' => 0,
 ];
 $issueCounts = array_fill_keys(array_keys($issueDefinitions), 0);
 $auditedProducts = [];
@@ -273,7 +254,10 @@ foreach ($allProducts as $product) {
     $blockingIssues = array_diff(array_keys($issues), ['hidden']);
     $images = pqProductImages($product);
 
-    $totalScore += $score;
+    if ($score !== null) {
+        $totalScore += $score;
+        $summary['assessed_scores']++;
+    }
     $summary[$isHidden ? 'hidden' : 'visible']++;
 
     foreach (array_keys($issues) as $issueKey) {
@@ -290,13 +274,13 @@ foreach ($allProducts as $product) {
         'product' => $product,
         'issues' => $issues,
         'score' => $score,
-        'score_class' => pqScoreClass($score),
+        'score_class' => $score === null ? 'secondary' : pqScoreClass($score),
         'images' => $images,
         'blocking_issue_count' => count($blockingIssues),
     ];
 }
 
-$summary['average_score'] = $summary['total'] > 0 ? (int)round($totalScore / $summary['total']) : 0;
+$summary['average_score'] = $summary['assessed_scores'] > 0 ? (int)round($totalScore / $summary['assessed_scores']) : null;
 
 $filteredProducts = array_values(array_filter($auditedProducts, static function (array $row) use ($search, $sourceFilter, $visibilityFilter, $issueFilter): bool {
     $product = $row['product'];
@@ -342,7 +326,7 @@ $filteredProducts = array_values(array_filter($auditedProducts, static function 
 
 usort($filteredProducts, static function (array $left, array $right): int {
     if ($left['score'] !== $right['score']) {
-        return $left['score'] <=> $right['score'];
+        return ($left['score'] ?? -1) <=> ($right['score'] ?? -1);
     }
 
     $leftProduct = $left['product'];
@@ -499,7 +483,10 @@ $baseParams = [
             <div class="d-flex justify-content-between gap-3">
                 <div>
                     <div class="small text-muted">Average Field Completeness</div>
-                    <div class="h3 mb-0"><?php echo number_format($summary['average_score']); ?>%</div>
+                    <div class="h3 mb-0"><?php echo $summary['average_score'] === null ? 'Unavailable' : number_format($summary['average_score']).'%'; ?></div>
+                    <?php if ($summary['assessed_scores'] < $summary['total']): ?>
+                        <div class="small text-muted"><?php echo number_format($summary['total']-$summary['assessed_scores']); ?> unavailable; excluded from the average.</div>
+                    <?php endif; ?>
                 </div>
                 <span class="quality-icon"><i class="fas fa-gauge-high"></i></span>
             </div>
@@ -669,10 +656,14 @@ $baseParams = [
                                 </div>
                             </td>
                             <td class="quality-score">
-                                <div class="fw-bold text-<?php echo pqSafe($row['score_class']); ?>"><?php echo number_format($score); ?>%</div>
-                                <div class="progress" style="height: .45rem;">
-                                    <div class="progress-bar bg-<?php echo pqSafe($row['score_class']); ?>" role="progressbar" style="width: <?php echo (int)$score; ?>%;" aria-valuenow="<?php echo (int)$score; ?>" aria-valuemin="0" aria-valuemax="100"></div>
-                                </div>
+                                <?php if ($score === null): ?>
+                                    <span class="small fw-semibold">Field completeness unavailable</span>
+                                <?php else: ?>
+                                    <div class="fw-bold text-<?php echo pqSafe($row['score_class']); ?>"><?php echo number_format($score); ?>%</div>
+                                    <div class="progress" style="height: .45rem;">
+                                        <div class="progress-bar bg-<?php echo pqSafe($row['score_class']); ?>" role="progressbar" style="width: <?php echo (int)$score; ?>%;" aria-valuenow="<?php echo (int)$score; ?>" aria-valuemin="0" aria-valuemax="100"></div>
+                                    </div>
+                                <?php endif; ?>
                             </td>
                             <td>
                                 <?php if (empty($issues)): ?>

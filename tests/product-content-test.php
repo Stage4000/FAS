@@ -105,4 +105,48 @@ contentCheck(!isset(ProductContentQuality::issues($reviewItem,$record,[])['polic
 $record['published_json']=json_encode(['description'=>'Published fixture text; 20% restocking fee applies.','seo_title'=>'Fixture','seo_description'=>'Fixture.']);
 contentCheck(isset(ProductContentQuality::issues($reviewItem,$record,[])['policy_copy_review']),'Published policy copy remains reviewable even if owner-written');
 
+// Read-only quality classification agrees with the public exact-current evidence boundary.
+$fitmentProduct=$latest;
+$fitmentProduct['model']='SYNTHETIC-MPN-QUALITY';
+$cleanCopy=['description'=>'Approved fixture description.','seo_title'=>'Fixture','seo_description'=>'Fixture.'];
+$claims=$cleanCopy+['verified_fitment'=>'Synthetic variant A only','fitment_evidence'=>'Private synthetic reference'];
+$makeReview=static fn(array $published,array $draft,array $item): array=>[
+    'published_json'=>json_encode($published), 'draft_json'=>json_encode($draft),
+    'source_hash'=>ProductContent::sourceHash($item)];
+$needsFitment=static fn(array $item,?array $record): bool=>isset(ProductContentQuality::issues($item,$record,[])['fitment_review']);
+contentCheck($needsFitment($fitmentProduct,null),'Source model without fitment evidence needs review');
+contentCheck($needsFitment($fitmentProduct,$makeReview($cleanCopy,$claims,$fitmentProduct)),'Private draft cannot certify fitment');
+$currentFitment=$makeReview($claims,$claims,$fitmentProduct);
+contentCheck(!$needsFitment($fitmentProduct,$currentFitment),'Validated current published fitment clears only the misleading warning');
+contentCheck(!$needsFitment($fitmentProduct,$makeReview($claims,$cleanCopy,$fitmentProduct)),'Unpublished replacement draft leaves current published fitment reviewed');
+$conditionOnly=$cleanCopy+['visible_damage'=>'Synthetic scratch','condition_evidence'=>'Private synthetic inspection'];
+contentCheck($needsFitment($fitmentProduct,$makeReview($conditionOnly,$conditionOnly,$fitmentProduct)),'Condition-only evidence does not certify compatibility');
+$missingReference=$cleanCopy+['verified_fitment'=>'Synthetic variant A only'];
+contentCheck($needsFitment($fitmentProduct,$makeReview($missingReference,$missingReference,$fitmentProduct)),'Invalid published evidence remains a warning');
+$emptySku=$fitmentProduct;$emptySku['sku']='';
+contentCheck($needsFitment($emptySku,$makeReview($claims,$claims,$emptySku)),'Missing SKU remains a warning even for a matching source hash');
+foreach (['name','description','manufacturer','model','condition_name','category','image_url','images'] as $field) {
+    $changedFitment=$fitmentProduct; $changedFitment[$field]='Changed synthetic source';
+    contentCheck($needsFitment($changedFitment,$currentFitment),'Stale fitment remains reviewable after source change: '.$field);
+}
+$stockChange=$fitmentProduct;$stockChange['quantity']=10;$stockChange['price']=500;
+contentCheck(!$needsFitment($stockChange,$currentFitment),'Stock and price-only edits preserve the exact reviewed fitment');
+$withdrawn=$currentFitment;$withdrawn['published_json']=null;
+contentCheck($needsFitment($fitmentProduct,$withdrawn),'Withdrawn review cannot certify fitment');
+$longPart=$fitmentProduct;$longPart['model']=str_repeat('X',71);
+$longIssues=ProductContentQuality::issues($longPart,$makeReview($claims,$claims,$longPart),[]);
+contentCheck(isset($longIssues['unsupported_mpn'])&&!isset($longIssues['fitment_review']),'Verified fitment does not clear independent source identifier output warning');
+
+$corrupt=$currentFitment;$corrupt['published_json']='invalid-json';
+contentCheck(ProductContentQuality::description($fitmentProduct,$corrupt)===null,'Malformed published content does not silently fall back to imported copy');
+contentCheck(isset(ProductContentQuality::issues($fitmentProduct,$corrupt,[])['editorial_unavailable']) && $needsFitment($fitmentProduct,$corrupt),'Corrupt published evidence is unavailable and cannot certify fitment');
+$invalidShape=$currentFitment;$invalidShape['published_json']='{"description":[],"seo_title":"Fixture"}';
+contentCheck(ProductContentQuality::description($fitmentProduct,$invalidShape)===null,'Invalid published field shape is unavailable');
+$invalidDraft=$currentFitment;$invalidDraft['draft_json']='invalid-private-draft';
+contentCheck(ProductContentQuality::description($fitmentProduct,$invalidDraft)===$claims['description']
+    && isset(ProductContentQuality::issues($fitmentProduct,$invalidDraft,[])['editorial_unavailable'])
+    && !$needsFitment($fitmentProduct,$invalidDraft),'Corrupt draft marks staff review unavailable while valid current public fitment remains intact');
+$other=$fitmentProduct;$other['id']=999;$other['description']=str_repeat('Other known description. ',7);
+$openings=ProductContentQuality::openings([$fitmentProduct,$other],[(int)$fitmentProduct['id']=>$corrupt]);
+contentCheck(count($openings)===1&&array_sum($openings)===1,'Corrupt published content is not counted in opening similarity or duplicate checks');
 echo "PASS $checks editorial assertions; synthetic inventory only.\n";
