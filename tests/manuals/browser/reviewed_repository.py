@@ -402,6 +402,9 @@ LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
     'tests/paypal-webhook-readiness-http-test.py': ('8a39f546b2498c1037f628e46d715555895b0a83', '87cfd3d2843ef49af62ddf98f7f9763814d4fa97'),
+    'tests/manuals/intake-capacity-test.py': ('7b4132d4b3e2d25158a56c42a09164dd7d56092f', '60167b98e66f006845edd75c606e25ba2e762071'),
+    'scripts/manuals-intake-capacity.py': ('d7f167734d6244624013d5c44bfef11596a01d0b', 'e168f5099ed08e5804c04102d6dc3bf4d1539086'),
+    'docs/manuals-intake-capacity.md': ('94ab684390af296538dfa2037e2eff3cb92acfad', '61aa4fba496eff981f07f5de2aacf47bade638d9'),
     'tests/showcase-reward-verification-test.php': (None, 'd175faae0b7db217aea462e85933e16e40746369'),
     'tests/showcase-reward-verification-guard-test.py': (None, '6e24545447add56ecf608a278d14998bb491b53a'),
     'src/showcase/ShowcaseRewardVerificationMessage.php': (None, '0863c04c22732ad19f055bc912b35cf09e2b823f'),
