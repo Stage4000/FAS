@@ -91,6 +91,42 @@ scenario('success is bound, idempotent, and uses catalog prices',function(){
     check(value($db,'SELECT courier_id FROM order_shipping')==='123','legacy numeric courier identifier is preserved');
     check($p->captureKeys[0]==='apx-'.$id,'stable capture key');
 });
+scenario('merchant paid intent is dormant, optional and deduplicated for this wallet',function(){
+    [$s,$p,$db,$in,$q,$id,$owner]=fixture();
+    \FAS\Payments\PaidOrderNoticeQueue::install($db);
+    $r=$s->create($id,$owner,$in,$q);$p->approve($r['paypal_order_id']);
+    check($s->capture($id,$owner)['state']==='paid'&&(int)value($db,'SELECT count(*) FROM paid_order_notice_intents')===0,
+        'Default disabled even if optional table exists');
+    [$s,$p,$db,$in,$q,$id,$owner]=fixture();
+    $s->setPaidNoticePreparation(true);\FAS\Payments\PaidOrderNoticeQueue::install($db);
+    $r=$s->create($id,$owner,$in,$q);$p->approve($r['paypal_order_id']);
+    check($s->capture($id,$owner)['state']==='paid','Verified capture succeeds with dormant intent flag');
+    $s->capture($id,$owner);$s->status($id,$owner);
+    $notice=$db->query('SELECT * FROM paid_order_notice_intents')->fetch(PDO::FETCH_ASSOC);
+    check((int)value($db,'SELECT count(*) FROM paid_order_notice_intents')===1&&$p->captureCalls===1,'Repeat capture and status never duplicate intent');
+    check($notice['payment_method']===$GLOBALS['testWallet']&&$notice['settlement']==='paid'&&$notice['status']==='queued','Exact wallet method and captured state');
+    check($notice['shipping_state']==='saved'&&$notice['courier_name']==='Test'&&$notice['service_name']==='Ground'&&(int)$notice['quoted_cents']===500,'Exact saved wallet shipping snapshot');
+    check((int)value($db,'SELECT quantity FROM products WHERE id=1')===8,'Inventory deducted exactly once');
+    [$s,$p,$db,$in,$q,$id,$owner]=fixture();$s->setPaidNoticePreparation(true);
+    $r=$s->create($id,$owner,$in,$q);$p->approve($r['paypal_order_id']);
+    check($s->capture($id,$owner)['state']==='paid'&&(int)value($db,'SELECT quantity FROM products WHERE id=1')===8,'Missing notice storage does not block wallet settlement');
+    check((int)value($db,"SELECT count(*) FROM sqlite_master WHERE name='paid_order_notice_intents'")===0,'No implicit notice table migration');
+});
+scenario('merchant paid intent distinguishes review and optional notice failure for this wallet',function(){
+    [$s,$p,$db,$in,$q,$id,$owner]=fixture();
+    \FAS\Payments\PaidOrderNoticeQueue::install($db);$s->setPaidNoticePreparation(true);
+    $r=$s->create($id,$owner,$in,$q);$p->approve($r['paypal_order_id']);
+    $p->duringCapture=fn()=>$db->exec('UPDATE products SET quantity=0 WHERE id=1');
+    check($s->capture($id,$owner)['state']==='review'&&value($db,'SELECT order_status FROM orders')==='pending','Captured stock conflict not fulfillment-ready');
+    check(value($db,'SELECT settlement FROM paid_order_notice_intents')==='review'&&(int)value($db,'SELECT count(*) FROM paid_order_notice_intents')===1,'Review notice remains distinct');
+    check($s->capture($id,$owner)['state']==='review'&&$p->captureCalls===1&&(int)value($db,'SELECT count(*) FROM paid_order_notice_intents')===1,'Review replay does not recharge or requeue');
+    [$s,$p,$db,$in,$q,$id,$owner]=fixture();
+    \FAS\Payments\PaidOrderNoticeQueue::install($db);$s->setPaidNoticePreparation(true);
+    $db->exec("CREATE TRIGGER mock_notice_failure BEFORE INSERT ON paid_order_notice_intents BEGIN SELECT RAISE(ABORT,'fixture notice failure'); END;");
+    $r=$s->create($id,$owner,$in,$q);$p->approve($r['paypal_order_id']);
+    check($s->capture($id,$owner)['state']==='paid'&&value($db,'SELECT payment_status FROM orders')==='completed'&&(int)value($db,'SELECT quantity FROM products WHERE id=1')===8,'Optional notice write failure cannot undo valid wallet settlement');
+    check((int)value($db,'SELECT count(*) FROM paid_order_notice_intents')===0&&$p->captureCalls===1,'Optional failure neither fabricates intent nor retries payment');
+});
 scenario('direct carrier selection and packing are kept before payment',function(){
     [$s,$p,$db,$in,$q,$id,$owner]=fixture('direct');
     $q['rates'][0]=['total_charge'=>5.00,'courier_id'=>'direct_usps_USPS_GROUND_ADVANTAGE',

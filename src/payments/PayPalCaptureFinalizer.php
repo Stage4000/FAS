@@ -3,6 +3,7 @@ declare(strict_types=1);
 namespace FAS\Payments;
 
 require_once __DIR__ . '/PayPalOrderVerifier.php';
+require_once __DIR__ . '/PaidOrderNoticeQueue.php';
 require_once __DIR__ . '/../models/Order.php';
 require_once __DIR__ . '/../models/Coupon.php';
 
@@ -33,7 +34,7 @@ final class PayPalCaptureFinalizer
      * shipping checks are repeated against the current local order under lock.
      * A stock conflict records captured payment without any stock/coupon deduction.
      */
-    public static function finalize(PDO $db, int $orderId, string $paypalId, array $provider, string $claimedCapture): array
+    public static function finalize(PDO $db, int $orderId, string $paypalId, array $provider, string $claimedCapture, bool $preparePaidNotice=false): array
     {
         $orders = new Order($db);
         $db->beginTransaction();
@@ -101,6 +102,9 @@ final class PayPalCaptureFinalizer
                 }
             }
             if (!$orders->update($orderId, $changes)) throw new RuntimeException('Unable to record captured payment');
+            if ($preparePaidNotice && PaidOrderNoticeQueue::recordFresh($db,$orderId,$state==='review'?'review':'paid')==='unavailable') {
+                error_log('Paid order notice intent unavailable; no notification was attempted.');
+            }
             $db->commit();
             return ['state'=>$state, 'order_number'=>$order['order_number'], 'inventory_issues'=>$issues];
         } catch (Throwable $error) {

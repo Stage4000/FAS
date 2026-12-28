@@ -4,6 +4,8 @@ require_once __DIR__ . '/../src/config/Database.php';
 require_once __DIR__ . '/../src/utils/Timezone.php';
 require_once __DIR__ . '/../src/models/Order.php';
 require_once __DIR__ . '/../src/shipping/ShippingOrder.php';
+require_once __DIR__ . '/../src/payments/PaidOrderNoticeReview.php';
+require_once __DIR__ . '/../src/utils/OrderReviewFlags.php';
 require_once __DIR__ . '/../src/utils/CSRF.php';
 
 $auth = new AdminAuth();
@@ -31,8 +33,10 @@ if (!$order) {
 }
 
 $items = $orderModel->getItems($orderId);
-$serviceStorageAvailable = \FAS\Shipping\ShippingOrder::installed($db);
-$shippingSelection = \FAS\Shipping\ShippingOrder::find($db, (int)$orderId);
+$serviceStorageAvailable = \FAS\Utils\OrderReviewFlags::serviceAvailable($db);
+$shippingSelection = $serviceStorageAvailable ? \FAS\Shipping\ShippingOrder::find($db, (int)$orderId) : null;
+$merchantNoticeLabel = \FAS\Payments\PaidOrderNoticeReview::label(\FAS\Payments\PaidOrderNoticeReview::statusForOrder($db,(int)$orderId));
+$merchantNoticePreview = \FAS\Payments\PaidOrderNoticeReview::previewForOrder($db,(int)$orderId);
 $shippingAddress = json_decode($order['shipping_address'] ?? '', true);
 $billingAddress = json_decode($order['billing_address'] ?? '', true);
 
@@ -125,6 +129,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])
             Payment is recorded as completed. Review the payment reference, inventory and any order notes before changing fulfillment status or arranging shipment.
             Reconcile the existing payment before requesting another.
         </div>
+    <?php endif; ?>
+
+    <?php if ($merchantNoticeLabel !== null): ?>
+        <div class="alert alert-secondary" role="status"><?php echo htmlspecialchars($merchantNoticeLabel, ENT_QUOTES, 'UTF-8'); ?></div>
+    <?php endif; ?>
+
+    <?php if ($merchantNoticePreview !== null): ?>
+        <details class="card border-0 shadow-sm mb-4" id="merchant-notice-preview">
+            <summary class="card-header fw-semibold">Preview saved merchant notice</summary>
+            <div class="card-body">
+                <p class="text-muted small">Read-only preview of the saved capture evidence. It does not send, queue or confirm delivery of a notice.</p>
+                <p class="mb-1"><strong>Subject</strong></p>
+                <p class="text-break"><?php echo htmlspecialchars($merchantNoticePreview['subject'], ENT_QUOTES, 'UTF-8'); ?></p>
+                <p class="mb-1"><strong>Message</strong></p>
+                <div class="text-break"><?php echo nl2br(htmlspecialchars($merchantNoticePreview['text'], ENT_QUOTES, 'UTF-8')); ?></div>
+            </div>
+        </details>
     <?php endif; ?>
 
     <div class="row">

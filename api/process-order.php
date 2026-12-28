@@ -19,6 +19,7 @@ require_once __DIR__ . '/../src/shipping/ShippingOrder.php';
 require_once __DIR__ . '/../src/payments/CheckoutPricing.php';
 require_once __DIR__ . '/../src/payments/PayPalOrderVerifier.php';
 require_once __DIR__ . '/../src/payments/PayPalCaptureFinalizer.php';
+require_once __DIR__ . '/../src/payments/PaidOrderNoticePolicy.php';
 
 use FAS\Config\Database;
 use FAS\Models\Order;
@@ -252,7 +253,8 @@ function completeOrder($input, $orderModel, $productModel)
     $db = $productModel->getDb();
     try {
         $result = PayPalCaptureFinalizer::finalize(
-            $db, (int)$order['id'], $paypalOrderId, $providerResult['data'], $paypalTransactionId
+            $db, (int)$order['id'], $paypalOrderId, $providerResult['data'], $paypalTransactionId,
+            \FAS\Payments\PaidOrderNoticePolicy::prepare($db)
         );
         if ($result['state'] === 'review') {
             if ($result['inventory_issues']) {

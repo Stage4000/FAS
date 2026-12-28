@@ -103,6 +103,8 @@ jobs:
             /src/integrations/EasyShipAPI.php
             /tests/easyship-log-privacy-test.py
             /admin/orders.php
+            /admin/index.php
+            /src/utils/OrderReviewFlags.php
             /tests/admin-accounts-http-test.py
             /tests/admin-paid-pending-http-test.py
             /admin/shipping-readiness.php
@@ -201,6 +203,23 @@ jobs:
             /src/marketing/InventoryAlertAdmission.php
             /tests/inventory-alert-admission-test.php
             /tests/inventory-alert-enrollment-http-test.py
+            /src/payments/PaidOrderNoticeQueue.php
+            /tests/paid-order-notice-test.php
+            /docs/paid-order-notice-preflight.md
+            /src/payments/ApplePayService.php
+            /tests/applepay-test.php
+            /src/payments/PaidOrderNoticeDelivery.php
+            /tests/paid-order-notice-delivery-test.php
+            /src/payments/PaidOrderNoticeReview.php
+            /src/payments/PaidOrderNoticeMessage.php
+            /scripts/paid-order-notice-worker.php
+            /src/payments/PaidOrderNoticePolicy.php
+            /src/payments/PaidOrderNoticeSchema.php
+            /src/payments/PaidOrderNoticeWorker.php
+            /tests/paid-order-notice-capture-http-test.py
+            /tests/paypal-webhook-readiness-http-test.py
+            /tests/paid-order-notice-worker-test.php
+            /tests/paid-order-notice-wallet-factory-test.py
             /admin/sale.php
             /tests/sale-schedule-http-test.py
             /checkout.php

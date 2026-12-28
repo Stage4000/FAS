@@ -9,6 +9,7 @@ import signal
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -18,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ADDRESS = {'address1':'200 Synthetic Street','address2':'','city':'Test City',
            'state':'CA','zip':'90210','country':'US'}
 CHECKS = 0
+NOTICE_MODE = next((v for v in sys.argv[1:] if v.startswith("--notice-")),None)
+assert NOTICE_MODE in (None,"--notice-enabled","--notice-disabled","--notice-missing")
 
 def check(ok, label):
     global CHECKS
@@ -58,6 +61,10 @@ class PayPalAPI {
         for i in range(2,40):
             db.execute("INSERT INTO products(id,name,quantity,is_active,show_on_website) VALUES(?,?,?,1,1)", (i,f'Synthetic {i}',10))
     env = {k:v for k,v in os.environ.items() if not k.startswith('FAS_')}
+    if NOTICE_MODE in ('--notice-enabled','--notice-disabled'):
+        subprocess.run(['php','-r',r"""require $argv[1].'/src/payments/PaidOrderNoticeQueue.php';require $argv[1].'/src/payments/PaidOrderNoticeDelivery.php';require $argv[1].'/src/shipping/ShippingOrder.php';$db=new PDO('sqlite:'.$argv[2]);FAS\Payments\PaidOrderNoticeQueue::install($db);FAS\Payments\PaidOrderNoticeDelivery::install($db);FAS\Shipping\ShippingOrder::install($db);""",str(site),str(dbfile)],env=env,check=True)
+    if NOTICE_MODE in ('--notice-enabled','--notice-missing'):
+        env['FAS_PAID_ORDER_NOTICE_PREPARE']='1'
     env['FAS_SECURITY_DB_PATH'] = str(base/'security.sqlite')
     env['PHP_CLI_SERVER_WORKERS'] = '4'
     subprocess.check_call(['php',str(ROOT/'scripts/security-maintenance.php'),'init'],env=env,stdout=subprocess.DEVNULL)
@@ -89,6 +96,9 @@ class PayPalAPI {
                    (n,order_number,'synthetic@example.invalid',json.dumps(ADDRESS),109,status,paypal_id if linked else None,'FIXTURE' if coupon else None))
                 for product_id,qty in items:
                     db.execute('INSERT INTO order_items(order_id,product_id,quantity) VALUES(?,?,?)',(n,product_id,qty))
+                if NOTICE_MODE in ('--notice-enabled','--notice-disabled') and n==104:
+                    db.execute('UPDATE orders SET shipping_cost=5 WHERE id=?',(n,))
+                    db.execute("INSERT INTO order_shipping(order_id,provider,courier_id,courier_name,service_name,quoted_cents,currency,quote_hash,quote_expires_at) VALUES(?,'easyship','FIXTURE','Fixture courier','Original Ground',500,'USD',?,?)",(n,'a'*64,10000))
             details={'id':paypal_id,'intent':'CAPTURE','status':'COMPLETED','purchase_units':[{
                 'invoice_id':order_number,'custom_id':f'FAS-CHECKOUT-{n}','payee':{'merchant_id':'FIXTUREMERCHANT'},
                 'amount':{'currency_code':'USD','value':'109.00'},
@@ -208,7 +218,19 @@ class PayPalAPI {
             with sqlite3.connect(dbfile) as db:
                 db.execute("UPDATE orders SET payment_method='applepay' WHERE id=108")
             check(webhook(event)[0]==503 and state(108,[11])[1]==(10,),'Unlinked fallback cannot settle a wallet order')
-            print(f'PASS {CHECKS} HTTP capture parity assertions; provider and mail isolated')
+            with sqlite3.connect(dbfile) as db:
+                if NOTICE_MODE in ('--notice-enabled','--notice-disabled'):
+                    rows=db.execute('SELECT order_id,settlement,shipping_state,courier_name,service_name,quoted_cents,currency,capture_hash FROM paid_order_notice_intents ORDER BY order_id').fetchall()
+                    if NOTICE_MODE=='--notice-enabled':
+                        check([(r[0],r[1]) for r in rows]==[(101,'review'),(102,'review'),(103,'review'),(104,'paid'),(105,'paid'),(106,'paid'),(107,'review')],'Real browser and signed webhook produce exactly one intent per verified captured transition')
+                        check(rows[3][2:7]==('saved','Fixture courier','Original Ground',500,'USD'),'Original selected carrier, service and exact shipping charge saved in actual concurrent capture')
+                        check(all(r[2]=='missing' for i,r in enumerate(rows) if i!=3),'Absent original selections remain missing, never invented')
+                        check(all(len(r[7])==64 and 'CAPTUREFIX' not in r[7] and 'PAYPALFIX' not in r[7] for r in rows),'Only opaque capture identity stored')
+                    else:check(rows==[],'Installed schema alone never enables actual browser/webhook notice capture')
+                    check(db.execute('SELECT COUNT(*) FROM paid_order_notice_receipts').fetchone()[0]==0,'No real receipt or transport attempt in actual capture paths')
+                elif NOTICE_MODE=='--notice-missing':
+                    check(db.execute("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE 'paid_order_notice_%'").fetchone()[0]==0,'Missing optional schema never initialized during actual payment paths')
+            print(f'PASS {CHECKS} HTTP capture parity assertions; provider and mail isolated mode={NOTICE_MODE}')
         except Exception:
             print((base/'server.log').read_text()[-9000:])
             raise

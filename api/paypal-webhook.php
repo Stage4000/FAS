@@ -12,6 +12,7 @@ require_once __DIR__ . '/../src/models/Order.php';
 require_once __DIR__ . '/../src/models/Product.php';
 require_once __DIR__ . '/../src/integrations/PayPalAPI.php';
 require_once __DIR__ . '/../src/payments/PayPalWebhookSetup.php';
+require_once __DIR__ . '/../src/payments/PaidOrderNoticePolicy.php';
 require_once __DIR__ . '/../src/utils/ErrorMonitor.php';
 
 use FAS\Config\Database;
@@ -203,7 +204,7 @@ function handlePaymentCompleted($webhookData)
             // Verify the same saved order, amount, shipping address and capture as browser recovery.
             // Fetch outside the SQLite writer lock; no capture/payment mutation occurs here.
             $provider ??= paypalWebhookOrderDetails($paypalOrderId);
-            $result = PayPalCaptureFinalizer::finalize($db, (int)$existingOrder['id'], $paypalOrderId, $provider, $captureId);
+            $result = PayPalCaptureFinalizer::finalize($db, (int)$existingOrder['id'], $paypalOrderId, $provider, $captureId,\FAS\Payments\PaidOrderNoticePolicy::prepare($db));
             if ($result['inventory_issues']) {
                 paypalWebhookMonitor('PayPal capture requires inventory review; no stock deducted.', [
                     'severity'=>'critical', 'order_id'=>$existingOrder['id'], 'paypal_order_id'=>$paypalOrderId,
