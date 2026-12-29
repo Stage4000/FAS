@@ -120,7 +120,7 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
                 status,seed,headers=request(f'/seed.php?id={product}')
                 check(status==200,wallet+' seed fixture')
                 auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
-                data={'action':'create','attempt_id':f'{seq:032x}','items':[{'product_id':str(product),'quantity':1}],
+                data={'action':'create','attempt_id':f'{seq:032x}','items':[{'product_id':str(product),'quantity':1,'unit_price':f'{unit:.2f}'}],
                       'email':'test@example.invalid','first_name':'Test','last_name':'Buyer',
                       'address':{'address1':'100 Test Road','address2':'','city':'Test City','state':'CA','zip':'90001','country':'US'},
                       'shipping_quote':'c'*32,'shipping_index':0,'expected_total':f'{unit+5:.2f}'}
@@ -156,7 +156,7 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
             check(status==200,wallet+' mixed reward-proof synthetic quote')
             auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
             data={'action':'create','attempt_id':f'{seq:032x}',
-                  'items':[{'product_id':'2','quantity':1},{'product_id':'4','quantity':1}],
+                  'items':[{'product_id':'2','quantity':1,'unit_price':'15.00'},{'product_id':'4','quantity':1,'unit_price':'10.00'}],
                   'email':'test@example.invalid','first_name':'Test','last_name':'Buyer',
                   'address':{'address1':'100 Test Road','address2':'','city':'Test City','state':'CA','zip':'90001','country':'US'},
                   'shipping_quote':'c'*32,'shipping_index':0,'coupon_code':'GENERIC5','expected_total':'28.75'}
@@ -187,7 +187,7 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
             check(status==200,wallet+' sitewide plus individual synthetic quote')
             auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
             data={'action':'create','attempt_id':f'{seq:032x}',
-                  'items':[{'product_id':'2','quantity':1},{'product_id':'4','quantity':1}],
+                  'items':[{'product_id':'2','quantity':1,'unit_price':'15.00'},{'product_id':'4','quantity':1,'unit_price':'8.00'}],
                   'email':'test@example.invalid','first_name':'Test','last_name':'Buyer',
                   'address':{'address1':'100 Test Road','address2':'','city':'Test City','state':'CA','zip':'90001','country':'US'},
                   'shipping_quote':'c'*32,'shipping_index':0,'coupon_code':'GENERIC5','expected_total':'26.85'}
@@ -205,6 +205,38 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
                 check(len(calls())==before+1 and db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count,
                       wallet+' rejected stale quote no extra mock order/provider')
         flag.unlink(missing_ok=True)
+        # Two independently changed price lines can cancel in the aggregate.
+        # Both actual wallet routes must reject until the shopper accepts each
+        # displayed unit, even though the $25 merchandise total is unchanged.
+        with sqlite3.connect(dbfile) as db:
+            db.execute('UPDATE products SET sale_price=14 WHERE id=2')
+            db.execute('UPDATE products SET website_override_cents=1100 WHERE id=4')
+        for kind in ['applepay','googlepay']:
+            seq+=1
+            status,seed,headers=request('/seed.php?id=2&mixed=1')
+            check(status==200,kind+' offset pricing quote')
+            auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
+            data={'action':'create','attempt_id':f'{seq:032x}',
+                  'items':[{'product_id':'2','quantity':1,'unit_price':'15.00'},{'product_id':'4','quantity':1,'unit_price':'10.00'}],
+                  'email':'test@example.invalid','first_name':'Test','last_name':'Buyer',
+                  'address':{'address1':'100 Test Road','address2':'','city':'Test City','state':'CA','zip':'90001','country':'US'},
+                  'shipping_quote':'c'*32,'shipping_index':0,'expected_total':'30.00'}
+            before=len(calls())
+            with sqlite3.connect(dbfile) as db: count=db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]
+            reply=request('/api/'+kind+'.php',data,auth)
+            check(reply[0]==409 and reply[1].get('code')=='price_changed',kind+' offsetting displayed price change rejected')
+            with sqlite3.connect(dbfile) as db:
+                check(len(calls())==before and db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==count,
+                      kind+' offset mismatch no order/provider call')
+            data['items'][0]['unit_price']='14.00';data['items'][1]['unit_price']='11.00'
+            reply=request('/api/'+kind+'.php',data,auth)
+            check(reply[0]==200 and reply[1].get('amount')=='30.00',kind+' independently accepted current price lines')
+            with sqlite3.connect(dbfile) as db:
+                check(db.execute('SELECT product_id,unit_price FROM order_items WHERE order_id=? ORDER BY product_id',(reply[1]['order_id'],)).fetchall()==[(2,14),(4,11)],
+                    kind+' exact new line prices stored')
+        with sqlite3.connect(dbfile) as db:
+            db.execute('UPDATE products SET sale_price=15 WHERE id=2')
+            db.execute('UPDATE products SET website_override_cents=NULL WHERE id=4')
         # Invalid explicit stored price cannot start a payment or create an
         # order using the stale base/individual-sale value, in any transport.
         flag.unlink(missing_ok=True)
@@ -225,7 +257,7 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
                 reply=request('/api/process-order.php',data,auth)
                 check(reply[0]==409 and reply[1].get('code')=='price_unavailable','Classic price validation did not reject invalid stored override: '+repr(reply[:2]))
             else:
-                data={'action':'create','attempt_id':f'{seq:032x}','items':[{'product_id':'1','quantity':1}],
+                data={'action':'create','attempt_id':f'{seq:032x}','items':[{'product_id':'1','quantity':1,'unit_price':'10.00'}],
                       'email':'test@example.invalid','first_name':'Test','last_name':'Buyer','address':address,
                       'shipping_quote':'c'*32,'shipping_index':0,'expected_total':'15.00'}
                 reply=request('/api/'+channel+'.php',data,auth)
@@ -242,7 +274,7 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
             status,seed,headers=request('/seed.php?id=4')
             check(status==200,channel+' valid quote for uncertain transport control')
             auth={'Cookie':headers.get('Set-Cookie').split(';')[0],'Content-Type':'application/json','X-CSRF-Token':seed['csrf']}
-            data={'action':'create','attempt_id':f'{seq:032x}','items':[{'product_id':'4','quantity':1}],
+            data={'action':'create','attempt_id':f'{seq:032x}','items':[{'product_id':'4','quantity':1,'unit_price':'10.00'}],
                   'email':'test@example.invalid','first_name':'Test','last_name':'Buyer','address':address,
                   'shipping_quote':'c'*32,'shipping_index':0,'expected_total':'15.00'}
             before=len(calls())

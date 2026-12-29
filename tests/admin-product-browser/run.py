@@ -129,8 +129,14 @@ def verify_candidate(*, compatibility=None) -> dict:
             and len({path for _, path in entries}) == len(entries)
             and {path: status for status, path in entries} == expected_changes,
             "Diff must match reviewed catalog and exact compatibility paths/statuses")
+    deleted={path for path,status in expected_changes.items() if status=="D"}
+    require(deleted in (set(),{"google-merchant-feed.txt"}),"Only the retired static feed may be deleted")
+    if deleted:
+        require(compatibility is not None and compatibility["overlay"].get("google-merchant-feed.txt","") is None
+                and git("rev-parse",BASELINE+":google-merchant-feed.txt")=="45e79144c3d088a6f388b22479ec97317a8cfe46",
+                "Exact retired static feed approval and preimage required")
     objects = git("ls-tree", "-r", "-z", "HEAD", "--", *sorted(expected_changes)).split("\0")
-    require(objects[-1] == "" and len(objects) - 1 == len(expected_changes)
+    require(objects[-1] == "" and len(objects) - 1 == len(expected_changes)-len(deleted)
             and all(item.startswith("100644 blob ") for item in objects[:-1]),
             "Reviewed files must be regular non-executable Git blobs")
     # Pin exact reviewed storage runtime, tests and integration blobs (guard self/source excluded to avoid cycles).
@@ -145,6 +151,7 @@ def verify_candidate(*, compatibility=None) -> dict:
     # Exact postimages from merged main, in addition to the historical pins.
     reviewed_later_runtime = {
         'api/products.php': '3b8c7955a2bd9b61961bba47fe617029912a3a30',
+        'admin/ebay-sync-health.php': 'cc65ae84063dce3e3b2661314cf30d29c41e5b8a',
         'api/validate-coupon.php': 'd178126ebe5e264663219adb5cf29a84465b93dc',
         # Exact successor to 8644daa5803e0a7f7ad4a217954de4fb5176aa00 (available-related inventory only).
         'includes/product-merchandising.php': '4dd02dced7bb667ccf551a4daa959eecf6190b5b',
@@ -232,6 +239,7 @@ def verify_candidate(*, compatibility=None) -> dict:
             "checkout": "explicit PR head or workflow dispatch SHA, not a PR merge ref",
             "added_paths": sorted(path for path, status in expected_changes.items() if status == "A"),
             "modified_paths": sorted(path for path, status in expected_changes.items() if status == "M"),
+            "deleted_paths": sorted(deleted),
             "materialized_tracked_blobs_verified": checked, "absent_sparse_paths": absent,
             "runtime_diff_from_baseline": sorted(EXPECTED_RUNTIME)}
 

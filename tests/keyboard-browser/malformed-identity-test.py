@@ -20,6 +20,10 @@ root=Path(__file__).resolve().parents[2]
 raw=(root/'public/js/main.js').read_bytes();before=m.restore('public/js/main.js',raw,strict=True)
 check(hashlib.sha256(before).hexdigest()=='3a38e022e228f573c06f5272fe80f56754a438fb40e2ed699f59990d2817abf2')
 check(before!=raw)
+prior_price=m.restore_price_acceptance(raw)
+check(hashlib.sha256(prior_price).hexdigest()==m.PRICE_PREIMAGE_SHA256)
+for changed in [prior_price,raw+b'changed',raw[:-1]]:
+ reject(lambda changed=changed:m.restore_price_acceptance(changed))
 for changed in [before,raw+b'changed',raw[:-1],raw.replace(b'cart',b'Cart',1),raw.replace(b'Number.isFinite',b'Number.isNaN',1)]:reject(lambda:m.restore('public/js/main.js',changed,strict=True))
 check(m.restore('unrelated.js',b'unchanged')==b'unchanged')
 original=m.MANIFEST_SHA256;m.MANIFEST_SHA256='0'*64;reject(lambda:m.manifest());m.MANIFEST_SHA256=original

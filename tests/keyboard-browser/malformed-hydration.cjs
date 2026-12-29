@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {knownPriceResponse,allowedCatalogFetch,allowedDocument,allowedLocalAsset,allowedCachedType}=require('./heading-policy.cjs');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const BASE='3a38e022e228f573c06f5272fe80f56754a438fb40e2ed699f59990d2817abf2';
-const FIX='d4ed1e5bc6e6eef56b50bac94065609602773788e04868bdbf18173fbfb2046e';
+const FIX='8fc4d478a2add6d15b57be157ea30635279404e1d1c253c415598c60760379a5';
 const CART='70e1ebb8777af67a94377dfc6d5b237b65f409da448f7ce10b32c757a1606b59';
 const good={id:'2',name:'Usable saved neighbor',price:7,quantity:1,stock:8,custom:{retain:['all',1]}};
 const seeds={mixed:' \n'+JSON.stringify([null,good])+'\n ',json:' \n[{broken JSON with saved cart evidence\n ',legacy:' '+JSON.stringify([{id:'1',price:10,quantity:1,stock:'2'}, {...good,id:2}])+'\n',normal:' '+JSON.stringify([{id:'1',name:'Normal synthetic part',price:10,quantity:2,stock:5},good])+'\n'};
@@ -43,7 +43,7 @@ async function edit(page,value){const qty=page.locator('#cart-items-container in
 async function main(){
  const [origin,assetsArg,outputArg]=process.argv.slice(2);assert(origin&&assetsArg&&outputArg);const u=new URL(origin);assert.equal(u.protocol,'http:');assert.equal(u.hostname,'127.0.0.1');assert.equal(u.origin,origin);
  const assets=path.resolve(assetsArg),output=path.join(path.resolve(outputArg),'malformed-hydration');fs.mkdirSync(output,{recursive:true});const manifest=JSON.parse(fs.readFileSync(path.join(assets,'manifest.json')));for(const e of Object.values(manifest))assert.equal(hash(fs.readFileSync(path.join(assets,e.file))),e.sha256);
- const candidate=fs.readFileSync(path.join(__dirname,'../../public/js/main.js'));assert.equal(hash(candidate),FIX);assert.equal(hash(fs.readFileSync(path.join(__dirname,'../../cart.php'))),CART);
+ const candidate=fs.readFileSync(path.join(__dirname,'../../public/js/main.js'));assert.equal(hash(candidate),FIX);assert.equal(hash(require('./malformed-identity.cjs').restorePricingMain(candidate)),'d4ed1e5bc6e6eef56b50bac94065609602773788e04868bdbf18173fbfb2046e');assert.equal(hash(fs.readFileSync(path.join(__dirname,'../../cart.php'))),CART);
  const sources=JSON.parse(fs.readFileSync(path.join(__dirname,'malformed-sources.json')));const baseline=zlib.gunzipSync(Buffer.from(sources.files['public/js/main.js'].baseline_gzip_b64,'base64'));assert.equal(hash(baseline),BASE);
  const fixture=JSON.parse(fs.readFileSync(path.join(path.resolve(outputArg),'fixture.json')));assert.equal(fixture.source_sha256['public/js/main.js'],FIX);assert.equal(fixture.source_sha256['cart.php'],CART);
  const {chromium}=require('playwright'),browser=await chromium.launch({headless:true});const rows=[];let passed=false;

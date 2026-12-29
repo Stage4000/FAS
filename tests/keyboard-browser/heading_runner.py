@@ -459,7 +459,13 @@ def verify_tree(base, current, source_manifest, reviewed_manuals=None):
     for path, blob in source_manifest.items():
         expected[path] = {'mode':'100644','type':'blob','sha':blob}
     if reviewed_manuals is not None:
-        expected.update(reviewed_manuals)
+        for path, entry in reviewed_manuals.items():
+            if entry is None:
+                if path!='google-merchant-feed.txt' or expected.get(path)!={'mode':'100644','type':'blob','sha':'45e79144c3d088a6f388b22479ec97317a8cfe46'}:
+                    raise ValueError('Unexpected retired source: '+path)
+                del expected[path]
+            else:
+                expected[path]=entry
     for path in set(expected) | set(current):
         if path in INTEGRATION_PATHS and path not in QUANTITY_BLOBS:
             if path not in current or current[path]['mode'] != '100644' or current[path]['type'] != 'blob':
