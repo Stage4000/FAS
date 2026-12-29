@@ -8,11 +8,67 @@ namespace FAS\Utils;
 require_once __DIR__ . '/ShippingRules.php';
 require_once __DIR__ . '/ProductCondition.php';
 require_once __DIR__ . '/ProductIdentifierOutput.php';
+require_once __DIR__ . '/ProductContent.php';
 
 class Seo
 {
     private const BASE_URL = 'https://flipandstrip.com';
     private const RETURN_POLICY_DAYS = 30;
+
+
+    /**
+     * Eight item-specific, independently identified unrelated leading lines.
+     * Two exact lines also contain an unrelated marketplace solicitation.
+     * Exact source hashes bind the review to the current raw listing, not just a SKU.
+     * A sync that changes any relevant source fact fails closed (the raw heading
+     * remains visible for another review). No inventory or editorial record is written.
+     */
+    private const REVIEWED_IMPORTED_HEADINGS = [
+        5684 => ['sku'=>'285921563804','source_hash'=>'b219b73348fb04ec6b7fa157eb89c1525d1e9c200d3ec7118d6967ddf89cada3','prefix_bytes'=>82,'prefix_sha'=>'8a8948ae96aabc3ab2cf0340c84188948138e325dc802722113e22a2c0ddb113','heading'=>'HARLEY DAVIDSON XL 883 1200 SPORTSTER 04-06 CLUTCH DERBY CHROME COVER # 34742-04'],
+        5721 => ['sku'=>'285921534875','source_hash'=>'3cad5f0ec4a1dcb6d619fbb80f54d84eeb6b415ed31c62ced431257e301a15e1','prefix_bytes'=>129,'prefix_sha'=>'84f4a581b43be84bbf3af746ecb0e1170a3c5ad40788eb48e422432915a22f72','heading'=>'HARLEY DAVIDSON XL 883 1200 SPORTSTER 04-06 CLUTCH DERBY CHROME COVER # 34742-04 Please visit our eBay Store for more parts !!!!'],
+        5730 => ['sku'=>'286556571481','source_hash'=>'72e237a2c8662df9648c199242b4e0733c9504f90aa0e2bcd39aa6a441ff7de8','prefix_bytes'=>129,'prefix_sha'=>'84f4a581b43be84bbf3af746ecb0e1170a3c5ad40788eb48e422432915a22f72','heading'=>'HARLEY DAVIDSON XL 883 1200 SPORTSTER 04-06 CLUTCH DERBY CHROME COVER # 34742-04 Please visit our eBay Store for more parts !!!!'],
+        5788 => ['sku'=>'285921534872','source_hash'=>'877a7b642f0c72cd0bb7a442b68393524358a0c495bb344bf207ed8d1e3ef107','prefix_bytes'=>82,'prefix_sha'=>'8a8948ae96aabc3ab2cf0340c84188948138e325dc802722113e22a2c0ddb113','heading'=>'HARLEY DAVIDSON XL 883 1200 SPORTSTER 04-06 CLUTCH DERBY CHROME COVER # 34742-04'],
+        5899 => ['sku'=>'285921563767','source_hash'=>'4559b94bd780c27e1d5b21fb84082d91d36244adf1818df3d838d869a22f21ac','prefix_bytes'=>79,'prefix_sha'=>'1811da8668d98189ff37a50dd94a61304d901cc0e11e6863e9572640ff96c7a6','heading'=>'KAWASAKI NINJA ZX6R > OIL TUBE / LINE / HOSE + BANJO BOLTS + MORE # 51044-1179'],
+        6011 => ['sku'=>'276518879635','source_hash'=>'1a376c6e4efba06de9828cb440f97eb905bb26537fa9f1fd60416c02361765a7','prefix_bytes'=>72,'prefix_sha'=>'b4cddd6e310036dbdf8ab12d55c829823fd69111929e7a52b2bacbcba9697475','heading'=>'KAWASAKI NINJA ZX7R SUB FRAME REAR CENTER / TAIL BRACKET OEM 35011-1783'],
+        6102 => ['sku'=>'276518879655','source_hash'=>'4bbbc15df710a6b7d819c0f18c0319d87555802efa2d9fba2cbf5f42e08c3772','prefix_bytes'=>75,'prefix_sha'=>'baa25572edb136aae1356e8870be8f8a37d058741adeb8984504c2867e863b24','heading'=>'YAMAHA YZF R6 + SNOW MOBILE MACHINE > THERMOSTAT HOUSING # 5EB-12413-00-00'],
+        6148 => ['sku'=>'276518879671','source_hash'=>'4370f1975b2afa1a8171f16d1debd6daee9d817557cfb947483f500e6745a115','prefix_bytes'=>80,'prefix_sha'=>'fb80ec43b99daed8c0fa3fa77312af4f647958095e686bbe1388e8b9369028b0','heading'=>'SUZUKI GSXR 1000 GIXXER < 05 06 > FRONT COWL FAIRING COWLING PANEL BLUE & BLACK'],
+    ];
+
+    private static function stripReviewedImportedHeading(array $product, array $rule): string
+    {
+        $original = (string)($product['description'] ?? '');
+        if (($product['source'] ?? null) !== 'ebay' ||
+            !in_array($product['is_active'] ?? null, [1, '1'], true) ||
+            (string)($product['sku'] ?? '') !== $rule['sku']) return $original;
+        try {
+            if (!hash_equals($rule['source_hash'], ProductContent::sourceHash($product))) return $original;
+        } catch (\JsonException $e) {
+            return $original;
+        }
+        // The byte span and digest are exactly what was inspected on this product.
+        // Its normalized text must also match the independent unrelated heading.
+        // A distinct line separator is mandatory; no arbitrary mid-line substring.
+        $prefix = substr($original, 0, $rule['prefix_bytes']);
+        if (strlen($prefix) !== $rule['prefix_bytes'] ||
+            !hash_equals($rule['prefix_sha'], hash('sha256', $prefix)) ||
+            !preg_match('/(?:\r\n|\n|\r)[\r\n\t ]*\z/D', $prefix)) return $original;
+        $heading = trim((string)preg_replace('/[\s\x{00A0}]+/u', ' ', $prefix));
+        if ($heading !== $rule['heading']) return $original;
+        $remainder = substr($original, strlen($prefix));
+        if (trim($remainder) === '') return $original;
+        return $remainder;
+    }
+
+    /** Effective imported-source copy only. Published reviews retain precedence at callers. */
+    public static function sourceStorefrontDescription(array $product): string
+    {
+        $source = (string)($product['description'] ?? '');
+        $id = (string)($product['id'] ?? '');
+        if (isset(self::REVIEWED_IMPORTED_HEADINGS[$id])) {
+            $source = self::stripReviewedImportedHeading($product, self::REVIEWED_IMPORTED_HEADINGS[$id]);
+        }
+        return self::cleanSourceShippingInstructions($source, ($product['source'] ?? '') === 'ebay');
+    }
 
     public static function baseUrl(): string
     {

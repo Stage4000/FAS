@@ -80,7 +80,24 @@ def restore_pre_marketplace_copy(data):
         raise ValueError('Exact marketplace-copy preimage required')
     return restored
 
+
+# Exact eight-listing source-heading successor. Reverse only this one reviewed
+# fallback call for historical heading comparisons; runtime fixtures keep it.
+SOURCE_HEADING_BEFORE = 'e9ffa32d6cfaf7da91c789190183f512ad8252c507623303137e56bc7d89af89'
+SOURCE_HEADING_AFTER = 'cae8421c91d1a94ffc5f3343d9af8a3065b3fbb6bede6d4c4b2c8468d034fe08'
+SOURCE_HEADING_NEW_LINE = b"$storefrontDescription = $product['storefront_description'] ?? Seo::sourceStorefrontDescription($product);\n"
+
+def restore_pre_source_heading(data):
+    if hashlib.sha256(data).hexdigest() != SOURCE_HEADING_AFTER or data.count(SOURCE_HEADING_NEW_LINE) != 1:
+        raise ValueError('Exact reviewed source-heading successor required')
+    restored = data.replace(SOURCE_HEADING_NEW_LINE, MARKETPLACE_COPY_NEW_LINE, 1)
+    if hashlib.sha256(restored).hexdigest() != SOURCE_HEADING_BEFORE:
+        raise ValueError('Exact source-heading preimage required')
+    return restored
+
 def restore_pre_shipping_return_help(path,data):
+    if path=='product.php' and hashlib.sha256(data).hexdigest()==SOURCE_HEADING_AFTER:
+        data=restore_pre_source_heading(data)
     if path=='product.php' and hashlib.sha256(data).hexdigest()==MARKETPLACE_COPY_AFTER:
         data=restore_pre_marketplace_copy(data)
     before,after,marker=SHIPPING_RETURN_HELP_PINS[path]
@@ -93,6 +110,8 @@ def restore_pre_shipping_return_help(path,data):
 
 
 def normalize_shipping_return_help(path,data):
+    if path=='product.php' and hashlib.sha256(data).hexdigest()==SOURCE_HEADING_AFTER:
+        data=restore_pre_source_heading(data)
     if path=='product.php' and hashlib.sha256(data).hexdigest()==MARKETPLACE_COPY_AFTER:
         data=restore_pre_marketplace_copy(data)
     if path=='checkout.php' and hashlib.sha256(data).hexdigest()==SHOWCASE_CHECKOUT_AFTER:
