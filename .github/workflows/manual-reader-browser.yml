@@ -94,6 +94,8 @@ jobs:
             /tests/merchant-feed-price-test.php
             /scripts/check-merchant-feed.py
             /docs/merchant-feed-validation.md
+            /google-merchant-feed.php
+            /tests/merchant-feed-id-test.php
             /tests/merchant-feed-page-parity-http-test.py
             /docs/showcase-reward-pricing-preflight.md
             /tests/showcase-reward-eligibility-preflight-test.php

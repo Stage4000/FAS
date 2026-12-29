@@ -15,12 +15,14 @@ require_once __DIR__ . '/ShippingRules.php';
 
 class MerchantFeedBuilder
 {
-    // Permanent feed-only identities for the reviewed 10196 FAS collision.
+    // Permanent feed-only identities for explicitly reviewed collisions.
     // Do not derive these from current feed membership or mutable source SKUs.
     // See docs/merchant-feed-validation.md before changing an assigned ID.
     private const PRODUCT_FEED_IDS = [
         6331 => 'FAS-P6331',
         6333 => 'FAS-P6333',
+        6563 => 'FAS-P6563',
+        6564 => 'FAS-P6564',
     ];
 
     private $productModel;
@@ -41,12 +43,13 @@ class MerchantFeedBuilder
      * Transform visible product rows into Merchant feed item arrays.
      *
      * @param array<int, array<string, mixed>> $products
-     * @return array{items: array<int, array<string, mixed>>, skipped: array<int, array<string, string>>}
+     * @return array{items: array<int, array<string, mixed>>, skipped: array<int, array<string, string>>, collisions: array<int, array{feed_id:string, product_ids:array<int,string>}>}
      */
     public function buildItems(array $products)
     {
         $items = [];
         $skipped = [];
+        $identityGroups = [];
 
         foreach ($products as $product) {
             $item = $this->buildItem($product);
@@ -60,11 +63,27 @@ class MerchantFeedBuilder
             }
 
             $items[] = $item;
+            // Prefix the array key so PHP never converts numeric string IDs
+            // into integer keys. Preserve every offer for internal diagnosis.
+            $key = 'offer:' . $item['id'];
+            if (!isset($identityGroups[$key])) {
+                $identityGroups[$key] = ['feed_id' => $item['id'], 'product_ids' => []];
+            }
+            $identityGroups[$key]['product_ids'][] = (string) $product['id'];
+        }
+
+        $collisions = [];
+        ksort($identityGroups, SORT_STRING);
+        foreach ($identityGroups as $group) {
+            if (count($group['product_ids']) < 2) continue;
+            sort($group['product_ids'], SORT_STRING);
+            $collisions[] = $group;
         }
 
         return [
             'items' => $items,
             'skipped' => $skipped,
+            'collisions' => $collisions,
         ];
     }
 
