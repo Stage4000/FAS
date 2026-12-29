@@ -172,9 +172,55 @@ $quotedInches='Fixture decal reads "63" printed. '.$template."\n".$ddu.$suffix;
 shippingCopyCheck(!str_contains(Seo::cleanSourceShippingInstructions($quotedInches,true),'3Dsellers'),'Balanced numeric quotation still closes before separate template');
 $inside='Fixture label reads "Printed sentence 63 '.$template."\n".$ddu.'" after label.';
 shippingCopyCheck(Seo::cleanSourceShippingInstructions($inside,true)===$inside,'Open quotation still blocks exact later text');
+
+// The source-only heading helper uses an immutable product snapshot and exact
+// leading byte span. Use a synthetic body, never real private seller data.
+$method = new ReflectionMethod(Seo::class, 'stripReviewedImportedHeading');
+$actualRules = (new ReflectionClass(Seo::class))->getReflectionConstant('REVIEWED_IMPORTED_HEADINGS')->getValue();
+$expectedRows = [5684=>'285921563804',5721=>'285921534875',5730=>'286556571481',5788=>'285921534872',5899=>'285921563767',6011=>'276518879635',6102=>'276518879655',6148=>'276518879671'];
+shippingCopyCheck(array_keys($actualRules) === array_keys($expectedRows), 'Only the eight independently confirmed unrelated source lines are scoped');
+foreach ($actualRules as $id=>$rule) {
+    shippingCopyCheck($rule['sku'] === $expectedRows[$id], 'Exact reviewed source SKU '.$id);
+    shippingCopyCheck(preg_match('/^[a-f0-9]{64}$/D',$rule['source_hash']) === 1, 'Current source snapshot pin '.$id);
+    shippingCopyCheck(preg_match('/^[a-f0-9]{64}$/D',$rule['prefix_sha']) === 1, 'Exact heading-span pin '.$id);
+    $heading = $rule['heading'];
+    $body = "Actual synthetic part details. NO SHIM. Bent mount; ignition not functioning.\nSeller says shipping carrier notice remains.\n";
+    $actualPrefix = $heading.(in_array($id,[5684,5788],true) ? " \n" : "\n");
+    shippingCopyCheck(strlen($actualPrefix)===$rule['prefix_bytes'] && hash('sha256',$actualPrefix)===$rule['prefix_sha'], 'Independent exact prefix preimage '.$id);
+    $prefix = $heading.(in_array($id,[5684,5788],true) ? " \n\n" : "\n\n");
+    $product = ['id'=>$id, 'sku'=>$rule['sku'], 'source'=>'ebay', 'is_active'=>1,
+        'name'=>'Synthetic verified identity', 'description'=>$prefix.$body, 'model'=>'TEST-MPN',
+        'condition_name'=>'Used','image_url'=>'/gallery/fixture.jpg'];
+    $syntheticRule = ['sku'=>$rule['sku'],'source_hash'=>FAS\Utils\ProductContent::sourceHash($product),
+        'prefix_bytes'=>strlen($prefix),'prefix_sha'=>hash('sha256',$prefix),'heading'=>$heading];
+    $before = $product;
+    shippingCopyCheck($method->invoke(null,$product,$syntheticRule) === $body, 'Exact surgical deletion preserves each body byte '.$id);
+    shippingCopyCheck($product === $before, 'No raw product mutation '.$id);
+    shippingCopyCheck(Seo::sourceStorefrontDescription($product) === Seo::cleanSourceShippingInstructions($product['description'],true), 'Production rule refuses unmatched synthetic source snapshot '.$id);
+    foreach (['sku'=>'DRIFT','source'=>'manual','is_active'=>0,'name'=>'Changed source identity',
+        'model'=>'Changed MPN','condition_name'=>'Changed condition','image_url'=>'/gallery/drift.jpg',
+        'description'=>$prefix.$body.'Changed seller notes.'] as $field=>$value) {
+        $drift = $product; $drift[$field]=$value;
+        shippingCopyCheck($method->invoke(null,$drift,$syntheticRule) === $drift['description'], 'Guard preserves source drift '.$field.' '.$id);
+    }
+    // Even a newly matching source hash cannot license a partial/embedded or empty body.
+    foreach ([$heading.' remainder without delimiter', 'Label says '.$prefix.$body, $prefix] as $raw) {
+        $invalid=$product;$invalid['description']=$raw;$r=$syntheticRule;$r['source_hash']=FAS\Utils\ProductContent::sourceHash($invalid);
+        shippingCopyCheck($method->invoke(null,$invalid,$r)===$raw, 'Partial/embedded/empty heading remains '.$id);
+    }
+    $invalid=$syntheticRule;$invalid['heading']='A different heading';
+    shippingCopyCheck($method->invoke(null,$product,$invalid)===$product['description'], 'Normalized heading must also match '.$id);
+    $manual=$product;$manual['source']='manual';$r=$syntheticRule;$r['source_hash']=FAS\Utils\ProductContent::sourceHash($manual);
+    shippingCopyCheck($method->invoke(null,$manual,$r)===$manual['description'], 'Exact manually owned text remains '.$id);
+    $product['storefront_description']='Independent editorial text. '.$heading;
+    $product['price']=100;$product['quantity']=2;$product['category']='motorcycle';$product['manufacturer']='Synthetic';
+    $item=$builder->buildItem($product);
+    shippingCopyCheck($item['description']===Seo::limitText($product['storefront_description'],5000,''), 'Published editorial override stays untouched '.$id);
+}
+
 // The page computes its visible fallback once and uses it for metadata/schema too.
 $page = file_get_contents(__DIR__.'/../product.php');
-shippingCopyCheck(str_contains($page, '$storefrontDescription = $product[\'storefront_description\'] ?? Seo::cleanSourceShippingInstructions($product[\'description\'] ?? \'\', ($product[\'source\'] ?? \'\') === \'ebay\');'), 'Product page chooses reviewed text or the shared source-only cleanup');
+shippingCopyCheck(str_contains($page, '$storefrontDescription = $product[\'storefront_description\'] ?? Seo::sourceStorefrontDescription($product);'), 'Product page chooses reviewed text or the shared source-only cleanup');
 shippingCopyCheck(str_contains($page, '$productDescription = Seo::cleanText($storefrontDescription !== \'\' ? $storefrontDescription : $productName);'), 'Page schema and metadata derive from the same visible fallback');
 shippingCopyCheck(str_contains($page, '$description = $storefrontDescription;'), 'Visible product description uses that same fallback');
 echo "PASS $checks marketplace shipping-copy assertions; synthetic inventory only.\n";
