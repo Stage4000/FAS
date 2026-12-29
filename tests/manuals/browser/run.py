@@ -76,6 +76,8 @@ def main():
         stage('text-dedup',['node','tests/manuals/reader-text-dedup-test.cjs'],env,30)
         stage('search-yield',['node','tests/manuals/reader-search-yield-test.cjs'],env,30)
         stage('intake-inventory',[sys.executable,'tests/manuals/intake-inventory-test.py'],env,30)
+        stage('machine-navigation-prep',[sys.executable,'tests/manuals/machine-search-prep-test.py'],env,30)
+        stage('machine-and-reviewed-text-policy',[php,'tests/manuals/view-text-test.php'],env,30)
         stage('private-ocr-candidates',[sys.executable,'tests/manuals/ocr-candidate-test.py'],env,45)
         stage('private-reviewed-batches',[sys.executable,'tests/manuals/review-batch-test.py'],env,120)
         stage('intake-capacity',[sys.executable,'tests/manuals/intake-capacity-test.py'],env,30)
