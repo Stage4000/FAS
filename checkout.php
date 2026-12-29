@@ -1303,7 +1303,7 @@ function updateCheckoutSummary() {
     discountRow.classList.toggle('d-none', !appliedCoupon);
     discountRow.classList.toggle('d-flex', appliedCoupon !== null);
     if (appliedCoupon) {
-        document.getElementById('discount-code').textContent = appliedCoupon.code;
+        document.getElementById('discount-code').textContent = showcaseRewardCode(appliedCoupon.code) ? 'Showcase reward' : appliedCoupon.code;
         document.getElementById('checkout-discount').textContent = `-$${discount.toFixed(2)}`;
     }
     
@@ -1524,6 +1524,8 @@ async function completeOrder(paypalOrderId, paypalTransactionId, orderId) {
 /**
  * Apply coupon code
  */
+function showcaseRewardCode(value) { return String(value || '').trim().toUpperCase().startsWith('FAS-SHOWCASE-'); }
+function couponAnalyticsCode(value) { return showcaseRewardCode(value) ? 'showcase_reward' : value; }
 async function applyCoupon() {
     if (couponValidationPending || appliedCoupon) return;
     const input = document.getElementById('coupon-code');
@@ -1542,7 +1544,7 @@ async function applyCoupon() {
 
     const subtotal = getCheckoutSubtotal();
     trackCheckoutEvent('coupon_apply_attempted', {
-        coupon_code: code,
+        coupon_code: couponAnalyticsCode(code),
         cart_value: subtotal
     });
     
@@ -1560,7 +1562,10 @@ async function applyCoupon() {
             headers: {
                 'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ code, subtotal })
+            body: JSON.stringify(showcaseRewardCode(code) ? {
+                code, subtotal, email: document.getElementById('checkout-email').value.trim(),
+                items: getCheckoutItems().map(item => ({product_id: item.id, quantity: item.quantity}))
+            } : { code, subtotal })
         });
         
         const data = await response.json();
@@ -1575,7 +1580,7 @@ async function applyCoupon() {
                 description: data.description
             };
             trackCheckoutEvent('coupon_applied', {
-                coupon_code: data.code,
+                coupon_code: couponAnalyticsCode(data.code),
                 discount_type: data.discount_type,
                 discount_value: data.discount_value,
                 discount_amount: data.discount_amount,
@@ -1594,7 +1599,7 @@ async function applyCoupon() {
             messageDiv.className = 'small mt-1 text-danger';
             messageDiv.textContent = data.message || 'Invalid coupon code';
             trackCheckoutEvent('coupon_rejected', {
-                coupon_code: code,
+                coupon_code: couponAnalyticsCode(code),
                 reason: data.message || 'Invalid coupon code',
                 cart_value: subtotal
             });
@@ -1606,7 +1611,7 @@ async function applyCoupon() {
         messageDiv.className = 'small mt-1 text-danger';
         messageDiv.textContent = 'Failed to validate coupon. Please try again.';
         trackCheckoutEvent('coupon_rejected', {
-            coupon_code: code,
+            coupon_code: couponAnalyticsCode(code),
             reason: error.message || 'Coupon validation error',
             cart_value: subtotal
         });
@@ -1631,7 +1636,7 @@ function removeCoupon() {
     const removedCoupon = appliedCoupon ? appliedCoupon.code : '';
     appliedCoupon = null;
     trackCheckoutEvent('coupon_removed', {
-        coupon_code: removedCoupon
+        coupon_code: couponAnalyticsCode(removedCoupon)
     });
 
     const input = document.getElementById('coupon-code');

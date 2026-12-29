@@ -30,6 +30,10 @@ final class ApplePayFactory
                 }
                 return ApplePayContext::catalogCents($result['discount']);
             }, (string)$config['paypal']['mode'], null, $wallet);
+        $service->setRewardCheckout(static function(string $code,string $email,callable $work) use ($db,$config) {
+            require_once __DIR__.'/ShowcaseRewardCheckout.php';
+            return ShowcaseRewardCheckout::withConfigured($db,$config['showcase_reward_checkout']??null,$code,$email,$work);
+        });
         $service->setPaidNoticePreparation(PaidOrderNoticePolicy::prepare($db));
         return $service;
     }

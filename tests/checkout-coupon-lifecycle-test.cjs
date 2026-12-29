@@ -12,14 +12,14 @@ function section(from, to) {
     return source.slice(start, end);
 }
 const declarations = section('let appliedCoupon =', 'let pendingOrderResult =');
-const functions = section('async function applyCoupon()', '\n</script>');
+const functions = section('function showcaseRewardCode(value)', '\n</script>');
 const summary = section('function updateCheckoutSummary()', '\n/**').replace('function updateCheckoutSummary()', 'function renderCheckoutSummary()');
 const rowMarkup = source.match(/<div\b[^>]*\bid="discount-row"[^>]*>/g);
 assert.equal(rowMarkup?.length, 1, 'unique discount summary row');
 const rowClasses = rowMarkup[0].match(/\bclass="([^"]*)"/)[1].split(/\s+/);
 function fixture() {
     const nodes = new Map();
-    for (const id of ['coupon-code', 'coupon-message', 'apply-coupon-btn']) {
+    for (const id of ['coupon-code', 'coupon-message', 'apply-coupon-btn','checkout-email']) {
         nodes.set(id, {value: '', disabled: false, textContent: '', className: '', style: {display: ''}});
     }
     for (const id of ['discount-row', 'discount-code', 'checkout-discount', 'checkout-subtotal', 'checkout-tax', 'checkout-shipping', 'checkout-total']) {
@@ -36,6 +36,7 @@ function fixture() {
     const context = vm.createContext({
         document: {getElementById: id => {assert(nodes.has(id), 'known synthetic DOM node'); return nodes.get(id);}},
         getCheckoutSubtotal: () => 80,
+        getCheckoutItems: () => [{id:17, quantity:2, price:40}],
         fetch: (url, options) => new Promise((resolve, reject) => requests.push({url, options, resolve, reject})),
         trackCheckoutEvent: (...args) => events.push(args),
         selectedShippingRate: {cost: 7.50}, window: {},
@@ -169,6 +170,18 @@ function cleared(f, label) {
         finishJson({valid:true,code:'SYNTHA',discount_amount:8});await old;
         same(f.snapshot(),before,'old JSON completion does not mutate fresh pending state');
         f.response(1,'valid','SYNTHB');await fresh;applied(f,'SYNTHB','deferred JSON overlap');
+    }
+    {
+        scenarios++;
+        const f=fixture(), code='FAS-SHOWCASE-'+'A'.repeat(32);
+        f.nodes.get('checkout-email').value='fixture@example.invalid';
+        f.input.value=code; const work=f.api.applyCoupon();
+        same(JSON.parse(f.requests[0].options.body),{code,subtotal:80,email:'fixture@example.invalid',items:[{product_id:17,quantity:2}]},'reward preview includes buyer and product quantities only');
+        f.response(0,'valid',code); await work;
+        check(f.api.state()?.code===code && f.nodes.get('discount-code').textContent==='Showcase reward','reward available in memory but summary displays no capability');
+        f.api.removeCoupon();
+        check(!JSON.stringify(f.events).includes(code),'reward capability never emitted to coupon analytics');
+        cleared(f,'remove accepted reward');
     }
     console.log(JSON.stringify({scenarios,checks,failures,sourcePath}));process.exitCode=failures.length?1:0;
 })().catch(error=>{console.error(error);process.exitCode=2;});

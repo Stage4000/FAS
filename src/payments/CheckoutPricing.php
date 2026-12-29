@@ -23,7 +23,14 @@ final class CheckoutPricing
         }
     }
 
-    public static function calculate(array $input, array $cart, \FAS\Models\Product $products, int $shippingCents): array
+    public static function rewardCode(string $code):bool
+    {
+        // Reserve this existing private-code namespace, including the internal
+        // order marker and malformed lookalikes; never fall into ordinary coupons.
+        return str_starts_with(strtoupper(trim($code)),'FAS-SHOWCASE-');
+    }
+
+    public static function calculate(array $input, array $cart, \FAS\Models\Product $products, int $shippingCents, ?array $reward=null): array
     {
         if (!is_array($input['items'] ?? null) || !$input['items'] || count($input['items']) > 100) {
             throw new CheckoutProblem('invalid_cart', 'Review your cart and try again.', 400);
@@ -78,7 +85,12 @@ final class CheckoutPricing
         }
         $code=strtoupper(trim((string)$code));
         $discount=0;
-        if ($code!=='') {
+        if (self::rewardCode($code)) {
+            if ($reward===null) throw new CheckoutProblem('invalid_coupon','This Showcase reward is unavailable.',409);
+            require_once __DIR__.'/ShowcaseRewardReservations.php';
+            $discount=\FAS\Showcase\ShowcaseRewardPricing::discountCents($subtotal,false);
+            $code=ShowcaseRewardReservations::MARKER;
+        } elseif ($code!=='') {
             require_once __DIR__.'/../models/Coupon.php';
             $coupon=new \FAS\Models\Coupon($products->getDb());
             $result=$coupon->validateCoupon($code,$subtotal/100);

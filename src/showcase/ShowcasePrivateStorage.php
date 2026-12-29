@@ -16,6 +16,14 @@ final class ShowcasePrivateStorage
  }
  private static function connect(string $path, array $publicRoots, callable $authorize, int $maxSubmissions, int $maxPhotoBytes, bool $readOnly): ShowcaseRepository
  {
+  return new ShowcaseRepository(self::connection($path,$publicRoots,$readOnly),$authorize,$maxSubmissions,$maxPhotoBytes);
+ }
+ public static function openRewardLedger(string $path,array $publicRoots): \PDO
+ {
+  return self::connection($path,$publicRoots,false);
+ }
+ private static function connection(string $path,array $publicRoots,bool $readOnly): \PDO
+ {
   if (!$publicRoots) throw new \InvalidArgumentException('Explicit public roots required.');
   self::absolute($path);
   clearstatcache(true);
@@ -44,7 +52,7 @@ final class ShowcasePrivateStorage
   $db->exec('PRAGMA foreign_keys=ON');
   $db->exec('PRAGMA synchronous=FULL');
   $db->exec('PRAGMA busy_timeout=3000');
-  return new ShowcaseRepository($db,$authorize,$maxSubmissions,$maxPhotoBytes);
+  return $db;
  }
  private static function absolute(string $path): void
  {

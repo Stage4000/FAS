@@ -18,6 +18,8 @@ final class ApplePayService
     private string $wallet;
     private string $paymentSource;
     private bool $preparePaidNotice=false;
+    private $rewardCheckout=null;
+    public function setRewardCheckout(callable $resolver):void {$this->rewardCheckout=$resolver;}
 
     public function setPaidNoticePreparation(bool $enabled):void { $this->preparePaidNotice=$enabled; }
 
@@ -148,72 +150,84 @@ final class ApplePayService
         }
         \FAS\Shipping\ShippingOrder::assertConfigAllows($rate,$shippingConfig);
         $shipping = ApplePayContext::catalogCents($rate['total_charge'] ?? null);
-        $subtotal = 0;
-        $items = [];
-        foreach ($request['cart'] as $productId => $qty) {
-            $p = $this->run('SELECT * FROM products WHERE id = ?', [$productId])->fetch(\PDO::FETCH_ASSOC);
-            if (!$p || empty($p['is_active']) || empty($p['show_on_website']) || (int)$p['quantity'] < $qty) {
-                throw new CheckoutProblem('unavailable', 'An item is no longer available. Review your cart.');
+        $store=function(?array $reward=null) use ($id,$owner,$hash,$request,$shipping,$rate,$quote):void {
+            $subtotal = 0;
+            $items = [];
+            foreach ($request['cart'] as $productId => $qty) {
+                $p = $this->run('SELECT * FROM products WHERE id = ?', [$productId])->fetch(\PDO::FETCH_ASSOC);
+                if (!$p || empty($p['is_active']) || empty($p['show_on_website']) || (int)$p['quantity'] < $qty) {
+                    throw new CheckoutProblem('unavailable', 'An item is no longer available. Review your cart.');
+                }
+                $unit = ApplePayContext::catalogCents(($this->priceResolver)($p));
+                $items[] = ['product_id' => $productId, 'product_name' => $p['name'],
+                    'product_sku' => $p['sku'] ?? '', 'quantity' => $qty, 'unit_cents' => $unit];
+                $subtotal += $unit * $qty;
             }
-            $unit = ApplePayContext::catalogCents(($this->priceResolver)($p));
-            $items[] = ['product_id' => $productId, 'product_name' => $p['name'],
-                'product_sku' => $p['sku'] ?? '', 'quantity' => $qty, 'unit_cents' => $unit];
-            $subtotal += $unit * $qty;
-        }
-        // FAS currently uses zero tax. This deliberately does not introduce a new tax policy.
-        $discount = $request['coupon'] === '' ? 0 : ($this->couponResolver)($request['coupon'], $subtotal);
-        if (!is_int($discount) || $discount < 0 || $discount > $subtotal) {
-            throw new CheckoutProblem('invalid_coupon', 'The coupon discount is invalid. Remove it and try again.');
-        }
-        $total = $subtotal + $shipping - $discount;
-        if ($total < 1 || $total !== $request['expected_total']) {
-            throw new CheckoutProblem('total_changed', 'The current price or discount changed. Refresh your cart and recalculate shipping before paying.');
-        }
-        ApplePayContext::money($total);
-        $now = time();
-        $this->transaction(function () use ($id, $owner, $hash, $request, $items, $subtotal, $shipping, $discount, $total, $rate, $quote, $now) {
-            // Per-session abuse limit; deployment should also rate-limit this endpoint at the proxy.
-            $count = $this->run('SELECT COUNT(*) FROM applepay_attempts WHERE owner_hash = ? AND created_at > ?',
-                [$owner, $now - 3600])->fetchColumn();
-            if ((int)$count >= 20) {
-                throw new CheckoutProblem('rate_limited', 'Too many payment attempts. Please contact support.', 429);
+            // FAS currently uses zero tax. This deliberately does not introduce a new tax policy.
+            $discount = $reward!==null ? \FAS\Showcase\ShowcaseRewardPricing::discountCents($subtotal,false)
+                : ($request['coupon'] === '' ? 0 : ($this->couponResolver)($request['coupon'], $subtotal));
+            if (!is_int($discount) || $discount < 0 || $discount > $subtotal) {
+                throw new CheckoutProblem('invalid_coupon', 'The coupon discount is invalid. Remove it and try again.');
             }
-            $number = 'FAS-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
-            $notes = $request['notes'] . "\n" . ($this->wallet === 'googlepay' ? 'Google Pay' : 'Apple Pay') . ' via PayPal. Shipping: '
-                . (string)($rate['courier_name'] ?? '') . ' / ' . (string)($rate['service_name'] ?? '');
-            $this->run('INSERT INTO orders (order_number,customer_email,customer_name,customer_phone,shipping_address,
-                subtotal,shipping_cost,tax_amount,discount_code,discount_amount,total_amount,payment_method,payment_status,order_status,notes)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [$number, $request['email'], $request['name'], $request['phone'],
-                json_encode($request['address'], JSON_THROW_ON_ERROR), $subtotal / 100, $shipping / 100, 0,
-                $request['coupon'] ?: null, $discount / 100, $total / 100, $this->wallet, 'pending', 'pending', $notes]);
-            $orderId = (int)$this->db->lastInsertId();
-            foreach ($items as $item) {
-                $this->run('INSERT INTO order_items (order_id,product_id,product_name,product_sku,quantity,unit_price,total_price) VALUES (?,?,?,?,?,?,?)',
-                    [$orderId, $item['product_id'], $item['product_name'], $item['product_sku'], $item['quantity'],
-                    $item['unit_cents'] / 100, $item['unit_cents'] * $item['quantity'] / 100]);
+            $total = $subtotal + $shipping - $discount;
+            if ($total < 1 || $total !== $request['expected_total']) {
+                throw new CheckoutProblem('total_changed', 'The current price or discount changed. Refresh your cart and recalculate shipping before paying.');
             }
-            \FAS\Shipping\ShippingOrder::record($this->db, $orderId, $request['shipping_quote'], $quote, $rate);
-            $amount = static fn(int $n): array => ['currency_code' => 'USD', 'value' => ApplePayContext::money($n)];
-            $breakdown = ['item_total' => $amount($subtotal), 'shipping' => $amount($shipping), 'tax_total' => $amount(0)];
-            if ($discount > 0) {
-                $breakdown['discount'] = $amount($discount);
-            }
-            $a = $request['address'];
-            $address = ['address_line_1' => $a['address1'], 'admin_area_2' => $a['city'], 'admin_area_1' => $a['state'],
-                'postal_code' => $a['zip'], 'country_code' => $a['country']];
-            if ($a['address2'] !== '') {
-                $address['address_line_2'] = $a['address2'];
-            }
-            $payload = ['intent' => 'CAPTURE', 'purchase_units' => [[
-                'reference_id' => 'default', 'custom_id' => 'FAS-' . strtoupper($this->wallet) . '-' . $id, 'invoice_id' => $number,
-                'description' => 'Flip and Strip order ' . $number,
-                'amount' => $amount($total) + ['breakdown' => $breakdown],
-                'shipping' => ['name' => ['full_name' => $request['name']], 'address' => $address],
-            ]]];
-            $this->run('INSERT INTO applepay_attempts (id,owner_hash,request_hash,environment,order_id,payload,status,created_at,updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?)', [$id, $owner, $hash, $this->environment, $orderId,
-                json_encode($payload, JSON_THROW_ON_ERROR), 'creating', $now, $now]);
-        });
+            ApplePayContext::money($total);
+            $now = time();
+            $persist=function () use ($id, $owner, $hash, $request, $items, $subtotal, $shipping, $discount, $total, $rate, $quote, $now,$reward) {
+                // Per-session abuse limit; deployment should also rate-limit this endpoint at the proxy.
+                $count = $this->run('SELECT COUNT(*) FROM applepay_attempts WHERE owner_hash = ? AND created_at > ?',
+                    [$owner, $now - 3600])->fetchColumn();
+                if ((int)$count >= 20) {
+                    throw new CheckoutProblem('rate_limited', 'Too many payment attempts. Please contact support.', 429);
+                }
+                $number = 'FAS-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(4)));
+                $notes = $request['notes'] . "\n" . ($this->wallet === 'googlepay' ? 'Google Pay' : 'Apple Pay') . ' via PayPal. Shipping: '
+                    . (string)($rate['courier_name'] ?? '') . ' / ' . (string)($rate['service_name'] ?? '');
+                $this->run('INSERT INTO orders (order_number,customer_email,customer_name,customer_phone,shipping_address,
+                    subtotal,shipping_cost,tax_amount,discount_code,discount_amount,total_amount,payment_method,payment_status,order_status,notes)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [$number, $request['email'], $request['name'], $request['phone'],
+                    json_encode($request['address'], JSON_THROW_ON_ERROR), $subtotal / 100, $shipping / 100, 0,
+                    $reward!==null ? ShowcaseRewardReservations::MARKER : ($request['coupon'] ?: null), $discount / 100, $total / 100, $this->wallet, 'pending', 'pending', $notes]);
+                $orderId = (int)$this->db->lastInsertId();
+                foreach ($items as $item) {
+                    $this->run('INSERT INTO order_items (order_id,product_id,product_name,product_sku,quantity,unit_price,total_price) VALUES (?,?,?,?,?,?,?)',
+                        [$orderId, $item['product_id'], $item['product_name'], $item['product_sku'], $item['quantity'],
+                        $item['unit_cents'] / 100, $item['unit_cents'] * $item['quantity'] / 100]);
+                }
+                if ($reward!==null) ShowcaseRewardReservations::reserve($this->db,$orderId,$reward);
+                \FAS\Shipping\ShippingOrder::record($this->db, $orderId, $request['shipping_quote'], $quote, $rate);
+                $amount = static fn(int $n): array => ['currency_code' => 'USD', 'value' => ApplePayContext::money($n)];
+                $breakdown = ['item_total' => $amount($subtotal), 'shipping' => $amount($shipping), 'tax_total' => $amount(0)];
+                if ($discount > 0) {
+                    $breakdown['discount'] = $amount($discount);
+                }
+                $a = $request['address'];
+                $address = ['address_line_1' => $a['address1'], 'admin_area_2' => $a['city'], 'admin_area_1' => $a['state'],
+                    'postal_code' => $a['zip'], 'country_code' => $a['country']];
+                if ($a['address2'] !== '') {
+                    $address['address_line_2'] = $a['address2'];
+                }
+                $payload = ['intent' => 'CAPTURE', 'purchase_units' => [[
+                    'reference_id' => 'default', 'custom_id' => 'FAS-' . strtoupper($this->wallet) . '-' . $id, 'invoice_id' => $number,
+                    'description' => 'Flip and Strip order ' . $number,
+                    'amount' => $amount($total) + ['breakdown' => $breakdown],
+                    'shipping' => ['name' => ['full_name' => $request['name']], 'address' => $address],
+                ]]];
+                $this->run('INSERT INTO applepay_attempts (id,owner_hash,request_hash,environment,order_id,payload,status,created_at,updated_at)
+                    VALUES (?,?,?,?,?,?,?,?,?)', [$id, $owner, $hash, $this->environment, $orderId,
+                    json_encode($payload, JSON_THROW_ON_ERROR), 'creating', $now, $now]);
+            };
+            if ($reward!==null) $persist(); else $this->transaction($persist);
+        };
+        if (str_starts_with($request['coupon'],'FAS-SHOWCASE-')) {
+            if ($this->rewardCheckout===null) throw new CheckoutProblem('reward_unavailable','This Showcase reward is unavailable.',409);
+            require_once __DIR__.'/ShowcaseRewardReservations.php';
+            ($this->rewardCheckout)($request['coupon'],$request['email'],function(array $auth) use ($store):void {
+                $this->transaction(static fn()=>$store($auth));
+            });
+        } else $store();
         return $this->ensurePayPalOrder($this->attempt($id, $owner));
     }
 
@@ -360,6 +374,11 @@ final class ApplePayService
             }
             $this->run("UPDATE applepay_attempts SET status = 'abandoned', updated_at = ? WHERE id = ?", [time(), $id]);
             $this->run("UPDATE orders SET payment_status = 'failed', order_status = 'cancelled' WHERE id = ? AND payment_status = 'pending'", [$a['order_id']]);
+            $marker=$this->run('SELECT discount_code FROM orders WHERE id=?',[$a['order_id']])->fetchColumn();
+            if ($marker==='FAS-SHOWCASE-REWARD') {
+                require_once __DIR__.'/ShowcaseRewardReservations.php';
+                ShowcaseRewardReservations::markReview($this->db,(int)$a['order_id']);
+            }
             return $this->result($this->attempt($id), 'abandoned');
         });
     }
@@ -439,13 +458,18 @@ final class ApplePayService
                         throw new \RuntimeException('Inventory update failed under checkout lock');
                     }
                 }
-                if (!empty($order['discount_code'])) {
+                if (!empty($order['discount_code']) && $order['discount_code']!=='FAS-SHOWCASE-REWARD') {
                     $this->run('UPDATE coupons SET times_used = times_used + 1 WHERE code = ?', [$order['discount_code']]);
                 }
             }
             $notes = $order['notes'] ?? '';
             if ($review) {
                 $notes .= "\n[" . ($this->wallet === 'googlepay' ? 'GOOGLE PAY' : 'APPLE PAY') . ' REVIEW REQUIRED] Payment captured; inventory changed. Do not fulfill until reconciled. Capture: ' . $captureId;
+            }
+            if (($order['discount_code']??null)==='FAS-SHOWCASE-REWARD'
+                || $this->db->query("SELECT 1 FROM main.sqlite_master WHERE name='showcase_reward_reservations'")->fetchColumn()) {
+                require_once __DIR__.'/ShowcaseRewardReservations.php';
+                ShowcaseRewardReservations::consume($this->db,$order,$captureId,$review);
             }
             // Even a stock conflict records the captured funds. It never becomes a new payment retry.
             $this->run("UPDATE orders SET payment_status = 'completed', order_status = ?, paypal_order_id = ?, paypal_transaction_id = ?, notes = ?, updated_at = datetime('now') WHERE id = ?",

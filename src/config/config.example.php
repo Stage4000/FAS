@@ -17,6 +17,9 @@ if (!defined('TAWK_WIDGET_ID')) {
 
 // Return configuration array for database and API integrations
 return [
+    // Private Showcase reward checkout remains dormant until the documented
+    // separate storage and explicit verified-email single-use policy are approved.
+    'showcase_reward_checkout' => ['enabled'=>false],
     'database' => [
         'driver' => 'sqlite', // Database driver: 'sqlite' or 'mysql'
         'path' => __DIR__ . '/../../database/flipandstrip.db', // SQLite database file path

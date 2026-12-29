@@ -213,6 +213,37 @@ final class ShowcaseRewardVerification
         return ShowcaseRewardPricing::quoteEffectiveMerchandise($products,$cart);
     }
 
+    /** Authenticate the buyer-held capability against the already committed,
+     * explicitly verified source. The callback may perform only local commerce
+     * work: never a provider call while these private locks are held. */
+    public function withCheckoutReward(string $code,string $email,callable $operation)
+    {
+        if (!preg_match('/\AFAS-SHOWCASE-[A-F0-9]{32}\z/D',$code)) throw new \DomainException('Reward unavailable.');
+        $key=$this->emailKey($email);
+        self::checkSchema($this->db,$this->secret,true);
+        $initial=$this->by('email_key',$key);
+        if (!$initial || $initial['verified_at']===null) throw new \DomainException('Reward unavailable.');
+        return $this->source->withCommittedRewardContact($initial['submission_id'],$initial['retry_hash'],function(array $contact) use ($code,$key,$operation,$initial) {
+            return self::transaction($this->db,function() use ($contact,$code,$key,$operation,$initial) {
+                self::checkSchema($this->db,$this->secret,true);
+                $claim=$this->by('email_key',$key);$now=$this->now();
+                if (!$claim || $claim['verified_at']===null || $claim['verified_at']!==$initial['verified_at']
+                    || $now<$claim['verified_at'] || !hash_equals($key,$this->emailKey($contact['email']))
+                    || !$this->matchesContact($claim,$contact,$key)) throw new \DomainException('Reward unavailable.');
+                $row=$this->issuance($claim);
+                if (!$row) throw new \DomainException('Reward unavailable.');
+                $this->requireRewardMatch($row,$now,1,'verified_email');
+                if ($now >= $row['expires_at'] || !hash_equals($row['code_hash'],hash('sha256',$code))) {
+                    throw new \DomainException('Reward unavailable.');
+                }
+                $at=strrpos($contact['email'],'@'); // Already verified by emailKey.
+                $mailbox=substr($contact['email'],0,$at+1).strtolower(substr($contact['email'],$at+1));
+                return $operation(['issuance_id'=>$row['issuance_id'],'buyer_digest'=>hash('sha256',$mailbox),'issued_at'=>$row['issued_at'],
+                    'expires_at'=>$row['expires_at'],'authorized_at'=>$now]);
+            });
+        });
+    }
+
     private function withVerifiedReward(string $submissionId,string $retryKey,callable $operation)
     {
         if (!preg_match('/\A[A-Za-z0-9_-]{32,128}\z/D',$retryKey)) throw new \DomainException('No eligible verified reward.');

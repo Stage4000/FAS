@@ -145,6 +145,7 @@ def verify_candidate(*, compatibility=None) -> dict:
     # Exact postimages from merged main, in addition to the historical pins.
     reviewed_later_runtime = {
         'api/products.php': '3b8c7955a2bd9b61961bba47fe617029912a3a30',
+        'api/validate-coupon.php': 'd178126ebe5e264663219adb5cf29a84465b93dc',
         # Exact successor to 8644daa5803e0a7f7ad4a217954de4fb5176aa00 (available-related inventory only).
         'includes/product-merchandising.php': '4dd02dced7bb667ccf551a4daa959eecf6190b5b',
         'api/shipping-estimate.php': '95a503d17442bbd6d835832b28476e118259a1c4',
