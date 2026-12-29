@@ -496,6 +496,13 @@ try:
     carrier = "Shipping Carrier Notice: We reserve the right to add signature required to any order."
     raw = condition + "\n" + template + "\n" + international + "\n" + carrier
     with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        # This maintained fixture is also imported with --keep by the independent
+        # editorial HTTP suite. Preserve its exact row and uninitialized schema.
+        prior_row=db.execute("SELECT * FROM products WHERE id=1").fetchone()
+        prior_copy_fields=db.execute("SELECT description,source FROM products WHERE id=1").fetchone()
+        schema_snapshot=db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall()
+        check(not any(name.startswith('product_content_') for _,name,_,_ in schema_snapshot),
+              "Shared fixture starts marketplace cases with uninitialized editorial storage")
         db.execute("UPDATE products SET description=?,source='ebay' WHERE id=1", (raw,))
         copy_before=db.execute("SELECT * FROM products WHERE id=1").fetchone()
     status,_,detail=request("/product/1/synthetic-test-part")
@@ -551,7 +558,16 @@ try:
               "Editorial storage remains byte-for-byte unchanged after actual HTTP reads")
         check(db.execute("SELECT * FROM products WHERE id=1").fetchone()==copy_before,
               "Published overlay read still does not mutate imported row")
-        db.execute("DELETE FROM product_content_reviews WHERE product_id=1")
+        # Remove only the two tables this disposable test initialized (and
+        # its index, which is deleted with the history table), then restore the
+        # prior shared source row before downstream integration tests reuse it.
+        db.execute("DROP TABLE product_content_history")
+        db.execute("DROP TABLE product_content_reviews")
+        db.execute("UPDATE products SET description=?,source=? WHERE id=1",prior_copy_fields)
+        check(db.execute("SELECT * FROM products WHERE id=1").fetchone()==prior_row,
+              "Marketplace fixture restores exact prior shared inventory row")
+        check(db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall()==schema_snapshot,
+              "Marketplace fixture restores exact uninitialized editorial schema")
     if "--policy-browser" in sys.argv:
         subprocess.run(["node",str(ROOT/"tests/keyboard-browser/shipping-return-help-browser.cjs"),ORIGIN],check=True)
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],

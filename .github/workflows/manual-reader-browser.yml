@@ -72,6 +72,9 @@ jobs:
             /tests/product-content-http-test.py
             /src/utils/ProductContentQuality.php
             /tests/product-content-test.php
+            /tests/product-sync-ownership-integration-test.php
+            /tests/marketplace-shipping-copy-test.php
+            /docs/marketplace-shipping-cleanup.md
             /tests/manuals/browser/fullsite-check.cjs
             /public/js/catalog-navigation.js
             /tests/keyboard-browser/model-finder.cjs
