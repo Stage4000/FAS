@@ -596,6 +596,21 @@ try:
         heading_row.update(id=heading_id,sku=heading_sku,name='Synthetic heading fixture',source='ebay',description=heading_raw,model='FIXTURE-HEADING',condition_name='Used',quantity=2,is_active=1,show_on_website=1)
         db.execute('INSERT INTO products(%s) VALUES(%s)'%(','.join(heading_row),','.join('?'*len(heading_row))),list(heading_row.values()))
         heading_before=db.execute('SELECT * FROM products WHERE id=?',(heading_id,)).fetchone()
+    def restart_heading_fixture():
+        global server
+        # Each exact copied source transition gets a fresh PHP process, so
+        # hosted opcache/timestamp checks cannot retain stale fixture bytecode.
+        server.terminate()
+        server.wait(timeout=10)
+        server=subprocess.Popen(["php","-d","disable_functions=mail","-S","127.0.0.1:"+str(PORT),"-t",str(SITE),str(router)],
+            env=env,stdout=log,stderr=log,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        for attempt in range(40):
+            if server.poll() is not None: raise RuntimeError("Heading fixture server did not start")
+            try:
+                if request("/products")[0]==200: return
+            except OSError: pass
+            time.sleep(.1)
+        raise RuntimeError("Heading fixture server not ready")
     try:
         def heading_surfaces():
             code,_,body=request('/product/5684/synthetic-heading-fixture')
@@ -622,10 +637,18 @@ try:
         revised=exact_rule.sub(lambda _:rule,original_php)
         assert revised!=original_php and revised.replace(rule,matches[0].group(0),1)==original_php
         source_path.write_bytes(revised)
+        # A separate exact PHP CLI invocation also proves the local test row
+        # and source pins agree before restarting the actual HTTP fixture.
+        cli_copy=subprocess.check_output(["php","-r",
+            'require $argv[1]; $db=new PDO("sqlite:".$argv[2]); $q=$db->prepare("SELECT * FROM products WHERE id=?");$q->execute([$argv[3]]); echo FAS\\Utils\\Seo::sourceStorefrontDescription($q->fetch(PDO::FETCH_ASSOC));',
+            str(source_path),str(source_db),str(heading_id)],text=True)
+        check(cli_copy==replacement_body,"Independent CLI exact synthetic source/prefix pins preserve full remainder")
+        restart_heading_fixture()
         after_details,after_schema,after_feed=heading_surfaces()
         for surface,content in [('product notes',after_details),('Product schema',after_schema['description']),('Merchant',after_feed.findtext('description'))]:
-            check(heading not in content and all(t in content for t in ['NO SHIM','Broken mount','nonfunctional ignition','signature required']),
-                  surface+' removes only exact unrelated heading, retains item disclosures')
+            check(heading not in content,surface+' removes exact unrelated heading')
+            check(all(t in content for t in ['NO SHIM','Broken mount','nonfunctional ignition','signature required']),
+                  surface+' retains item disclosures')
         check(after_schema['description']==after_feed.findtext('description'),'Actual positive scoped header cleanup agrees across Product schema and feed')
         check({k:v for k,v in before_schema.items() if k!='description'}=={k:v for k,v in after_schema.items() if k!='description'},
               'Actual heading-only cleanup leaves Product schema identity, offer and photos unchanged')
@@ -644,6 +667,9 @@ try:
         with sqlite3.connect(source_db) as db:
             db.execute('DELETE FROM products WHERE id=?',(heading_id,))
             assert db.execute('SELECT count(*) FROM products WHERE id=?',(heading_id,)).fetchone()[0]==0
+        # Restore the original source process too, including the shared --keep
+        # fixture consumed by the independent editorial HTTP acceptance suite.
+        restart_heading_fixture()
     if "--policy-browser" in sys.argv:
         subprocess.run(["node",str(ROOT/"tests/keyboard-browser/shipping-return-help-browser.cjs"),ORIGIN],check=True)
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
