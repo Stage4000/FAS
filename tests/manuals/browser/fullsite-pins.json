@@ -3,7 +3,7 @@
   "includes/footer.php": "beca00d7e1e23211063513a218268b0d7a924626",
   "includes/banner-html.php": "57d06bf2b5100a6aad308e56f9f8fd9b57647d5d",
   "includes/ebay-seller-rating.php": "ed862631680f1b8fd1feb59edfb071097c57adc3",
-  "src/utils/Seo.php": "5e064b1d8c8709d999a40d30bee13f5dff93261c",
+  "src/utils/Seo.php": "4c280f8787b93b8447b0ced3679c2a87bcaa47ca",
   "src/utils/ResponsiveImage.php": "d8bfa725d5aaf7320b3c1052966376129379fdd4",
   "src/utils/ShippingRules.php": "ce56c43e6120af85c8e0a12f755d661619677c30",
   "src/utils/ProductCondition.php": "3ab1fe48eb2758cd5731e8a1416b5de36b42f064",
