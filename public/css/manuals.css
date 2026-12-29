@@ -62,3 +62,57 @@
  .manual-card-body>.manual-card-language{grid-row:4;justify-self:start;align-self:start}
  .manual-card-body>.manual-read-link{grid-row:5;align-self:end;margin-top:22px}
 }
+
+/* Branded public reader: a virtual library cover, separate from source page 1. */
+.manual-reader[data-branded-cover] .manual-reader-heading{padding:24px 0 22px}
+.manual-reader[data-branded-cover] .manual-reader-heading>div:first-child{min-width:0;overflow-wrap:anywhere}
+.manual-reader[data-branded-cover] .manual-reader-heading h1{font-size:clamp(23px,2.65vw,34px);font-weight:750}
+.manual-reader[data-branded-cover] .manual-toolbar{background:#23252b;border:1px solid #41444d;border-radius:9px;padding:12px;gap:12px}
+.manual-reader[data-branded-cover] .manual-toolbar-group{gap:8px}
+.manual-reader[data-branded-cover] .manual-toolbar button,.manual-reader[data-branded-cover] .manual-toolbar input{min-height:44px}
+.manual-reader[data-branded-cover] .manual-toolbar button{background:#30333a;border-color:#676a75;padding:9px 13px;border-radius:6px;font-weight:600}
+.manual-reader[data-branded-cover] .manual-toolbar [data-prev],.manual-reader[data-branded-cover] .manual-toolbar [data-next],.manual-reader[data-branded-cover] .manual-toolbar [data-zoom-out],.manual-reader[data-branded-cover] .manual-toolbar [data-zoom-in]{font-size:18px;min-width:44px;padding:5px}
+.manual-reader[data-branded-cover] .manual-inventory-link{display:inline-flex;align-items:center;min-height:44px;color:#f6f7f9;border:1px solid #7d818b;border-radius:6px;padding:9px 13px;text-decoration:none;font-size:13px;font-weight:650}
+.manual-reader[data-branded-cover] .manual-inventory-link:hover{color:#fff;background:#3c4049;border-color:#e5e6e8}
+.manual-reader[data-reading-cover="true"] [data-layout],.manual-reader[data-reading-cover="true"] [data-zoom-out],.manual-reader[data-reading-cover="true"] [data-zoom-in],.manual-reader[data-reading-cover="true"] [data-zoom],.manual-reader[data-reading-cover="true"] [data-fit]{display:none}
+.manual-reader[data-branded-cover] .manual-toolbar [data-cover-nav][aria-pressed="true"]{border-color:#fb7f9a;background:#50202c;color:#fff}
+.manual-reader[data-branded-cover] .manual-toolbar button:not(:disabled):hover{background:#424650;border-color:#d3d5da}
+.manual-reader[data-branded-cover] .manual-toolbar [data-next]:not(:disabled){background:#ad0029;border-color:#f36a88}
+.manual-reader[data-branded-cover] .manual-reader-status{padding:12px 2px 10px;color:#dce0e6;min-height:42px;font-size:13px;font-weight:600;letter-spacing:.01em}
+.manual-reader[data-branded-cover] .manual-book-stage{background:radial-gradient(ellipse at 50% 28%,#373a42,#24262d 57%,#1b1c21);border-color:#3d4049;border-radius:10px}
+.manual-reader-cover{display:flex;position:relative;isolation:isolate;overflow:hidden;width:100%;max-width:480px;min-height:470px;aspect-ratio:0.76;margin:auto;color:#fff;background:linear-gradient(135deg,#383b43 0,#23252a 47%,#151619 100%);border-left:9px solid #be002c;border-radius:3px 7px 7px 3px;box-shadow:inset 8px 0 12px #0008,0 22px 52px #0008,0 0 0 1px #ffffff15}
+.manual-reader-cover:after{content:"";position:absolute;z-index:-1;top:44px;right:-55px;width:168px;height:168px;transform:rotate(45deg);border:28px solid #e11d4933;pointer-events:none}
+.manual-cover-inner{display:flex;flex-direction:column;min-width:0;flex:1;padding:clamp(23px,4vw,42px);overflow-wrap:anywhere}
+.manual-reader-cover-brand{font-size:clamp(38px,6vw,58px);font-weight:900;letter-spacing:-.12em;line-height:1;margin-bottom:11px}
+.manual-reader-cover-series{color:#c1c5cc;font-size:10px;letter-spacing:.19em;font-weight:700;margin:0 0 clamp(35px,6vw,65px)}
+.manual-reader-cover-maker{font-size:clamp(13px,2vw,17px);font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:#ff8ba4;margin:0 0 13px}
+.manual-reader-cover-model{font-size:clamp(29px,4.9vw,51px);font-weight:850;line-height:1.08;letter-spacing:-.035em;margin:0 0 13px}
+.manual-cover-inner h2{color:#f3f4f6;font-size:clamp(16px,2.4vw,23px);font-weight:650;line-height:1.32;margin:0 0 12px}
+.manual-reader-cover-year{font-size:14px;letter-spacing:.05em;color:#c4c8ce;margin:0 0 30px}
+.manual-reader-cover-end{margin-top:auto;border-top:1px solid #ffffff30;padding-top:19px;display:grid;gap:14px}
+.manual-reader-cover-end>span{font-size:10px;font-weight:650;letter-spacing:.14em;color:#c2c6ce}
+.manual-reader-cover-end button{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;width:100%;border:1px solid #ff788f;border-radius:6px;background:#b5002a;color:#fff;padding:12px 16px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;text-align:left}
+.manual-reader-cover-end button:hover:not(:disabled){background:#d30032}
+.manual-reader-tools-label{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0 0 13px;color:#e3e5e9;font-size:14px}
+.manual-reader-tools-label span{color:#bac0ca;font-size:12px}
+.manual-reader[data-branded-cover] .manual-search,.manual-reader[data-branded-cover] .manual-text{background:#22242a;border:1px solid #41444e;border-radius:7px;padding:16px 18px;margin:8px 0}
+.manual-reader[data-branded-cover] .manual-reader-bottom{margin:18px 0 23px}
+.manual-reader[data-branded-cover] .manual-notice{background:#24262c;color:#e1e3e9;border:1px solid #555861;border-left:4px solid #d83b5e;border-radius:7px;font-size:13px;line-height:1.65}
+@media(max-width:600px){
+ .manual-reader[data-branded-cover] .manual-toolbar{padding:10px 7px;gap:8px}
+ .manual-reader[data-branded-cover] .manual-toolbar-group{gap:5px;max-width:100%}
+ .manual-reader[data-branded-cover] .manual-toolbar button{padding:8px 9px}
+ .manual-reader[data-branded-cover] .manual-toolbar form{gap:4px}
+ .manual-reader[data-branded-cover] .manual-toolbar label{gap:3px}
+ .manual-reader[data-branded-cover] .manual-toolbar input{width:45px}
+ .manual-reader-cover{min-height:380px;aspect-ratio:auto;border-left-width:6px}
+ .manual-cover-inner{padding:23px 20px}
+ .manual-reader-cover-series{margin-bottom:34px}
+ .manual-reader-cover:after{top:35px;right:-56px;width:128px;height:128px;border-width:20px}
+ .manual-reader[data-branded-cover] .manual-search,.manual-reader[data-branded-cover] .manual-text{padding:13px}
+}
+@media(forced-colors:active){
+ .manual-reader-cover{border:2px solid CanvasText}
+ .manual-reader-cover:after{display:none}
+ .manual-reader[data-branded-cover] .manual-toolbar [data-cover-nav][aria-pressed="true"]{outline:2px solid Highlight}
+}

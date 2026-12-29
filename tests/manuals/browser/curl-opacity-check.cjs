@@ -6,12 +6,13 @@ const {execFileSync}=require('node:child_process');
 
 const root=path.resolve(__dirname,'../../..');
 const palette=['#ddd','#ccc','#aaa','#db9c20','#db2626','#2548db','#25d948'];
-const version='?v=20261129-reviewed-text1';
+const readerVersion='?v=20261228-branded-cover1';
+const adapterVersion='?v=20261129-reviewed-text1';
 const sourcePaths=new Map([
   ['/public/css/manuals.css','text/css'],
-  ['/public/js/manual-reader-loader.mjs'+version,'application/javascript'],
-  ['/public/js/manual-reader.mjs'+version,'application/javascript'],
-  ['/public/js/manual-view-source.mjs'+version,'application/javascript']
+  ['/public/js/manual-reader-loader.mjs'+readerVersion,'application/javascript'],
+  ['/public/js/manual-reader.mjs'+readerVersion,'application/javascript'],
+  ['/public/js/manual-view-source.mjs'+adapterVersion,'application/javascript']
 ]);
 
 async function curlOpacityCase(page,base,php,fault=false){
@@ -92,7 +93,7 @@ async function curlOpacityCase(page,base,php,fault=false){
       return a&&!a.pending&&a.playState==='paused'&&surface&&Math.abs(Number(surface.dataset.progress)-(index/2+a.effect.getComputedTiming().progress/2))<.001;
     },index);
     const value=await page.evaluate(async g=>{
-      const {cornerFold}=await import('/public/js/manual-reader.mjs?v=20261129-reviewed-text1');
+      const {cornerFold}=await import('/public/js/manual-reader.mjs?v=20261228-branded-cover1');
       const c=document.querySelector('[data-corner-curl]'),progress=Number(c.dataset.progress),ctx=c.getContext('2d');
       const endSpine=g.padL+Math.max(0,(g.stageW-g.padL-g.padR-2*g.w)/2)+g.w;
       const spine=g.spine+(endSpine-g.spine)*progress;

@@ -78,7 +78,10 @@ def run():
             # Hand-authored synthetic pixels/text parity control, never real manual OCR.
             from PIL import Image, ImageDraw, ImageFont
             width,height=800,1100
-            font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',32)
+            try:
+                font=ImageFont.truetype('DejaVuSans.ttf',32)
+            except OSError:
+                font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',32)
             page_bytes=[]
             for title in ['Visible workshop notes.', 'Torque specification\nvalue 25 N·m.', 'Unapproved scan']:
                 image=Image.new('RGB',(width,height),'#fffaf0')
@@ -243,6 +246,7 @@ def run():
             html=request('/manuals/view.php?id=1',json_body=False)
             assert b'hidden inert class="manual-text"' not in html and b'Download PDF' not in html
             assert b'Find a word or part number in this manual' in html
+            assert b'Search reviewed pages only' in html
             assert b'id="manual-inventory-search"' not in html,'Missing published model must not invent a search'
             checks+=1
             change('public-inquiry')
@@ -292,6 +296,12 @@ def run():
                 checks+=2
             # Retain the original isolated browser fixture metadata and guards.
             change('public-inquiry')
+            cover_html=request('/manuals/view.php?id=1',json_body=False)
+            assert b'data-branded-cover="true"' in cover_html and b'data-cover hidden' in cover_html
+            assert b'Fixture &amp; Co' in cover_html and b'X/44 &lt;test&gt;' in cover_html
+            assert b'WORKSHOP REFERENCE / PDF' in cover_html and b'data-cover-open disabled' in cover_html
+            assert b'data-pdf-url' not in cover_html and b'data-cover-nav' in cover_html
+            checks+=4
             if serve:
                 print(json.dumps({'url':f'http://127.0.0.1:{port}/manuals/view.php?id=1','root':str(root),'mode':'synthetic visible pixel/text fixture'}),flush=True)
                 for command in sys.stdin:
@@ -310,6 +320,30 @@ def run():
                 request(bad,404)
             request(page,405,'POST')
             request('/manuals/file.php?id=1',404)
+            # Valid view-only sidecar: all unapproved pages have null text, no
+            # invented searchable content; public images and cover stay usable.
+            active_receipt=manifest_path.read_bytes()
+            view_only=json.loads(raw)
+            for entry in view_only['pages']:
+                entry['ocr_approved']=False
+                entry['text']=None
+            view_only['outline']=[]
+            view_only_text=json.dumps(view_only,separators=(',',':')).encode()
+            view_only_receipt=json.loads(active_receipt)
+            view_only_receipt['reviewed_text_sha256']=hashlib.sha256(view_only_text).hexdigest()
+            text_path.write_bytes(view_only_text)
+            manifest_path.write_text(json.dumps(view_only_receipt))
+            empty_caps=request('/manuals/view-manifest.php?id=1')
+            assert not empty_caps.get('text_available',False) and not empty_caps.get('outline_available',False)
+            empty_view=request('/manuals/view.php?id=1',json_body=False)
+            assert b'Reviewed text search unavailable' in empty_view and b'reviewed text has not been prepared' in empty_view
+            assert b'hidden inert class="manual-text"' in empty_view and b'hidden inert class="manual-search"' in empty_view
+            assert b'data-cover hidden' in empty_view and b'data-pdf-url' not in empty_view
+            assert request(search)['matches']==[] and request(page)['text']==''
+            request('/manuals/page.php?id=1&page=1&size=1800',json_body=False)
+            text_path.write_bytes(raw)
+            manifest_path.write_bytes(active_receipt)
+            checks+=5
             text_path.write_bytes(raw+b' ')
             request(page,404)
             assert 'text_available' not in request('/manuals/view-manifest.php?id=1')
