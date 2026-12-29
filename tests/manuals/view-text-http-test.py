@@ -138,6 +138,22 @@ def run():
         image_path.write_bytes(valid_image)
         assert {p.name:p.stat().st_mtime_ns for p in view.iterdir() if p!=image_path}=={k:v for k,v in before_repeat.items() if k!=image_path.name}
         checks+=9
+        # The offline candidate is deliberately not a reviewed install contract.
+        # Even a correct active CAS and exact page hashes cannot turn OCR into approval.
+        before_candidate={p.name:p.stat().st_mtime_ns for p in view.iterdir()}
+        active_manifest=manifest_path.read_bytes()
+        unreviewed={'candidate_schema':'fas-raster-ocr-candidate-v1','state':'unreviewed','review_required':True,
+                   'manual_id':1,'source_sha256':SHA,'image_set_sha256':digest,
+                   'source_manifest_sha256':hashlib.sha256(active_manifest).hexdigest(),
+                   'active_reviewed_text_sha256':hashlib.sha256(raw).hexdigest(),'total_pages':3,
+                   'batch':{'first':1,'last':1},'engine':{'version':'tesseract 5.5.0','language':'eng','page_segmentation_mode':3},
+                   'pages':[{'page':1,'image_sha256':images[0]['sha256'],'status':'candidate','candidate_text':'Unreviewed candidate'}]}
+        review_input.write_text(json.dumps(unreviewed))
+        assert subprocess.run(installer+['--expected-current-sha='+hashlib.sha256(raw).hexdigest()],capture_output=True).returncode!=0
+        assert manifest_path.read_bytes()==active_manifest and text_path.read_bytes()==raw
+        assert {p.name:p.stat().st_mtime_ns for p in view.iterdir()}==before_candidate
+        review_input.write_bytes(raw)
+        checks+=3
         # Two separately reviewed batches may start from the same active receipt.
         # Serial lock acquisition alone must not permit the stale batch to erase
         # the first batch's reviewed strings, approved blank or section labels.
