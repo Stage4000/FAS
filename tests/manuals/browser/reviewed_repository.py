@@ -401,8 +401,8 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 LATER_MAIN.update(SHIPPING_ADMIN)
 
 CHECKOUT_PARITY = {
-    'tests/manuals/ocr-candidate-test.py': (None, '021b7159a6a7962296b21b2592669e8a235b5f26'),
-    'scripts/manuals-ocr-candidates.py': (None, 'a77b0fa9e518e973f0e3072ebc0258cac7703b0a'),
+    'tests/manuals/ocr-candidate-test.py': (None, '12f87c376e1d2c452b573ad7f1fa87f1e57850e0'),
+    'scripts/manuals-ocr-candidates.py': (None, '79d908c5c33abb02f1627470551ba3a786eda79f'),
     'tests/manuals/swipe-ownership-test.cjs': ('386c3da7680273c4acb8ca30ded7c933d0c3dd08', 'edf4819ee2f4957f5ab3fcbb58c4df464e583f5a'),
     'tests/manuals/view-text-reader-test.cjs': ('661680efa3bb94b887a344a4e8e68547f9caa17f', '9c748a9df4c3eda3478030d4bdcc6df81c44856e'),
     'tests/manuals/reader-state-test.cjs': ('0e10ffcee09f10e8791106831056eb0b435cb362', '35e0c2138e55e7e1780c0df0e2d3c16945add056'),

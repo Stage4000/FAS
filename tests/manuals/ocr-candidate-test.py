@@ -1,4 +1,5 @@
 """Synthetic private raster OCR candidate and fail-closed review boundary checks."""
+import base64
 import hashlib
 import importlib.util
 import io
@@ -62,6 +63,34 @@ def fake_engine(language, timeout):
                   'only decoded bound raster pixels reach OCR')
         return b'Synthetic candidate OCR\n'
     return 'tesseract 5.5.0', extract
+
+
+# Synthetic, locally generated generic sRGB ICC profile. Use fixed bytes rather
+# than a platform-specific ImageCms dependency in the hosted fixture.
+ICC = base64.b64decode(
+    'AAACTGxjbXMEQAAAbW50clJHQiBYWVogB+oADAAdAAEAFQAlYWNzcEFQUEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1sY21zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAALZGVzYwAAAQgAAAA2Y3BydAAAAUAAAABMd3RwdAAAAYwAAAAUY2hhZAAAAaAAAAAsclhZWgAAAcwAAAAUYlhZWgAAAeAAAAAUZ1hZWgAAAfQAAAAUclRSQwAAAggAAAAgZ1RSQwAAAggAAAAgYlRSQwAAAggAAAAgY2hybQAAAigAAAAkbWx1YwAAAAAAAAABAAAADGVuVVMAAAAaAAAAHABzAFIARwBCACAAYgB1AGkAbAB0AC0AaQBuAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADAAAAAcAE4AbwAgAGMAbwBwAHkAcgBpAGcAaAB0ACwAIAB1AHMAZQAgAGYAcgBlAGUAbAB5WFlaIAAAAAAAAPbWAAEAAAAA0y1zZjMyAAAAAAABDEIAAAXe///zJQAAB5MAAP2Q///7of///aIAAAPcAADAblhZWiAAAAAAAABvoAAAOPUAAAOQWFlaIAAAAAAAACSfAAAPhAAAtsNYWVogAAAAAAAAYpcAALeHAAAY2XBhcmEAAAAAAAMAAAACZmYAAPKnAAANWQAAE9AAAApbY2hybQAAAAAAAwAAAACj1wAAVHsAAEzNAACZmgAAJmYAAA9c')
+with tempfile.TemporaryDirectory(prefix='fas-ocr-pixel-metadata-') as folder:
+    directory=Path(folder).resolve()
+    image=Image.new('RGB',(90,120),'#a0c040')
+    ImageDraw.Draw(image).rectangle((4,8,50,72), fill='#173eaa')
+    exif=Image.Exif();exif[270]='SYNTHETIC_PRIVATE_DESCRIPTION'
+    buf=io.BytesIO()
+    image.save(buf,'WEBP',lossless=True,icc_profile=ICC,exif=exif,xmp=b'<synthetic>private</synthetic>')
+    raw=buf.getvalue()
+    path=directory/'page-0001-1800.webp';path.write_bytes(raw)
+    row={'page':1,'width':90,'height':120,'bytes':len(raw),'sha256':ocr.digest(raw)}
+    with Image.open(io.BytesIO(raw)) as source:
+        source.load()
+        check(source.info.get('icc_profile')==ICC and source.getexif().get(270)=='SYNTHETIC_PRIVATE_DESCRIPTION' and
+              source.info.get('xmp')==b'<synthetic>private</synthetic>', 'actual bound raster fixture contains ICC/EXIF/XMP metadata')
+        pixels=source.tobytes()
+    png_bytes=ocr.verified_png(directory,row)
+    with Image.open(io.BytesIO(png_bytes)) as png:
+        png.load()
+        check(png.format=='PNG' and png.mode=='RGB' and png.size==(90,120) and png.tobytes()==pixels,
+              'decoded RGB pixels, geometry and color unchanged')
+        check(not png.info and not png.getexif(), 'no ICC, EXIF, XMP or other source metadata in PNG sent to OCR')
+    check(path.read_bytes()==raw, 'bound original WebP bytes unchanged after metadata stripping')
 
 
 with tempfile.TemporaryDirectory(prefix='fas-ocr-candidate-') as folder:

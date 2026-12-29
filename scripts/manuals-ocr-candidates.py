@@ -129,7 +129,10 @@ def verified_png(directory, row):
             # The page-set writer emits opaque RGB. Refuse unusual alpha/color transforms.
             raise ValueError('Raster is not an opaque RGB page')
         output = io.BytesIO()
-        image.save(output, format='PNG')
+        # Pillow can inherit ICC/EXIF metadata when saving a decoded image.
+        # Rebuild from the exact RGB pixel bytes, never copy the image.info map.
+        with Image.frombytes('RGB', image.size, image.tobytes()) as pixels:
+            pixels.save(output, format='PNG')
         return output.getvalue()
 
 
