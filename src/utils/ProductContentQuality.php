@@ -112,7 +112,7 @@ final class ProductContentQuality
         // Review only language that remains in the currently displayed notes.
         // Existing source-only cleanup is preserved; published edits remain intact.
         $visibleDescription = $review && $review['published_json'] !== null
-            ? $description : Seo::cleanSourceShippingInstructions($description);
+            ? $description : Seo::cleanSourceShippingInstructions($description, ($product['source'] ?? '') === 'ebay');
         if (preg_match('/\b(?:ebay\s+shipping\s+calculator|own\s+shipping\s+label|restocking\s+(?:fee|charge)|[0-9]{1,3}\s*%\s*restocking)\b/iu',$visibleDescription)) {
             $keys[]='policy_copy_review';
         }

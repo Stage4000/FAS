@@ -66,4 +66,27 @@ $boundary->update($boundaryId,['name'=>'Existing name before migration']);
 $boundary->onRead=function()use($boundaryDb){Ownership::install($boundaryDb);};
 $boundary->syncFromEbay($boundaryFixture);
 checkSync($boundary->getByEbayId($boundaryFixture['id'])['name']==='Existing name before migration','migration between import prefetch and write protects baseline');
+// A repeated real sync must keep the imported text verbatim for audit/editorial
+// review. The storefront fallback consistently suppresses only attributed copy.
+require_once __DIR__.'/../src/utils/Seo.php';
+$template = "Payment\nShipping\nReturns\nPayPal is the preferred payment method.\nWe ship every day Monday - Friday.\nWe hope you will love your purchase, however if you need to return it, we have a 30 day return policy. If the item was ordered by mistake or no fault of ours there is a 20 percent restocking fee.\nPowerful eBay listing templates by 3Dsellers";
+$repeat=$fixture; $repeat['id']='SYNTHETIC-LEGACY-COPY';
+$repeat['description']="Synthetic part.\n".$template."\nItem details: NO SHIM; bracket included.";
+$repeat['price']=25; $repeat['quantity']=3;
+$repeatId=(int)$model->syncFromEbay($repeat);
+checkSync($model->getByEbayId($repeat['id'])['description']===$repeat['description'],'raw imported source boilerplate is retained on first real sync');
+$review = json_encode(['description'=>'Deliberately published website editorial','seo_title'=>'Reviewed search title','seo_description'=>'Reviewed summary']);
+$db->prepare('INSERT INTO product_content_reviews(product_id,draft_json,published_json,updated_at) VALUES(?,?,?,?)')->execute([$repeatId,$review,$review,'synthetic']);
+for ($i=1;$i<=2;$i++) {
+    $repeat['description']="Synthetic part.\n".$template."\nItem details: NO SHIM; bracket included; batch ".$i.".";
+    $repeat['price']=25+$i; $repeat['quantity']=3+$i;
+    $model->syncFromEbay($repeat);
+    $row=$model->getByEbayId($repeat['id']);
+    checkSync($row['description']===$repeat['description'],'repeat import '.$i.' retains original source bytes');
+    $visible=FAS\Utils\Seo::cleanSourceShippingInstructions($row['description'], $row['source'] === 'ebay');
+    checkSync($visible==="Synthetic part.\n\nItem details: NO SHIM; bracket included; batch ".$i.".",'repeat import '.$i.' does not reintroduce attributed copy on direct storefront');
+    checkSync((float)$row['price']===(float)$repeat['price'] && (int)$row['quantity']===$repeat['quantity'],'repeat import '.$i.' keeps stock and price authority');
+    $published=FAS\Utils\ProductContent::applyPublished($db,[$row])[0];
+    checkSync($published['storefront_description']==='Deliberately published website editorial' && $published['description']===$repeat['description'],'repeat import '.$i.' leaves published editorial and raw source independent');
+}
 echo "Product sync ownership integration passed\n";
