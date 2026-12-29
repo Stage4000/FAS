@@ -170,7 +170,12 @@ try:
         with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
             return db.execute("SELECT * FROM products ORDER BY id").fetchall()
     inquiry_before=inquiry_snapshot()
+    # Preserve the existing live contact-only disclosure, including attribution.
+    contact_privacy_notice = ('To help prevent spam, we may keep your IP address and approximate country for up to 30 days. '
+                              'No device location is requested. <a href="https://db-ip.com">IP Geolocation by DB-IP</a>.')
     status,_,contact=request('/contact?part=1')
+    check(contact.count(contact_privacy_notice)==1,
+          "Contextual contact retains the exact existing live privacy notice")
     check(status==200 and 'id="part-inquiry-context"' in contact and 'Synthetic test part' in contact
           and 'href="/product/1/synthetic-test-part"' in contact and 'TEST-1' in contact,
           "Actual Contact page resolves visible listing and SKU with return link")
@@ -181,6 +186,8 @@ try:
           "Message stays blank; existing required input and guarded form submit unchanged")
     for query in ['', '?part=999999999', '?part%5B%5D=1', '?part=-1', '?part=1.5', '?part=2']:
         code,_,generic=request('/contact'+query)
+        check(generic.count(contact_privacy_notice)==1,
+              "Generic and invalid-context Contact retain existing privacy disclosure: "+query)
         check(code==200 and 'id="part-inquiry-context"' not in generic and 'Part question: listing #' not in generic,
               "Generic Contact never discloses invalid, missing or sold-out context: "+query)
     check(inquiry_snapshot()==inquiry_before,"Context GETs do not rewrite listing inventory")
