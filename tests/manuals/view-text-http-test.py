@@ -48,7 +48,7 @@ def run():
         site, private = root/'site', root/'private'
         private.mkdir()
         routes = ['src/manuals/ManualLibrary.php', 'src/manuals/ManualByteRange.php', 'src/manuals/bootstrap.php',
-                  'src/manuals/ViewPages.php', 'src/manuals/ReviewedViewText.php', 'src/manuals/view-http.php',
+                  'src/manuals/ViewPages.php', 'src/manuals/ReviewedViewText.php', 'src/manuals/MachineViewSearch.php', 'src/manuals/view-http.php',
                   'src/config/Database.php', 'manuals/index.php', 'manuals/view.php', 'manuals/file.php',
                   'manuals/page.php', 'manuals/view-manifest.php', 'manuals/text.php', 'includes/manual-reader.php',
                   'scripts/manuals-reviewed-text.php']
@@ -318,6 +318,32 @@ def run():
             assert b'WORKSHOP REFERENCE / PDF' in cover_html and b'data-cover-open disabled' in cover_html
             assert b'data-pdf-url' not in cover_html and b'data-cover-nav' in cover_html
             checks+=4
+            if not serve:
+                machine_path=view/'machine-search.json'
+                machine={'version':1,'state':'unreviewed-machine-navigation','manual_id':1,'source_sha256':SHA,
+                         'view_manifest_sha256':hashlib.sha256(manifest_path.read_bytes()).hexdigest(),'image_set_sha256':digest,
+                         'pages':[{'page':i,'image_sha256':images[i-1]['sha256'],
+                                   'candidate_text':'Machine only synthetic marker <script>' if i==3 else None} for i in range(1,4)]}
+                machine_raw=json.dumps(machine).encode();machine_path.write_bytes(machine_raw)
+                machine_route='/manuals/view.php?id=1&machine_q=machine%20only'
+                assert b'Find pages using machine-generated text' not in request(machine_route,json_body=False)
+                def machine_flags(sha,public=True):
+                    flags(public,True)
+                    cfg=json.loads((private/'config.json').read_text())
+                    cfg['machine_search_receipts']={'1':sha}
+                    (private/'config.json').write_text(json.dumps(cfg))
+                machine_flags(hashlib.sha256(machine_raw).hexdigest())
+                result=request(machine_route,json_body=False)
+                assert b'Unreviewed OCR' in result and b'Open page 3' in result and b'Machine only synthetic marker' not in result
+                assert request('/manuals/text.php?id=1&q=machine%20only')['matches']==[]
+                assert request('/manuals/text.php?id=1&page=3')['text']==''
+                assert b'Enter between 2 and 100 characters' in request('/manuals/view.php?id=1&machine_q%5B%5D=x',json_body=False)
+                machine_path.write_bytes(machine_raw+b' ')
+                assert b'Find pages using machine-generated text' not in request(machine_route,json_body=False)
+                machine_path.write_bytes(machine_raw)
+                machine_flags(hashlib.sha256(machine_raw).hexdigest(),False)
+                request(machine_route,404,json_body=False)
+                flags()
             if serve:
                 print(json.dumps({'url':f'http://127.0.0.1:{port}/manuals/view.php?id=1','root':str(root),'mode':'synthetic visible pixel/text fixture'}),flush=True)
                 for command in sys.stdin:

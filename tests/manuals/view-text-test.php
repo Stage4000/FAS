@@ -36,3 +36,26 @@ check(count($hits['matches'])===50&&$hits['truncated']===true,'bounded 50-page s
 array_pop($many);$mb=bundle($many);check(readBundle($mb,$many)->search('ordinary')['truncated']===false,'exactly fifty results not falsely truncated');
 check($text->search('.*')['matches']===[],'search is literal rather than regex');
 echo "$checks reviewed text policy/search checks passed\n";
+
+require __DIR__.'/../../src/manuals/MachineViewSearch.php';
+use FAS\Manuals\MachineViewSearch;
+$images=images(3);$source=str_repeat('a',64);$manifest=str_repeat('b',64);
+$machine=['version'=>1,'state'=>'unreviewed-machine-navigation','manual_id'=>7,
+    'source_sha256'=>$source,'view_manifest_sha256'=>$manifest,'image_set_sha256'=>ReviewedViewText::pageSetHash($images),
+    'pages'=>array_map(static fn($i)=>['page'=>$i+1,'image_sha256'=>$images[$i]['sha256'],'candidate_text'=>null],array_keys($images))];
+$machine['pages'][0]['candidate_text']="Synthetic\u{00a0}phrase\nStraße";
+$machine['pages'][2]['candidate_text']='<script>synthetic phrase</script>';
+$load=static fn($b)=>MachineViewSearch::fromJson(json_encode($b,JSON_THROW_ON_ERROR),7,$source,$manifest,$images);
+$search=$load($machine);
+check($search->hasText(),'machine matches available');
+check($search->search('SYNTHETIC PHRASE')===['pages'=>[1,3],'truncated'=>false],'only page destinations, no OCR text returned');
+check($search->search('STRASSE')['pages']===[1],'unicode folding');
+check($search->search('nomatch')['pages']===[],'no matches');
+foreach(['state','source_sha256','view_manifest_sha256','image_set_sha256'] as $key){$bad=$machine;$bad[$key]='wrong';refused(fn()=>$load($bad),'machine binding '.$key);}
+$bad=$machine;$bad['pages'][0]['image_sha256']=str_repeat('f',64);refused(fn()=>$load($bad),'machine wrong raster');
+$bad=$machine;$bad['pages'][0]['candidate_text']=str_repeat('x',32769);refused(fn()=>$load($bad),'machine text bound');
+$bad=$machine;$bad['pages'][0]['candidate_text']="bad\0data";refused(fn()=>$load($bad),'machine control bytes');
+refused(fn()=>$search->search([]),'machine array query');
+refused(fn()=>$search->search('x'),'machine short query');
+refused(fn()=>$search->search(str_repeat('x',101)),'machine long query');
+echo "$checks total reviewed and machine text policy/search checks passed\n";
