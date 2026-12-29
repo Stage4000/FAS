@@ -136,6 +136,105 @@ validate the entire source-bound bundle and its expected active digest before
 the existing installation workflow. Test confirmed synthetic phrase-to-page
 parity only; real scan OCR accuracy, rights and review remain separate.
 
+## Private offline batch review and assembly
+
+Use the local review helper after generating one or more unreviewed candidate
+batches. This is an operator workflow, not an admin/public route. It does not
+install a sidecar, change the catalog, contact a service, publish a manual, or
+extract PDF/native text. Python 3.10+ and Pillow are required; install PHP CLI
+locally as well, so the **actual** `ReviewedViewText` consumer independently
+validates the complete assembled bundle before it is staged.
+
+Create separate existing canonical directories for the private raster copy,
+candidate JSON, review packages, output bundles, and the document root. They
+must not contain one another. On POSIX, the review and output roots must be
+owner-only (0700); raster and candidate roots must not be world-accessible. On
+Windows use equivalent private ACLs. Keep all files (including browser downloads)
+under access-restricted storage; do not put them in a synced/public directory.
+
+Prepare a package from the candidate's exact filename printed by the previous
+command (not an absolute path). The package budget is explicit; choose a
+smaller batch rather than increasing it beyond 136 MiB:
+
+```sh
+python scripts/manuals-review-batches.py prepare \
+  --private-root /private/storage --web-root /site/httpdocs \
+  --candidate-root /private/ocr-candidates --review-root /private/ocr-review \
+  --manual-id 28 --source-sha256 EXACT_SHA256 \
+  --candidate EXACT_CANDIDATE_NAME.candidate.json --max-review-bytes 67108864
+```
+
+Open the generated private `review-28-…/review.html` directly in a local
+browser (file URL; no web server is needed). It displays the exact copied WebP
+page next to editable OCR, with next/previous page and original-size zoom.
+The package verifies the candidate state and exact current source manifest,
+image-set and active reviewed-text digest, checks raster bytes and decoded
+geometry, and writes its completion receipt last. It never overwrites an
+existing package. A stopped/incomplete package is not valid review evidence.
+
+For each page, independently compare the visible raster and correct the text,
+including orientation, covered or redacted areas, diagram labels, numbers and
+punctuation. Check the original content rights and any restricted pages before
+approving. Choose one explicit decision:
+
+- **Defer:** the page remains unapproved, even if OCR produced text.
+- **Approve corrected text:** confirm the exact displayed page after editing.
+- **Approve blank:** use only after confirming the visible page has no text.
+  Empty OCR is not proof of a blank page.
+
+Already approved pages (including approved blanks) are read-only and preserved;
+this helper deliberately does not replace them or edit the existing outline.
+Changing an approved page or outline requires a separately reviewed correction
+workflow. Enter a bounded reviewer reference and check the separate independent
+review attestation. Export decisions using the button, save the
+`*.decision.json` file in the private review root, and retain the candidate
+and package. Approvals are not automatic; unreviewed pages are deferred by
+default. Edits are held in the current tab until export, with no local-storage
+persistence. The receipt/attestation documents the operator's explicit action,
+not cryptographic proof of who reviewed or of OCR accuracy. A small review
+batch reduces the risk of losing unfinished edits.
+
+Assemble multiple non-overlapping decisions **against the same current active
+receipt**. Pass an independently obtained active SHA-256, or the literal
+`none` for a first sidecar; also provide a separate approval reference.
+For example:
+
+```sh
+python scripts/manuals-review-batches.py assemble \
+  --private-root /private/storage --web-root /site/httpdocs \
+  --candidate-root /private/ocr-candidates --review-root /private/ocr-review \
+  --output-root /private/reviewed-output --manual-id 28 \
+  --source-sha256 EXACT_SHA256 --expected-current-sha EXACT_ACTIVE_SHA256 \
+  --approval-reference "Independent review ticket 42" \
+  --decision FIRST_REVIEW.decision.json --decision SECOND_REVIEW.decision.json
+```
+
+The command rejects stale manifest/active receipts, changed candidates, wrong
+or overlapping page hashes, absent attestations, invalid text, unverified
+blanks and changes to previously approved pages. It checks all current source
+raster hashes/format/geometry one bounded page at a time, the exact copied
+review images, and the candidate/package/decision receipts. It builds a
+complete ordered bundle with null unprocessed pages, preserves existing
+approved text and outline labels/order, and validates it using the actual PHP
+consumer. A private `reviewed-28-…/reviewed-text.json` plus
+`assembly-receipt.json` is created only after explicit new approval and
+validation. The receipt records expected current SHA, decision/candidate
+digests, approval reference and counts, never publishes or installs; console
+output includes only bounded receipt metadata. No output is written to the
+web or source roots. If the active receipt changes, reconcile and redo the
+independent review against that new revision rather than changing the expected
+digest. The existing separate installer below remains an operator decision;
+do not run it until the bundle and intended current original have been verified.
+
+The synthetic test exercises the actual file-only browser editor, export and
+assembly with a local PHP parser, existing approvals, approved blank, deferred
+page, literal candidate text, stale CAS, tampered raster and wrong/overlapping
+decision, without touching real manuals:
+
+```sh
+python tests/manuals/review-batch-test.py
+```
+
 ## Installation and rollback
 
 After independent review, run from the application checkout. For a first active
