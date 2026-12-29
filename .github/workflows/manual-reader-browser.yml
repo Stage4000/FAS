@@ -7,6 +7,7 @@ on:
       - 'manuals/**'
       - 'src/manuals/**'
       - 'scripts/manuals-intake-inventory.py'
+      - 'scripts/manuals-machine-search.py'
       - 'scripts/manuals-intake-capacity.py'
       - 'scripts/manuals-intake-manifest.php'
       - 'admin/manuals*.php'
@@ -448,6 +449,7 @@ jobs:
             /scripts/manuals-intake-inventory.py
             /scripts/manuals-intake-capacity.py
             /scripts/manuals-ocr-candidates.py
+            /scripts/manuals-machine-search.py
             /scripts/manuals-review-batches.py
             /scripts/manuals-intake-manifest.php
             /docs/manuals-lazy-page-text.md
@@ -497,7 +499,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y php8.3-cli php8.3-sqlite3 php8.3-xml php8.3-mbstring python3-reportlab iproute2 util-linux
+          sudo apt-get install -y php8.3-cli php8.3-sqlite3 php8.3-xml php8.3-mbstring python3-reportlab python3-pil iproute2 util-linux
           npm install --prefix "$RUNNER_TEMP/fas-manual-deps" --ignore-scripts --no-audit --no-fund playwright@1.58.2
           PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/fas-manual-browsers" \
             "$RUNNER_TEMP/fas-manual-deps/node_modules/.bin/playwright" install --with-deps chromium

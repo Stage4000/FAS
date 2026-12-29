@@ -23,6 +23,14 @@ manifest = json.loads((ROOT/'tests/keyboard-browser/heading-sources.json').read_
 for path,(before,after,marker) in s.SHIPPING_RETURN_HELP_PINS.items():
     current=(ROOT/path).read_bytes()
     if path=='product.php':
+        check(h.sha256(current)==s.SOURCE_HEADING_AFTER)
+        prior_heading=s.restore_pre_source_heading(current)
+        check(h.sha256(prior_heading)==s.SOURCE_HEADING_BEFORE==s.MARKETPLACE_COPY_AFTER)
+        check(prior_heading.count(s.MARKETPLACE_COPY_NEW_LINE)==1)
+        check(prior_heading.replace(s.MARKETPLACE_COPY_NEW_LINE,s.SOURCE_HEADING_NEW_LINE,1)==current)
+        for bad in (prior_heading,current+b'changed',current[:-1],current.replace(s.SOURCE_HEADING_NEW_LINE,s.SOURCE_HEADING_NEW_LINE*2)):
+            reject(lambda bad=bad:s.restore_pre_source_heading(bad))
+        current=prior_heading
         check(h.sha256(current)==s.MARKETPLACE_COPY_AFTER)
         previous=s.restore_pre_marketplace_copy(current)
         check(h.sha256(previous)==s.MARKETPLACE_COPY_BEFORE)

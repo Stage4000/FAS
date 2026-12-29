@@ -575,6 +575,101 @@ try:
               "Marketplace fixture restores exact prior shared inventory row")
         check(db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall()==schema_snapshot,
               "Marketplace fixture restores exact uninitialized editorial schema")
+    # Real product, schema and feed dispatcher check. The private fixture uses a
+    # synthetic product with the exact scoped ID/SKU, not the actual seller's
+    # source fields. First demonstrate the production map refuses that drift.
+    # Then change only the one rule's pins in the disposable copied SITE (never
+    # the checkout) to exercise the exact PHP dispatcher with synthetic evidence.
+    import hashlib
+    heading_id=5684
+    heading_sku='285921563804'
+    heading='HARLEY DAVIDSON XL 883 1200 SPORTSTER 04-06 CLUTCH DERBY CHROME COVER # 34742-04'
+    replacement_body='Synthetic fixture item; NO SHIM. Broken mount, nonfunctional ignition.\nShipping Carrier Notice: signature required.\n'
+    heading_prefix=heading+'\n'
+    heading_raw=heading_prefix+replacement_body
+    source_path=SITE/'src/utils/Seo.php'
+    original_php=source_path.read_bytes()
+    source_db=SITE/'database/flipandstrip.db'
+    with sqlite3.connect(source_db) as db:
+        assert db.execute('SELECT count(*) FROM products WHERE id=? OR sku=?',(heading_id,heading_sku)).fetchone()[0]==0
+        heading_row=dict(zip([r[1] for r in db.execute('PRAGMA table_info(products)')],db.execute('SELECT * FROM products WHERE id=1').fetchone()))
+        heading_row.update(id=heading_id,sku=heading_sku,name='Synthetic heading fixture',source='ebay',description=heading_raw,model='FIXTURE-HEADING',condition_name='Used',quantity=2,is_active=1,show_on_website=1)
+        db.execute('INSERT INTO products(%s) VALUES(%s)'%(','.join(heading_row),','.join('?'*len(heading_row))),list(heading_row.values()))
+        heading_before=db.execute('SELECT * FROM products WHERE id=?',(heading_id,)).fetchone()
+    def restart_heading_fixture():
+        global server
+        # Each exact copied source transition gets a fresh PHP process, so
+        # hosted opcache/timestamp checks cannot retain stale fixture bytecode.
+        server.terminate()
+        server.wait(timeout=10)
+        server=subprocess.Popen(["php","-d","disable_functions=mail","-S","127.0.0.1:"+str(PORT),"-t",str(SITE),str(router)],
+            env=env,stdout=log,stderr=log,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        for attempt in range(40):
+            if server.poll() is not None: raise RuntimeError("Heading fixture server did not start")
+            try:
+                if request("/products")[0]==200: return
+            except OSError: pass
+            time.sleep(.1)
+        raise RuntimeError("Heading fixture server not ready")
+    try:
+        def heading_surfaces():
+            code,_,body=request('/product/5684/synthetic-heading-fixture')
+            check(code==200,'Exact scoped fixture product route renders')
+            d=body.split('class="product-details"',1)[1].split('</section>',1)[0]
+            schema=product_schema(body)
+            fcode,_,feed=request('/google-merchant-feed.php')
+            check(fcode==200,'Exact scoped fixture Merchant feed renders')
+            item=next(x for x in ET.fromstring(feed).findall('.//item') if x.findtext('g:id',namespaces=ns)==heading_sku)
+            return d,schema,item
+        before_details,before_schema,before_feed=heading_surfaces()
+        check(heading in before_details and heading in before_schema['description'] and heading in before_feed.findtext('description'),
+              'Actual production source rules refuse synthetic source snapshot drift')
+        source_hash=subprocess.check_output(['php','-r',
+            'require $argv[1]; $db=new PDO("sqlite:".$argv[2]); $q=$db->prepare("SELECT * FROM products WHERE id=?");$q->execute([$argv[3]]); echo FAS\\Utils\\ProductContent::sourceHash($q->fetch(PDO::FETCH_ASSOC));',
+            str(SITE/'src/utils/ProductContent.php'),str(source_db),str(heading_id)],text=True)
+        assert re.fullmatch('[a-f0-9]{64}',source_hash)
+        prefix_bytes=heading_prefix.encode()
+        rule=("        %d => ['sku'=>'%s','source_hash'=>'%s','prefix_bytes'=>%d,'prefix_sha'=>'%s','heading'=>'%s'],"%
+              (heading_id,heading_sku,source_hash,len(prefix_bytes),hashlib.sha256(prefix_bytes).hexdigest(),heading)).encode()
+        exact_rule=re.compile(rb"^        5684 => \['sku'=>'285921563804','source_hash'=>'[a-f0-9]{64}','prefix_bytes'=>[0-9]+,'prefix_sha'=>'[a-f0-9]{64}','heading'=>'HARLEY DAVIDSON XL 883 1200 SPORTSTER 04-06 CLUTCH DERBY CHROME COVER # 34742-04'\],$",re.M)
+        matches=list(exact_rule.finditer(original_php))
+        assert len(matches)==1,'Expected exact one current published rule preimage in disposable copy'
+        revised=exact_rule.sub(lambda _:rule,original_php)
+        assert revised!=original_php and revised.replace(rule,matches[0].group(0),1)==original_php
+        source_path.write_bytes(revised)
+        # A separate exact PHP CLI invocation also proves the local test row
+        # and source pins agree before restarting the actual HTTP fixture.
+        cli_copy=subprocess.check_output(["php","-r",
+            'require $argv[1]; $db=new PDO("sqlite:".$argv[2]); $q=$db->prepare("SELECT * FROM products WHERE id=?");$q->execute([$argv[3]]); echo FAS\\Utils\\Seo::sourceStorefrontDescription($q->fetch(PDO::FETCH_ASSOC));',
+            str(source_path),str(source_db),str(heading_id)],text=True)
+        check(cli_copy==replacement_body,"Independent CLI exact synthetic source/prefix pins preserve full remainder")
+        restart_heading_fixture()
+        after_details,after_schema,after_feed=heading_surfaces()
+        for surface,content in [('product notes',after_details),('Product schema',after_schema['description']),('Merchant',after_feed.findtext('description'))]:
+            check(heading not in content,surface+' removes exact unrelated heading')
+            check(all(t in content for t in ['NO SHIM','Broken mount','nonfunctional ignition','signature required']),
+                  surface+' retains item disclosures')
+        check(after_schema['description']==after_feed.findtext('description'),'Actual positive scoped header cleanup agrees across Product schema and feed')
+        check({k:v for k,v in before_schema.items() if k!='description'}=={k:v for k,v in after_schema.items() if k!='description'},
+              'Actual heading-only cleanup leaves Product schema identity, offer and photos unchanged')
+        check([(e.tag,e.text) for e in before_feed if e.tag!='description']==[(e.tag,e.text) for e in after_feed if e.tag!='description'],
+              'Actual heading-only cleanup leaves Merchant non-description fields unchanged')
+        with sqlite3.connect(source_db) as db:
+            check(db.execute('SELECT * FROM products WHERE id=?',(heading_id,)).fetchone()==heading_before,
+                  'Actual synthetic positive read leaves every source field unchanged')
+            db.execute('UPDATE products SET description=? WHERE id=?',(heading_raw+'Later seller update.',heading_id))
+        drift_details,drift_schema,drift_feed=heading_surfaces()
+        check(heading in drift_details and heading in drift_schema['description'] and heading in drift_feed.findtext('description'),
+              'Changed source snapshot fails closed across all actual public surfaces')
+    finally:
+        source_path.write_bytes(original_php)
+        assert source_path.read_bytes()==original_php
+        with sqlite3.connect(source_db) as db:
+            db.execute('DELETE FROM products WHERE id=?',(heading_id,))
+            assert db.execute('SELECT count(*) FROM products WHERE id=?',(heading_id,)).fetchone()[0]==0
+        # Restore the original source process too, including the shared --keep
+        # fixture consumed by the independent editorial HTTP acceptance suite.
+        restart_heading_fixture()
     if "--policy-browser" in sys.argv:
         subprocess.run(["node",str(ROOT/"tests/keyboard-browser/shipping-return-help-browser.cjs"),ORIGIN],check=True)
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
