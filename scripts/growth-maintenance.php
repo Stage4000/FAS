@@ -16,7 +16,7 @@ try {
                     throw new RuntimeException('Invalid generated mail address.');
                 }
             }
-            $headers=['From: "Flip & Strip Cycles" <'.$mail['from'].'>','Reply-To: '.$mail['reply_to'],
+            $headers=['From: "Flip and Strip Cycles" <'.$mail['from'].'>','Reply-To: '.$mail['reply_to'],
                 'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: 8bit'];
             return mail($mail['to'],$mail['subject'],$mail['body'],implode("\r\n",$headers));
         });

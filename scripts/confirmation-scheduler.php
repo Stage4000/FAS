@@ -44,7 +44,7 @@ try {
             }
         }
         $headers = [
-            'From: "Flip & Strip Cycles" <' . $mail['from'] . '>',
+            'From: "Flip and Strip Cycles" <' . $mail['from'] . '>',
             'Reply-To: ' . $mail['reply_to'],
             'MIME-Version: 1.0',
             'Content-Type: text/plain; charset=UTF-8',

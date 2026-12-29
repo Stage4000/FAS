@@ -113,7 +113,7 @@ with tempfile.TemporaryDirectory(prefix="fas-generated-mail-fixture-") as d:
         check([r["subject"] for r in records] == kinds, "Expected isolated generated-mail adapter count and purpose")
         for r in records:
             reply = "cart-support@example.invalid" if r["subject"] == "cart" else "support@flipandstrip.com"
-            check(r["headers"] == ['From: "Flip & Strip Cycles" <noreply@flipandstrip.com>',
+            check(r["headers"] == ['From: "Flip and Strip Cycles" <noreply@flipandstrip.com>',
                 f"Reply-To: {reply}", "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8",
                 "Content-Transfer-Encoding: 8bit"], "Exact quoted display, unchanged configured mailbox, explicit Reply-To and plain MIME")
             check(r["to"] == "fixture@example.invalid" and r["extra"] == 0, "Recipient and envelope argument scope unchanged")

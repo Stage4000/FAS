@@ -4,7 +4,7 @@ Admin → Sales & Email (/admin/growth.php) shows confirmed/pending subscribers,
 
 ## Delivery defaults
 
-- Sender: noreply@flipandstrip.com, as requested, with quoted display name Flip & Strip Cycles for both generated-mail adapters. Reply-To defaults to support@flipandstrip.com; the general cart path honors its explicit setting or the site's configured address, and both newsletter-confirmation paths use the independent confirmation Reply-To. Existing stored settings require an explicit operator update, not a silent rewrite.
+- Sender: noreply@flipandstrip.com, as requested, with quoted display name Flip and Strip Cycles for both generated-mail adapters. Reply-To defaults to support@flipandstrip.com; the general cart path honors its explicit setting or the site's configured address, and both newsletter-confirmation paths use the independent confirmation Reply-To. Existing stored settings require an explicit operator update, not a silent rewrite.
 - General optional email sending: disabled until a physical mailing address is configured and delivery is explicitly enabled. The separately configured dedicated transactional confirmation worker is default-off and has independent sender/reply-to readiness and queue cutoff.
 - Newsletter: explicit consent, one confirmation request per address per day, confirmation link valid for 48 hours. No campaign composer or recurring newsletter sender is included.
 - Email my cart: one saved-cart link and one reminder after 24 hours of inactivity. Checkout opt-in queues only the reminder. Cart changes postpone the reminder; no further follow-up series or discounts are added.
