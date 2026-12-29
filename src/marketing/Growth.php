@@ -53,7 +53,7 @@ final class Growth
         catch (\Throwable $e) {$this->db->exec('ROLLBACK');throw $e;}
     }
     public function settings(): array {
-        $s=['confirmation_enabled'=>'0','confirmation_from'=>'noreply@flipandstrip.com','confirmation_reply_to'=>$this->site['reply_to_email']??'noreply@flipandstrip.com','mail_enabled'=>'0','postal_address'=>'','from_email'=>'noreply@flipandstrip.com','reply_to'=>$this->site['reply_to_email']??'noreply@flipandstrip.com'];
+        $s=['confirmation_enabled'=>'0','confirmation_from'=>'noreply@flipandstrip.com','confirmation_reply_to'=>'support@flipandstrip.com','mail_enabled'=>'0','postal_address'=>'','from_email'=>'noreply@flipandstrip.com','reply_to'=>$this->site['reply_to_email']??'support@flipandstrip.com'];
         foreach($this->run('SELECT * FROM growth_settings')->fetchAll() as $r) if(array_key_exists($r['name'],$s)) $s[$r['name']]=$r['value'];
         return $s;
     }
@@ -288,9 +288,10 @@ final class Growth
     public function message(array $m): array {
         $s=$this->settings();$p=json_decode($m['payload'],true);
         if($m['kind']==='confirmation') {
-            // The older general worker can also claim a confirmation. Same
-            // transactional text, with its original independently configured routing.
-            return ['to'=>$m['email']]+$this->confirmationContent($p)+['from'=>$s['from_email'],'reply_to'=>$s['reply_to']];
+            // The older general worker can also claim a confirmation.
+            // Keep its configured From mailbox, but the newsletter-specific
+            // Reply-To belongs to confirmation settings, not cart mail.
+            return ['to'=>$m['email']]+$this->confirmationContent($p)+['from'=>$s['from_email'],'reply_to'=>$s['confirmation_reply_to']];
         }
         $base=rtrim((string)($this->site['url']??'https://flipandstrip.com'),'/');
         if(!preg_match('~^https://[a-z0-9.-]+(?::[0-9]+)?$~i',$base))throw new \RuntimeException('Configure a valid HTTPS site URL.');
