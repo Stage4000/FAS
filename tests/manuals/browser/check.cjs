@@ -515,8 +515,57 @@ test('public-no-javascript-never-offers-original',async p=>{
   assert.equal((await p.request.get(base+'/manuals/file.php?id=1')).status(),404);
 },{publicRoute:true,javaScriptEnabled:false});
 
-test('12-rights-loss-before-load-and-after-cache',async (p,ctx)=>{
+for(const width of [1440,390]) test(`public-branded-cover-${width}`,async p=>{
   const view=base+'/manuals/view.php?id=1';
+  const requests=[];
+  p.on('request',r=>{const u=new URL(r.url());if(u.pathname==='/manuals/page.php')requests.push(Number(u.searchParams.get('page')));});
+  const coverReady=async()=>{
+    await p.waitForFunction(()=>document.querySelector('[data-status]').textContent==='Library cover · 7 source pages'&&!document.querySelector('[data-stage]').hasAttribute('aria-busy')&&!document.querySelector('[data-cover]').hidden);
+    assert(await p.locator('[data-cover]').isVisible());
+    assert(await p.locator('[data-book]').isHidden());
+    assert.equal(await p.locator('[data-paper]:not([hidden]) canvas').count(),0);
+  };
+  assert.equal((await p.goto(view)).status(),200);await coverReady();
+  assert.deepEqual(requests,[],'cover must not fetch source raster pixels');
+  assert.equal(await p.locator('[data-page]').inputValue(),'1');
+  assert.equal(await p.locator('[data-count]').textContent(),'of 7');
+  assert.equal(await p.locator('[data-cover-nav]').getAttribute('aria-pressed'),'true');
+  assert(await p.locator('[data-prev]').isDisabled());
+  assert(await p.locator('[data-next]').isEnabled());
+  assert(await p.locator('[data-zoom-in]').isDisabled());
+  assert(await p.locator('[data-layout]').isDisabled());
+  assert.equal(await p.locator('.manual-download, [data-pdf-url]').count(),0);
+  assert.match(await p.locator('[data-cover]').textContent(),/F\/S.*THE WORKSHOP LIBRARY.*Example Motors.*Model ZX.*WORKSHOP REFERENCE \/ PDF/s);
+  const geometry=await p.locator('[data-cover]').evaluate(e=>{const box=e.getBoundingClientRect(),stage=e.closest('[data-stage]').getBoundingClientRect();return {left:box.left,right:box.right,width:box.width,height:box.height,stageLeft:stage.left,stageRight:stage.right,overflow:document.documentElement.scrollWidth>innerWidth+2,buttonHeight:e.querySelector('button').getBoundingClientRect().height,background:getComputedStyle(e).backgroundImage};});
+  assert(geometry.left>=geometry.stageLeft&&geometry.right<=geometry.stageRight+1&&!geometry.overflow,'cover fits screen at ordinary document scale');
+  assert(geometry.buttonHeight>=44&&geometry.background.includes('linear-gradient'),'accessible action size and native gradient');
+  if(await p.locator('[data-fullscreen]').isVisible()){
+    await p.locator('[data-fullscreen]').click();
+    await p.waitForFunction(()=>document.fullscreenElement===document.querySelector('[data-manual-reader]'));
+    await coverReady();assert.deepEqual(requests,[]);
+    await p.locator('[data-fullscreen]').click();
+    await p.waitForFunction(()=>!document.fullscreenElement);await coverReady();
+  }
+  await screenshot(p,`branded-cover-${width}`);
+  await p.locator('[data-cover-open]').focus();await p.keyboard.press('Enter');await ready(p,[1]);
+  assert.equal(new URL(p.url()).hash,'#page=1');
+  assert(requests.length>0&&requests.every(n=>n===1),'cover opens exact source page 1 only');
+  assert(await p.locator('[data-stage]').evaluate(e=>e===document.activeElement),'focus returns to page stage when cover action is hidden');
+  assert(await p.locator('[data-cover]').isHidden());
+  assert((await pixels(p)).every(c=>c.colors>2),'real first approved raster remains unchanged');
+  await p.keyboard.press('ArrowLeft');await coverReady();assert.equal(new URL(p.url()).hash,'#cover');
+  await p.keyboard.press('ArrowRight');await ready(p,[1]);
+  await jump(p,4);await ready(p,width>600?[4,5]:[4]);assert.equal(new URL(p.url()).hash,'#page=4');
+  await p.locator('[data-cover-nav]').click();await coverReady();
+  assert.deepEqual(await labels(p).allTextContents(),[]);
+  assert.equal(new URL(p.url()).hash,'#cover');
+  await p.goto(view+'#page=3');await ready(p,width>600?[2,3]:[3]);assert.equal((await p.reload()).status(),200);await ready(p,width>600?[2,3]:[3]);assert.equal(new URL(p.url()).hash,'#page=3');
+  await p.goto(view+'#cover');assert.equal((await p.reload()).status(),200);await coverReady();
+  summary.measurements.push({label:'branded-cover-geometry',width,...geometry});
+},{viewport:{width,height:1000},reducedMotion:'reduce',publicRoute:true});
+
+test('12-rights-loss-before-load-and-after-cache',async (p,ctx)=>{
+  const view=base+'/manuals/view.php?id=1#page=1';
   const second=base+'/manuals/page.php?id=1&page=2&size=1800';
   const response=await p.goto(view);assert.equal(response.status(),200);
   await ready(p,[1]);
@@ -538,7 +587,7 @@ test('12-rights-loss-before-load-and-after-cache',async (p,ctx)=>{
     assert.equal((await p.request.get(base+'/manuals/file.php?id=1')).status(),404);
     assert.equal((await p.reload()).status(),404);assert.equal(await p.locator('[data-manual-reader]').count(),0);
     control('restore-rights');
-    assert.equal((await p.goto(view)).status(),200);await ready(p,[1]);await p.locator('[data-next]').click();await ready(p,[2,3]);
+    assert.equal((await p.reload()).status(),200);await ready(p,[1]);await p.locator('[data-next]').click();await ready(p,[2,3]);
   } finally {release();control('restore-rights');}
 },{publicRoute:true,expectedHttp:[{path:'/manuals/file.php',status:404},{path:'/manuals/view.php',status:404},{path:'/manuals/page.php',status:404}]});
 

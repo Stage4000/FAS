@@ -1,4 +1,4 @@
-import('./manual-reader.mjs?v=20261129-reviewed-text1').catch(() => {
+import('./manual-reader.mjs?v=20261228-branded-cover1').catch(() => {
   const reader = document.querySelector('[data-manual-reader]');
   const status = reader?.querySelector('[data-status]');
   if (!status) return;

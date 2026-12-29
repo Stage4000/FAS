@@ -145,6 +145,14 @@ export function nextPage(page, count, spread, direction) {
   const start = spreadStart(page, spread);
   return Math.max(1, Math.min(count, start + (spread ? (direction > 0 && start === 1 ? 1 : 2) : 1) * direction));
 }
+export function readerPosition(hash, count, brandedCover) {
+  return brandedCover && (hash === '' || hash === '#cover') ? 0 : queryPage(hash, count);
+}
+export function readerTurn(page, count, spread, direction, brandedCover) {
+  if (brandedCover && page === 0) return direction > 0 ? 1 : 0;
+  if (brandedCover && page === 1 && direction < 0) return 0;
+  return nextPage(page, count, spread, direction);
+}
 export function queryPage(hash, count) {
   const value = new URLSearchParams(hash.replace(/^#/, '')).get('page');
   return value && /^\d+$/.test(value) ? Math.max(1, Math.min(count, Number(value))) : 1;
@@ -209,6 +217,10 @@ async function initialize(root) {
   const publicView = root.dataset.viewManualId !== undefined;
   const originalFallback = privateText => publicView ? '' : privateText;
   const status = $('[data-status]'), stage = $('[data-stage]'), book = $('[data-book]');
+  const brandedCover = publicView && root.dataset.brandedCover === 'true';
+  const cover = brandedCover ? $('[data-cover]') : null;
+  const coverNav = brandedCover ? $('[data-cover-nav]') : null;
+  const coverOpen = brandedCover ? $('[data-cover-open]') : null;
   const papers = [...root.querySelectorAll('[data-paper]')];
   const controls = ['[data-prev]', '[data-next]', '[data-page]', '[data-go]', '[data-layout]', '[data-zoom-in]', '[data-zoom-out]', '[data-fit]', '[data-search-submit]'];
   let rangeController = null, loadingTask = null, loadError = null, disposed = false, loadPending = true;
@@ -290,6 +302,11 @@ async function initialize(root) {
   let textEpoch = 0;
   const textPlaceholder = selected => {
     const message = document.createElement('p');
+    if (brandedCover && page === 0 && !selected.length) {
+      message.textContent = 'This is the library cover, not a source document page. Open the manual to read its reviewed page text.';
+      textContainer.replaceChildren(message);
+      return;
+    }
     message.textContent = textIsOpen()
       ? `Loading text for page${selected.length > 1 ? 's' : ''} ${selected.join('–')}…`
       : publicView ? 'Open Read text to read the current page. Document search remains available.' : 'Open Read text to extract text from the current page. Document search remains available.';
@@ -365,19 +382,23 @@ async function initialize(root) {
   };
   outlinePanel?.addEventListener('toggle', () => { if (!outlinePanel.open) cancelOutlineSelection(); else loadOutline(); });
   const setControls = () => {
+    const onCover = brandedCover && page === 0;
     const first = spreadStart(page, spread());
-    $('[data-prev]').disabled = first === 1;
-    $('[data-next]').disabled = visiblePages.at(-1) >= pdf.numPages;
+    $('[data-prev]').disabled = onCover || (!brandedCover && first === 1);
+    $('[data-next]').disabled = !onCover && visiblePages.at(-1) >= pdf.numPages;
+    if (coverNav) { coverNav.disabled = false; coverNav.setAttribute('aria-pressed', String(onCover)); }
+    if (coverOpen) coverOpen.disabled = !onCover;
     // A completed older render must not replace a newer, not-yet-submitted edit.
-    if (!pageInputEdited) $('[data-page]').value = page;
+    if (!pageInputEdited) $('[data-page]').value = onCover ? 1 : page;
     $('[data-page]').max = pdf.numPages;
     $('[data-count]').textContent = `of ${pdf.numPages}`;
     $('[data-layout]').textContent = spread() ? 'Single page' : 'Two-page view';
-    $('[data-layout]').disabled = !wide();
-    $('[data-layout]').title = wide() ? 'Change the page layout' : 'Two-page view is available on wider screens';
-    $('[data-zoom]').textContent = `${Math.round(zoom * 100)}%`;
-    $('[data-zoom-out]').disabled = zoom <= .75;
-    $('[data-zoom-in]').disabled = zoom >= 2.5;
+    $('[data-layout]').disabled = onCover || !wide();
+    $('[data-layout]').title = onCover ? 'Open the manual to change page layout' : wide() ? 'Change the page layout' : 'Two-page view is available on wider screens';
+    $('[data-zoom]').textContent = onCover ? 'Fit' : `${Math.round(zoom * 100)}%`;
+    $('[data-zoom-out]').disabled = onCover || zoom <= .75;
+    $('[data-zoom-in]').disabled = onCover || zoom >= 2.5;
+    $('[data-fit]').disabled = onCover;
   };
   // Resizing to zero releases pixels without waiting for detached DOM garbage collection.
   const releaseCanvas = canvas => { canvas.width = 0; canvas.height = 0; };
@@ -520,8 +541,27 @@ async function initialize(root) {
     try { owner.paint(0); } catch (error) { owner.close(); throw error; }
     return owner;
   }
+  // The library cover is a UI-only leaf. Never pass page zero to the approved
+  // source adapter, change the count, or relabel any source page.
+  function showCover(updateHash) {
+    cancelOutlineSelection();
+    renderEpoch++; textEpoch++; pendingDraw = null;
+    clearTimeout(resizeTimer); lastWidth = stage.clientWidth;
+    renders.forEach(task => { try { task.cancel(); } catch (_) {} }); renders = [];
+    stopAnimations();
+    const focused = document.activeElement;
+    papers.forEach(paper => { paper.hidden = true; releaseCanvas(paper.querySelector('canvas')); paper.querySelector('[data-page-label]').textContent = ''; });
+    page = 0; visiblePages = []; pageResources.setVisible([]);
+    book.hidden = true; cover.hidden = false; root.dataset.readingCover = 'true'; stage.scrollLeft = 0;
+    stage.removeAttribute('aria-busy');
+    textPlaceholder([]); setControls();
+    if (updateHash) history.replaceState(null, '', '#cover');
+    say(`Library cover · ${pdf.numPages} source page${pdf.numPages === 1 ? '' : 's'}`);
+    if (focused === $('[data-prev]') || focused === $('[data-layout]') || focused === $('[data-zoom-in]') || focused === $('[data-zoom-out]') || focused === $('[data-fit]')) stage.focus({preventScroll:true});
+  }
   async function draw(requested, turn = false, updateHash = true) {
     if (!pdf || disposed) return;
+    if (brandedCover && requested === 0) { showCover(updateHash); return; }
     cancelOutlineSelection();
     const ownedCanvases = new Set(), retiredCanvases = new Set();
     let curl = null;
@@ -575,6 +615,11 @@ async function initialize(root) {
         if (staged[i]) { previous.replaceWith(staged[i]); ownedCanvases.delete(staged[i]); paper.querySelector('[data-page-label]').textContent = selected[i]; }
         if (curl) retiredCanvases.add(previous); else releaseCanvas(previous);
       });
+      if (cover) {
+        const focusWasOnCover = cover.contains(document.activeElement);
+        cover.hidden = true; book.hidden = false; root.dataset.readingCover = 'false';
+        if (focusWasOnCover) stage.focus({preventScroll:true});
+      }
       page = targetPage;
       visiblePages = selected;
       pageResources.setVisible(docs);
@@ -587,7 +632,7 @@ async function initialize(root) {
       say(`Page${selected.length > 1 ? 's' : ''} ${selected.join('–')} of ${pdf.numPages}`);
       stage.removeAttribute('aria-busy');
       if (pendingDraw?.token === token) pendingDraw = null;
-      if (turn && oldPage !== page) {
+      if (turn && oldPage > 0 && oldPage !== page) {
         const leaf = page > oldPage ? papers[0] : papers[selected.length - 1];
         await animate(leaf, [{'--manual-turn-progress':'.5'},{'--manual-turn-progress':'1'}], {duration:210,easing:'ease-out',fill:'none'}, curl ? p => curl.paint(.5 + p / 2) : null);
       }
@@ -598,7 +643,7 @@ async function initialize(root) {
     } catch (error) {
       if (token !== renderEpoch || error?.name === 'RenderingCancelledException') return;
       setControls();
-      say(`Page ${targetPage} could not be rendered.${visiblePages.length ? ` Still showing ${visiblePages.join('–')}.` : ''} Try another page${originalFallback(', or download the original PDF')}.`);
+      say(`Page ${targetPage} could not be rendered.${visiblePages.length ? ` Still showing ${visiblePages.join('–')}.` : brandedCover && page === 0 ? ' Still showing the library cover.' : ''} Try another page${originalFallback(', or download the original PDF')}.`);
       stage.removeAttribute('aria-busy');
     } finally {
       // A failed/cancelled owner must not be retried by a later resize. An old
@@ -611,9 +656,16 @@ async function initialize(root) {
       ownedPages.forEach(proxy => pageResources.release(proxy));
     }
   }
-  const redrawGeometry = () => draw(pendingDraw?.targetPage ?? page, false, pendingDraw?.updateHash ?? true);
+  const redrawGeometry = () => {
+    // The virtual cover is responsive CSS, not a source raster. Do not queue a
+    // redundant source render when leaving fullscreen from the cover.
+    if (brandedCover && page === 0 && !pendingDraw) return;
+    return draw(pendingDraw?.targetPage ?? page, false, pendingDraw?.updateHash ?? true);
+  };
   const navigate = (requested, turn = true, updateHash = true) => { pageInputEdited = false; return draw(requested, turn, updateHash); };
-  const turn = direction => navigate(nextPage(page, pdf.numPages, spread(), direction));
+  const turn = direction => navigate(readerTurn(page, pdf.numPages, spread(), direction, brandedCover));
+  coverNav?.addEventListener('click', () => { if (pdf && (page !== 0 || pendingDraw)) navigate(0, false); });
+  coverOpen?.addEventListener('click', () => { if (pdf && page === 0) navigate(1, false); });
   $('[data-prev]').addEventListener('click', () => { if(pdf)turn(-1); });
   $('[data-next]').addEventListener('click', () => { if(pdf)turn(1); });
   $('[data-page-form]').addEventListener('submit', event => { event.preventDefault(); const n=Number($('[data-page]').value); if(pdf && Number.isSafeInteger(n) && n>=1 && n<=pdf.numPages) { pageInputEdited=false;draw(n,true); } });
@@ -630,12 +682,12 @@ async function initialize(root) {
   stage.addEventListener('pointerdown', event => {
     // A second pointer cancels the gesture; only the initiating primary touch
     // may complete a page swipe. Never reinterpret a pinch as a page turn.
-    touch=pdf&&event.pointerType==='touch'&&event.isPrimary&&zoom===1
+    touch=pdf&&event.pointerType==='touch'&&event.isPrimary&&(page===0||zoom===1)
       ? {id:event.pointerId,x:event.clientX,y:event.clientY} : null;
   });
   stage.addEventListener('pointerup', event => {
     const start=touch;touch=null;
-    if(!start||!pdf||zoom!==1||event.pointerType!=='touch'||!event.isPrimary||event.pointerId!==start.id)return;
+    if(!start||!pdf||(page!==0&&zoom!==1)||event.pointerType!=='touch'||!event.isPrimary||event.pointerId!==start.id)return;
     const dx=event.clientX-start.x,dy=event.clientY-start.y;
     if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5)turn(dx>0?-1:1);
   });
@@ -643,10 +695,10 @@ async function initialize(root) {
   stage.addEventListener('pointercancel',()=>{touch=null;});
   stage.addEventListener('lostpointercapture',()=>{touch=null;});
   window.addEventListener('blur',()=>{touch=null;});
-  window.addEventListener('hashchange',()=>{if(pdf)navigate(queryPage(location.hash,pdf.numPages),false,false);});
-  const observer=new ResizeObserver(()=>{const width=stage.clientWidth;if(Math.abs(width-lastWidth)<2)return;lastWidth=width;clearTimeout(resizeTimer);resizeTimer=setTimeout(redrawGeometry,120);});observer.observe(stage);
+  window.addEventListener('hashchange',()=>{if(pdf)navigate(readerPosition(location.hash,pdf.numPages,brandedCover),false,false);});
+  const observer=new ResizeObserver(()=>{const width=stage.clientWidth;if(Math.abs(width-lastWidth)<2)return;lastWidth=width;clearTimeout(resizeTimer);if(brandedCover&&page===0&&!pendingDraw)return;resizeTimer=setTimeout(redrawGeometry,120);});observer.observe(stage);
   const full=$('[data-fullscreen]');
-  if(document.fullscreenEnabled&&root.requestFullscreen){full.hidden=false;full.addEventListener('click',async()=>{try{if(document.fullscreenElement===root)await document.exitFullscreen();else await root.requestFullscreen();}catch(_){say('Full screen is unavailable in this browser.');}});document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement===root?'Exit full screen':'Full screen';redrawGeometry();});}
+  if(document.fullscreenEnabled&&root.requestFullscreen){full.hidden=false;full.addEventListener('click',async()=>{try{if(document.fullscreenElement===root)await document.exitFullscreen();else await root.requestFullscreen();}catch(_){say('Full screen is unavailable in this browser.');}});document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement===root?'Exit full screen':'Full screen';if(brandedCover&&page===0&&!pendingDraw){clearTimeout(resizeTimer);lastWidth=stage.clientWidth;}redrawGeometry();});}
   const searchCancel = $('[data-search-cancel]'), searchStatus = $('[data-search-status]');
   let publicSearchController = null;
   const finishSearch = () => {
@@ -819,6 +871,6 @@ async function initialize(root) {
     if(pdf.numPages>5000){await loadingTask.destroy();pdf=null;throw new Error('This PDF exceeds the 5,000-page reader limit.');}
     loadOutline();
     controls.forEach(selector=>{$(selector).disabled=false;});
-    await draw(queryPage(location.hash,pdf.numPages),false,false);
+    await draw(readerPosition(location.hash,pdf.numPages,brandedCover),false,false);
   }catch(error){if(disposed)return;rangeController?.abort();destroyLoadingTask();finishLoading();say(loadError || (publicView ? 'The book reader could not open this manual. Please try again later.' : 'The book reader could not open this PDF. Download the original to continue, or try again later.'));}
 }

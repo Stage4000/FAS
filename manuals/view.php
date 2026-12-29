@@ -11,5 +11,5 @@ try {
 }catch(Throwable $e){http_response_code(404);exit('Manual not found.');}
 $manualMetadata=$manual['metadata'];$manualViewId=(int)$manual['id'];$manualBackUrl='/manuals/';$manualPreview=false;
 $pageTitle=$manualMetadata['title'];$pageDescription=$manualMetadata['description'];$canonicalUrl='/manuals/view.php?id='.$manual['id'];
-$extraHeadMeta='<link rel="stylesheet" href="/public/css/manuals.css?v=20261125b">';
+$extraHeadMeta='<link rel="stylesheet" href="/public/css/manuals.css?v=20261228-branded-cover1">';
 include __DIR__.'/../includes/header.php';include __DIR__.'/../includes/manual-reader.php';include __DIR__.'/../includes/footer.php';

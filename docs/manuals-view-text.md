@@ -10,6 +10,23 @@ Before activation, complete the intended inventory, approve each actual
 book's content, and verify hosted withdrawal/cache behavior. Local fixtures cannot
 establish production CDN behavior or real-manual OCR accuracy.
 
+## Branded reader cover and searchable pages
+
+The public reader initially opens a virtual Workshop Library cover built from
+the published catalog metadata, then opens actual source page 1. It is not an
+inserted PDF page or a new raster artifact. Source numbering, count, deep links
+(`#page=N`), text, outlines and search results continue to use the original
+source page numbers. `#cover` explicitly returns to the cover. No source image
+or text is fetched merely to display the cover; approved images are requested
+only when a source page is opened. The private administrator original preview
+has no virtual leaf.
+
+Search is available only for independently reviewed source-page text; a partial
+sidecar does not imply full-book indexing. When reviewed text is absent the
+reader explains that page images are available but reviewed text has not been
+prepared. Do not advertise a visual scan as searchable until its visible,
+source-bound OCR has actually been reviewed and installed.
+
 ## Private artifact contract
 
 Prepare off-host using Python 3.10+ with the pinned packages in
