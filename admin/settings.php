@@ -89,7 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'url' => $_POST['site_url'] ?? 'https://flipandstrip.com',
             'email' => $_POST['site_email'] ?? 'info@flipandstrip.com',
             'from_email' => $_POST['site_from_email'] ?? ($config['site']['from_email'] ?? 'no-reply@flipandstrip.com'),
-            'reply_to_email' => $_POST['site_reply_to_email'] ?? ($config['site']['reply_to_email'] ?? 'info@flipandstrip.com'),
+            'reply_to_email' => $_POST['site_reply_to_email'] ?? ($config['site']['reply_to_email'] ?? 'support@flipandstrip.com'),
             'phone' => $_POST['site_phone'] ?? '',
             'timezone' => $_POST['site_timezone'] ?? 'America/Chicago',
         ],
@@ -380,7 +380,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 </div>
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label">Customer Reply-To Email</label>
-                                    <input type="email" class="form-control" name="site_reply_to_email" value="<?php echo htmlspecialchars($config['site']['reply_to_email'] ?? 'info@flipandstrip.com'); ?>">
+                                    <input type="email" class="form-control" name="site_reply_to_email" value="<?php echo htmlspecialchars($config['site']['reply_to_email'] ?? 'support@flipandstrip.com'); ?>">
                                 </div>
                                 <div class="col-md-6 mb-3">
                                     <label class="form-label">Phone</label>

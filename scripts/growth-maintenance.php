@@ -10,7 +10,13 @@ try {
         if(!in_array('--deliver',$argv,true))throw new RuntimeException('Sending requires --deliver and enabled email settings. Use check or prepare for a dry run.');
         $growth->reconcile();
         $result=$growth->sendBatch(static function(array $mail): bool {
-            $headers=['From: Flip and Strip <'.$mail['from'].'>','Reply-To: '.$mail['reply_to'],
+            foreach(['to','from','reply_to'] as $field){
+                $address=$mail[$field]??null;
+                if(!is_string($address)||strlen($address)>254||preg_match('/[\x00-\x1f\x7f]/',$address)||!filter_var($address,FILTER_VALIDATE_EMAIL)){
+                    throw new RuntimeException('Invalid generated mail address.');
+                }
+            }
+            $headers=['From: "Flip & Strip Cycles" <'.$mail['from'].'>','Reply-To: '.$mail['reply_to'],
                 'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','Content-Transfer-Encoding: 8bit'];
             return mail($mail['to'],$mail['subject'],$mail['body'],implode("\r\n",$headers));
         });

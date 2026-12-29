@@ -16,6 +16,9 @@ function enableGrowth(Growth $g):void {$g->saveSettings(['from_email'=>'noreply@
 function queuedPayload(Growth $g,string $kind):array {return json_decode($g->run('SELECT payload FROM growth_messages WHERE kind=? ORDER BY id DESC LIMIT 1',[$kind])->fetchColumn(),true);}
 [$g,$db,$clock]=growthFixture();
 growthCheck(!$g->ready(),'Email sends disabled by default');
+growthCheck($g->settings()['confirmation_reply_to']==='support@flipandstrip.com' && $g->settings()['reply_to']==='reply@example.invalid','Newsletter Reply-To default distinct from existing cart routing');
+$noRoute=new Growth(new PDO('sqlite::memory:'),$db,['url'=>'https://fixture.invalid']);
+growthCheck($noRoute->settings()['confirmation_reply_to']==='support@flipandstrip.com' && $noRoute->settings()['reply_to']==='support@flipandstrip.com','Both generated defaults use support when no explicit route exists');
 $g->signup('Person@example.invalid');
 $p=queuedPayload($g,'confirmation');
 growthCheck($g->summary()['pending']===1 && $g->summary()['subscribers']===0,'Unconfirmed signups never count as subscribers');
@@ -143,8 +146,15 @@ growthCheck($g->confirm($payload['confirm']) && !$g->confirm($payload['confirm']
 [$g,$db,$clock]=growthFixture('https://flipandstrip.com');enableGrowth($g);
 $g->signup('general-fixture@example.invalid');$payload=queuedPayload($g,'confirmation');$sent=[];
 growthCheck($g->sendBatch($send)['sent']===1 && count($sent)===1,'Existing alternate worker uses confirmation content, not a marketing message');
-checkConfirmationCopy($sent[0],$payload,'general-fixture@example.invalid','noreply@example.invalid','reply@example.invalid');
+checkConfirmationCopy($sent[0],$payload,'general-fixture@example.invalid','noreply@example.invalid','support@flipandstrip.com');
 growthCheck($g->summary()['pending']===1 && $g->summary()['subscribers']===0,'Alternate worker remains confirmation-only for this message kind');
+$g->saveConfirmationSettings(['confirmation_from'=>'confirmation@example.invalid','confirmation_reply_to'=>'existing-confirmation-route@example.invalid','confirmation_enabled'=>'0']);
+$g->signup('explicit-general-fixture@example.invalid');$verificationPayload=queuedPayload($g,'confirmation');$sent=[];
+growthCheck($g->sendBatch($send)['sent']===1 && count($sent)===1,'General worker retains explicit dedicated Reply-To independently of scheduling flag');
+checkConfirmationCopy($sent[0],$verificationPayload,'explicit-general-fixture@example.invalid','noreply@example.invalid','existing-confirmation-route@example.invalid');
+$g->saveCart(str_repeat('p',64),'cart-route-fixture@example.invalid',[['id'=>1,'quantity'=>1]],true);$sent=[];
+growthCheck($g->sendBatch($send)['sent']===1 && $sent[0]['reply_to']==='reply@example.invalid' && $sent[0]['from']==='noreply@example.invalid',
+    'Existing independently configured cart reply and sender remain unchanged');
 [$g,$db,$clock]=growthFixture('https://flipandstrip.com');
 $g->saveConfirmationSettings(['confirmation_from'=>'confirmation@example.invalid','confirmation_reply_to'=>'confirm-reply@example.invalid','confirmation_enabled'=>'1']);
 $g->signup('expired-fixture@example.invalid');$clock->now+=172800;$sent=[];

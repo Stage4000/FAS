@@ -36,6 +36,14 @@ jobs:
           fetch-depth: 0
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /admin/settings.php
+            /docs/shipping-notifications.md
+            /scripts/confirmation-scheduler.php
+            /scripts/growth-maintenance.php
+            /scripts/shipping-maintenance.php
+            /src/config/config.example.php
+            /src/config/shipping.example.php
+            /tests/generated-mail-branding-test.py
             /scripts/manuals-reviewed-text.php
             /docs/manuals-view-text.md
             /src/utils/EbaySyncHealth.php

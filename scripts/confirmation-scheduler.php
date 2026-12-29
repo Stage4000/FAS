@@ -37,8 +37,14 @@ try {
     }
 
     $result = $growth->sendConfirmationBatch(static function (array $mail): bool {
+        foreach (['to', 'from', 'reply_to'] as $field) {
+            $address = $mail[$field] ?? null;
+            if (!is_string($address) || strlen($address) > 254 || preg_match('/[\x00-\x1f\x7f]/', $address) || !filter_var($address, FILTER_VALIDATE_EMAIL)) {
+                throw new RuntimeException('Invalid confirmation mail address.');
+            }
+        }
         $headers = [
-            'From: Flip and Strip <' . $mail['from'] . '>',
+            'From: "Flip & Strip Cycles" <' . $mail['from'] . '>',
             'Reply-To: ' . $mail['reply_to'],
             'MIME-Version: 1.0',
             'Content-Type: text/plain; charset=UTF-8',

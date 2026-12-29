@@ -16,7 +16,7 @@ return [
         'delivery_verified' => false,
         'not_before' => 0, // Unix activation time; older labels are never mailed automatically.
         'from_email' => getenv('FAS_SHIPPING_FROM_EMAIL') ?: '',
-        'reply_to' => getenv('FAS_SHIPPING_REPLY_TO') ?: '',
+        'reply_to' => getenv('FAS_SHIPPING_REPLY_TO') ?: 'support@flipandstrip.com',
     ],
     // Label purchasing stays off until sandbox acceptance and admin workflow verification.
     'shipper_name' => getenv('FAS_SHIPPER_NAME') ?: '',
