@@ -8,11 +8,11 @@ import base64,hashlib,json,os,shutil,subprocess,tempfile
 ROOT=Path(os.environ.get('FAS_AUDIT_SOURCE',Path(__file__).resolve().parents[1])).resolve()
 PHP=os.environ.get('PHP_BIN','php')
 BASELINE=os.environ.get('CONTACT_EXPECT_BASELINE')=='1'
-FILES=['api/contact-form.php','includes/security.php','src/security/SecurityStore.php','src/security/ClientIp.php']
+FILES=['api/contact-form.php','includes/security.php','includes/contact-turnstile.php','includes/contact-spam-signals.php','src/security/SecurityStore.php','src/security/ClientIp.php']
 RUNNER=r'''<?php
 $case=json_decode(base64_decode($argv[1]),true,512,JSON_THROW_ON_ERROR);
 $GLOBALS['fixture_case']=$case;$GLOBALS['fixture_mail']=[];$GLOBALS['fixture_verify']=[];
-foreach(['CURLOPT_POST','CURLOPT_POSTFIELDS','CURLOPT_RETURNTRANSFER','CURLOPT_TIMEOUT','CURLOPT_SSL_VERIFYPEER','CURLOPT_SSL_VERIFYHOST','CURLINFO_HTTP_CODE'] as $i=>$name)if(!defined($name))define($name,$i+1);
+foreach(['CURLOPT_POST','CURLOPT_POSTFIELDS','CURLOPT_RETURNTRANSFER','CURLOPT_TIMEOUT','CURLOPT_SSL_VERIFYPEER','CURLOPT_SSL_VERIFYHOST','CURLOPT_FOLLOWLOCATION','CURLOPT_CONNECTTIMEOUT','CURLINFO_HTTP_CODE'] as $i=>$name)if(!defined($name))define($name,$i+1);
 function mail($to,$subject,$body,$headers,$params){
  $GLOBALS['fixture_mail'][]=compact('to','subject','body','headers','params');
  if(($GLOBALS['fixture_case']['mail']??'true')==='throw')throw new RuntimeException('Synthetic transport exception');
@@ -20,7 +20,8 @@ function mail($to,$subject,$body,$headers,$params){
 }
 function curl_init($url){$GLOBALS['fixture_verify'][]=['url'=>$url,'options'=>[]];return count($GLOBALS['fixture_verify'])-1;}
 function curl_setopt($ch,$key,$value){$GLOBALS['fixture_verify'][$ch]['options'][$key]=$value;return true;}
-function curl_exec($ch){return json_encode(['success'=>($GLOBALS['fixture_case']['verify_success']??true)]);}
+function curl_setopt_array($ch,$opts){foreach($opts as $k=>$v)curl_setopt($ch,$k,$v);return true;}
+function curl_exec($ch){return json_encode(['success'=>($GLOBALS['fixture_case']['verify_success']??true),'action'=>'contact','hostname'=>'flipandstrip.com']);}
 function curl_getinfo($ch,$key){return $GLOBALS['fixture_case']['verify_http']??200;}
 function curl_close($ch){}
 $_SERVER=['REQUEST_METHOD'=>$case['method']??'POST','REMOTE_ADDR'=>'127.0.0.1','HTTP_HOST'=>'fixture.invalid','DOCUMENT_ROOT'=>__DIR__.'/site','REQUEST_URI'=>'/api/contact-form.php'];
@@ -40,7 +41,7 @@ for enabled in [False,True]:
   cases.append((f'mail {mail}, verification {enabled}',dict(mail=mail,enabled=enabled),503 if mail!='true' else 200,mail=='true',1,int(enabled)))
 for field in ['name','email','subject','message']:
  for value in ['',[],{}]:cases.append((f'invalid {field} {type(value).__name__}',{'post':dict(POST,**{field:value})},400,False,0,0))
-cases += [('invalid email',{'post':dict(POST,email='not-an-email')},400,False,0,0),('missing token',{'enabled':True,'post':{k:v for k,v in POST.items() if k!='cf-turnstile-response'}},400,False,0,0),('verification rejected',{'enabled':True,'verify_success':False},400,False,0,1),('verification unavailable',{'enabled':True,'verify_http':503},500,False,0,1),('GET rejected',{'method':'GET'},405,False,0,0),('oversized body',{'content_length':65537},413,False,0,0),('security block',{'blocked':True},429,False,0,0)]
+cases += [('invalid email',{'post':dict(POST,email='not-an-email')},400,False,0,0),('missing token',{'enabled':True,'post':{k:v for k,v in POST.items() if k!='cf-turnstile-response'}},400,False,0,0),('verification rejected',{'enabled':True,'verify_success':False},403,False,0,1),('verification unavailable',{'enabled':True,'verify_http':503},503,False,0,1),('GET rejected',{'method':'GET'},405,False,0,0),('oversized body',{'content_length':65537},413,False,0,0),('security block',{'blocked':True},429,False,0,0)]
 checks=[]
 with tempfile.TemporaryDirectory(prefix='fas-contact-delivery-') as td:
  base=Path(td);site=base/'site'
@@ -51,10 +52,10 @@ with tempfile.TemporaryDirectory(prefix='fas-contact-delivery-') as td:
  (base/'runner.php').write_text(RUNNER)
  for i,(name,case,status,success,mail_count,verify_count) in enumerate(cases):
   case=dict(case,post=case.get('post',POST))
-  config={'site':{'email':'admin@example.invalid','url':'https://fixture.invalid','name':'Synthetic Fixture','from_email':'noreply@fixture.invalid'},'turnstile':{'enabled':case.get('enabled',False),'secret_key':'synthetic-test-only'}}
+  config={'site':{'email':'admin@example.invalid','url':'https://fixture.invalid','name':'Synthetic Fixture','from_email':'noreply@fixture.invalid'},'turnstile':{'enabled':case.get('enabled',False),'site_key':'synthetic-site','secret_key':'synthetic-test-only'}}
   (site/'src/config/config.php').write_text('<?php return json_decode('+repr(json.dumps(config))+',true);')
   env={'PATH':os.environ.get('PATH',''),'FAS_SECURITY_DB_PATH':str(base/'private'/str(i)/'security.sqlite')}
-  disabled='mail,curl_init,curl_setopt,curl_exec,curl_getinfo,curl_close,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,socket_connect,exec,passthru,shell_exec,system,proc_open,popen'
+  disabled='mail,curl_init,curl_setopt,curl_setopt_array,curl_exec,curl_getinfo,curl_close,curl_multi_exec,fsockopen,pfsockopen,stream_socket_client,socket_connect,exec,passthru,shell_exec,system,proc_open,popen'
   args=[PHP,'-d','disable_functions='+disabled,'-d','allow_url_fopen=0','-d','display_errors=0',str(base/'runner.php'),base64.b64encode(json.dumps(case).encode()).decode()]
   out=subprocess.run(args,env=env,text=True,capture_output=True,timeout=15)
   row=json.loads(out.stdout);fatal=case.get('mail')=='throw' and BASELINE
