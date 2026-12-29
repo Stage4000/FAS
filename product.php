@@ -159,7 +159,7 @@ $ogType = 'product';
 
 // Include header with the meta tags
 $productName = Seo::cleanText($product['name'] ?? 'Product');
-$storefrontDescription = $product['storefront_description'] ?? Seo::cleanSourceShippingInstructions($product['description'] ?? '');
+$storefrontDescription = $product['storefront_description'] ?? Seo::cleanSourceShippingInstructions($product['description'] ?? '', ($product['source'] ?? '') === 'ebay');
 $productDescription = Seo::cleanText($storefrontDescription !== '' ? $storefrontDescription : $productName);
 $productCategoryPath = $productModel->getEbayStoreCategoryPath($product);
 

@@ -330,7 +330,12 @@ def main():
             patterns=[x.strip() for x in lines[start:end]]
             (repo.root/'.git/info/exclude').write_text('\n'.join(patterns)+'\n')
             required=set(g.COMPATIBILITY)|{'includes/footer.php'}
-            if workflow == 'manual-reader-browser': required.update(g.SHOWCASE_ADDITIONS)
+            if workflow == 'manual-reader-browser':
+                required.update(g.SHOWCASE_ADDITIONS)
+                # The actual reader job runs source_guard.verify_sources, which
+                # materializes and hashes every source_blobs path. Protect that
+                # complete authoritative contract, not just a policy subset.
+                required.update(json.loads((ROOT/g.MANIFEST).read_text())['source_blobs'])
             raw=repo.git('check-ignore','--no-index','-z','--stdin',data=b''.join(p.encode()+b'\0' for p in sorted(required)))
             assert set(raw.decode().split('\0')[:-1])==required,workflow+' sparse dependencies missing'
             check('actual sparse patterns include every policy dependency '+workflow,lambda:None)

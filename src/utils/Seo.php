@@ -99,11 +99,11 @@ class Seo
     }
 
     /**
-     * Remove only the two reviewed marketplace calculator/customer-label paragraphs.
+     * Remove only reviewed marketplace calculator/customer-label and attributed template copy.
      * This source-only presentation cleanup is not an item review or a policy decision.
      * Keep unknown, partial and embedded text; never change published overrides or inventory.
      */
-    public static function cleanSourceShippingInstructions($value): string
+    public static function cleanSourceShippingInstructions($value, bool $isMarketplaceImport = false): string
     {
         $source = (string) $value;
         $paragraphs = [
@@ -126,20 +126,30 @@ class Seo
         $literalPattern = static function (string $text): string {
             return str_replace(' ', '[\s\x{00A0}]+', preg_quote($text, '~'));
         };
-        $insideQuote = static function (string $prefix): bool {
+        $insideQuote = static function (string $prefix) use ($isMarketplaceImport): bool {
             // Decode for inspection only; offsets and returned source bytes stay original.
             $prefix = html_entity_decode($prefix, ENT_QUOTES | ENT_HTML5, 'UTF-8');
             $quotePattern = '~&(?:quot|apos);|&#(?:0*34|0*39|x0*22|x0*27);|["“”‘]|(?<![\p{L}\p{N}])[\x{0027}’]|[\x{0027}’](?![\p{L}\p{N}])~iu';
-            if (preg_match_all($quotePattern, $prefix, $quotes) === false) return true;
+            if (preg_match_all($quotePattern, $prefix, $quotes, PREG_OFFSET_CAPTURE) === false) return true;
             $double = false;
             $single = false;
-            foreach ($quotes[0] as $encoded) {
+            foreach ($quotes[0] as [$encoded, $offset]) {
                 $quote = html_entity_decode($encoded, ENT_QUOTES | ENT_HTML5, 'UTF-8');
                 if ($quote === '“') $double = true;
                 elseif ($quote === '”') $double = false;
                 elseif ($quote === '‘') $single = true;
                 elseif ($quote === '’') $single = false;
-                elseif ($quote === '"') $double = !$double;
+                elseif ($quote === '"') {
+                    // A known imported mechanical dimension such as 63" BLACK
+                    // is an inch marker, not an unmatched opening quotation.
+                    // Never ignore a closing quote when a quotation is open.
+                    if ($isMarketplaceImport && !$double
+                        && preg_match('~(?:^|[^\p{L}\p{N}])\d+(?:[./]\d+)?$~u', substr($prefix, 0, $offset))
+                        && preg_match('~^[\s\x{00A0},.;/]|^$~u', substr($prefix, $offset + strlen($encoded)))) {
+                        continue;
+                    }
+                    $double = !$double;
+                }
                 else $single = !$single;
             }
             return $double || $single;
@@ -156,6 +166,42 @@ class Seo
                 : '$';
             $result = preg_replace_callback(
                 '~'.$leading.$literalPattern($paragraph).$trailing.'~u',
+                static function (array $match) use ($cleaned, $insideQuote): string {
+                    return $insideQuote(substr($cleaned, 0, $match[0][1])) ? $match[0][0] : $match[1][0];
+                },
+                $cleaned, -1, $count, PREG_OFFSET_CAPTURE
+            );
+            if ($result === null) return $source;
+            $cleaned = $result;
+        }
+        if (!$isMarketplaceImport) return self::cleanText($cleaned) !== '' ? $cleaned : $source;
+        // Imported HTML can lose separators between block elements. Only allow
+        // that at the reviewed template's element boundaries, never inside its
+        // policy sentences. Attribution must be present: a stand-alone return
+        // statement, even one with the same fee, is not sufficient evidence.
+        $template = implode('[\s\x{00A0}]*', array_map($literalPattern, [
+            'Payment',
+            'Shipping',
+            'Returns',
+            'PayPal is the preferred payment method.',
+            'We ship every day Monday - Friday.',
+            'We hope you will love your purchase, however if you need to return it, we have a 30 day return policy. If the item was ordered by mistake or no fault of ours there is a 20 percent restocking fee.',
+            'Powerful eBay listing templates by 3Dsellers',
+        ]));
+        $international = $literalPattern('>>> INTERNATIONAL CUSTOMERS , If you decide to use eBay International Standard Shipping')
+            .'[\s\x{00A0}]*'
+            .$literalPattern('PLEASE understand eBay international standard delivery is a Delivered Duties Unpaid (DDU) shipping solution—buyers won’t pay duties and tax at checkout on eBay, but may have to pay the carrier for duties and tax on delivery.');
+        foreach ([
+            [$template, 'ATTENTION BUYER / CUSTOMER|>>> INTERNATIONAL CUSTOMERS'],
+            [$international, 'PLEASE READ BEFORE ORDERING'],
+        ] as [$pattern, $next]) {
+            // Require a standalone block at a line/statement boundary and a
+            // reviewed next-heading boundary if the import joins paragraphs.
+            // Quotes, fragments, embedded suffixes and unknown wording survive.
+            $leading = '(?:(?<=\n)|(?<=\r)|(?<=[.!?])(?=[\s\x{00A0}])|^)([\s\x{00A0}]*)';
+            $trailing = '(?=$|[\s\x{00A0}]|'.$next.')';
+            $result = preg_replace_callback(
+                '~'.$leading.$pattern.$trailing.'~u',
                 static function (array $match) use ($cleaned, $insideQuote): string {
                     return $insideQuote(substr($cleaned, 0, $match[0][1])) ? $match[0][0] : $match[1][0];
                 },

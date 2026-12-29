@@ -65,7 +65,24 @@ def restore_pre_showcase_checkout(data):
     return data
 
 
+# Exact eBay source-provenance presentation refinement. Restore only this
+# single reviewed fallback line before historical help/heading identities.
+MARKETPLACE_COPY_BEFORE = '542d833ceeb29d567b2880816f2358723f729bb320ba35a9b5c0335a83407470'
+MARKETPLACE_COPY_AFTER = 'e9ffa32d6cfaf7da91c789190183f512ad8252c507623303137e56bc7d89af89'
+MARKETPLACE_COPY_OLD_LINE = b"$storefrontDescription = $product['storefront_description'] ?? Seo::cleanSourceShippingInstructions($product['description'] ?? '');\n"
+MARKETPLACE_COPY_NEW_LINE = b"$storefrontDescription = $product['storefront_description'] ?? Seo::cleanSourceShippingInstructions($product['description'] ?? '', ($product['source'] ?? '') === 'ebay');\n"
+
+def restore_pre_marketplace_copy(data):
+    if hashlib.sha256(data).hexdigest() != MARKETPLACE_COPY_AFTER or data.count(MARKETPLACE_COPY_NEW_LINE) != 1:
+        raise ValueError('Exact reviewed marketplace-copy successor required')
+    restored = data.replace(MARKETPLACE_COPY_NEW_LINE, MARKETPLACE_COPY_OLD_LINE, 1)
+    if hashlib.sha256(restored).hexdigest() != MARKETPLACE_COPY_BEFORE:
+        raise ValueError('Exact marketplace-copy preimage required')
+    return restored
+
 def restore_pre_shipping_return_help(path,data):
+    if path=='product.php' and hashlib.sha256(data).hexdigest()==MARKETPLACE_COPY_AFTER:
+        data=restore_pre_marketplace_copy(data)
     before,after,marker=SHIPPING_RETURN_HELP_PINS[path]
     if hashlib.sha256(data).hexdigest()!=after or data.count(marker)!=1:
         raise ValueError('Exact reviewed shipping/return help successor required: '+path)
@@ -76,6 +93,8 @@ def restore_pre_shipping_return_help(path,data):
 
 
 def normalize_shipping_return_help(path,data):
+    if path=='product.php' and hashlib.sha256(data).hexdigest()==MARKETPLACE_COPY_AFTER:
+        data=restore_pre_marketplace_copy(data)
     if path=='checkout.php' and hashlib.sha256(data).hexdigest()==SHOWCASE_CHECKOUT_AFTER:
         data=restore_pre_showcase_checkout(data)
     if path in SHIPPING_RETURN_HELP_PINS and hashlib.sha256(data).hexdigest()==SHIPPING_RETURN_HELP_PINS[path][1]:

@@ -2,6 +2,7 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 require_once __DIR__.'/../src/utils/MerchantFeedBuilder.php';
 require_once __DIR__.'/../src/models/Product.php';
+require_once __DIR__.'/../src/utils/ProductContentQuality.php';
 require_once __DIR__.'/../includes/sale-helper.php';
 use FAS\Utils\{Seo, MerchantFeedBuilder};
 
@@ -111,9 +112,69 @@ $longFeed = $builder->buildItem($fixture + ['description'=>$long]);
 shippingCopyCheck(str_contains($longFeed['description'], 'Later included piece: bracket AB-123'), 'Cleanup precedes the 5000-character feed limit and retains later facts');
 shippingCopyCheck(mb_strlen($longFeed['description']) <= 5000, 'Feed output remains within its limit');
 
+// A complete, attributed 3Dsellers block is marketplace copy, not a direct-site
+// return promise. A complete DDU paragraph explicitly names eBay's checkout.
+$template = "Payment\nShipping\nReturns\nPayPal is the preferred payment method.\nWe ship every day Monday - Friday.\nWe hope you will love your purchase, however if you need to return it, we have a 30 day return policy. If the item was ordered by mistake or no fault of ours there is a 20 percent restocking fee.\nPowerful eBay listing templates by 3Dsellers";
+$ddu = '>>> INTERNATIONAL CUSTOMERS , If you decide to use eBay International Standard ShippingPLEASE understand eBay international standard delivery is a Delivered Duties Unpaid (DDU) shipping solution—buyers won’t pay duties and tax at checkout on eBay, but may have to pay the carrier for duties and tax on delivery.';
+$generic = '⚠️ IMPORTANT BUYER NOTICE – PLEASE READ BEFORE ORDERING Buyer Responsibility:It is the buyer’s responsibility to contact us before submitting payment if you would like signature confirmation and/or shipping insurance added to your order. These are inexpensive options that help protect against porch pirates, theft, and fraud.Shipping Carrier Notice:Due to performance issues with some carriers, we may change shipping companies for your order (at no extra cost to you) to ensure timely delivery. We reserve the right to add signature required to any order.If you cannot receive packages from certain carriers (such as USPS, FedEx, or UPS), you must contact us before or immediately after placing your order.';
+$prefix = "Fixture brake bracket; includes bolt AB-123.\n";
+$suffix = "\nItem-specific condition: NO SHIM; FINAL SALE. ".$generic;
+foreach ([$template, str_replace("\n", ' ', $template), str_replace("\n", '', $template)] as $variant) {
+    $input=$prefix.$variant."\n".$ddu.$suffix;
+    $expected=$prefix."\n".$suffix;
+    $actual=Seo::cleanSourceShippingInstructions($input, true);
+    shippingCopyCheck($actual === $expected,'Complete attributed template and DDU paragraph removed without changing neighboring bytes');
+    shippingCopyCheck(Seo::cleanSourceShippingInstructions($actual, true) === $actual,'Combined cleanup idempotent');
+    $item=$fixture+['source'=>'ebay','description'=>$input]; $before=$item;
+    $feed=$builder->buildItem($item);
+    shippingCopyCheck($feed['description']===Seo::cleanProductSeoDescription($expected),'Feed applies same exact cleanup');
+    shippingCopyCheck($item===$before,'Raw source record remains untouched');
+    $published=$item+['storefront_description'=>$input];
+    shippingCopyCheck($builder->buildItem($published)['description']===Seo::limitText($input,5000,''),'Published website-owned description bypasses this source-only cleanup');
+}
+foreach ([
+    $prefix.str_replace('20 percent','15 percent',$template).$suffix,
+    $prefix.str_replace('Powerful eBay listing templates by 3Dsellers','',$template).$suffix,
+    $prefix.str_replace('Powerful eBay listing templates by 3Dsellers','Powerful listing templates by 3Dsellers',$template).$suffix,
+    $prefix.'A 20 percent restocking fee applies to this verified special order.'.$suffix,
+    $prefix.'PayPal is the preferred payment method.'.$suffix,
+    $prefix.$generic,
+    $prefix.str_replace('on eBay','on our online store',$ddu).$suffix,
+    'The decal reads "Printed instruction. '.$template.'".',
+    'The decal reads “Printed instruction. '.$ddu.'”.',
+    'The decal reads &quot;Printed instruction. '.$template.'&quot;.',
+    'PrefixEmbedded'.$ddu,
+    'PrefixEmbedded'.$template,
+    $prefix.$template.'EmbeddedSuffix',
+    $prefix.$ddu.'EmbeddedSuffix',
+    $template,
+    $ddu,
+] as $index=>$input) {
+    shippingCopyCheck(Seo::cleanSourceShippingInstructions($input, true)===$input,'New ambiguous policy/quotation/empty-content negative '.$index.' remains unchanged');
+}
+
+// Source provenance is mandatory for the added templates. Never mistake a
+// deliberately authored manual source row, even with verbatim copy, for an import.
+$rawExact=$prefix.$template."\n".$ddu.$suffix;
+shippingCopyCheck(Seo::cleanSourceShippingInstructions($rawExact) === $rawExact, 'Unknown or manual source retains exact new template');
+shippingCopyCheck($builder->buildItem($fixture+['source'=>'manual','description'=>$rawExact])['description']===Seo::cleanProductSeoDescription($rawExact), 'Manual source feed retains exact new template');
+$quality=FAS\Utils\ProductContentQuality::issues($fixture+['source'=>'ebay','description'=>$rawExact],null,[]);
+shippingCopyCheck(isset($quality['marketplace_copy']) && !isset($quality['policy_copy_review']), 'Admin still identifies imported marketplace source for review without claiming a removed fee is visible');
+$manualQuality=FAS\Utils\ProductContentQuality::issues($fixture+['source'=>'manual','description'=>$rawExact],null,[]);
+shippingCopyCheck(isset($manualQuality['policy_copy_review']), 'Manual-source policy wording remains visible and flagged for review');
+$inches='Fixture cable 63" BLACK. Includes clip AB-123. ';
+$withInches=$inches.$template."\nGeneric notice. ".$legacyLead.' '.$legacy."\n".$ddu.$suffix;
+$cleanInches=Seo::cleanSourceShippingInstructions($withInches,true);
+shippingCopyCheck(!str_contains($cleanInches,'3Dsellers') && !str_contains($cleanInches,'shipping calculator')
+    && !str_contains($cleanInches,'(DDU)') && str_contains($cleanInches,$inches) && str_contains($cleanInches,$legacyLead),
+    'Realistic inch notation does not mask later known attributed boilerplate; preserve measurement and lead');
+$quotedInches='Fixture decal reads "63" printed. '.$template."\n".$ddu.$suffix;
+shippingCopyCheck(!str_contains(Seo::cleanSourceShippingInstructions($quotedInches,true),'3Dsellers'),'Balanced numeric quotation still closes before separate template');
+$inside='Fixture label reads "Printed sentence 63 '.$template."\n".$ddu.'" after label.';
+shippingCopyCheck(Seo::cleanSourceShippingInstructions($inside,true)===$inside,'Open quotation still blocks exact later text');
 // The page computes its visible fallback once and uses it for metadata/schema too.
 $page = file_get_contents(__DIR__.'/../product.php');
-shippingCopyCheck(str_contains($page, '$storefrontDescription = $product[\'storefront_description\'] ?? Seo::cleanSourceShippingInstructions($product[\'description\'] ?? \'\');'), 'Product page chooses reviewed text or the shared source-only cleanup');
+shippingCopyCheck(str_contains($page, '$storefrontDescription = $product[\'storefront_description\'] ?? Seo::cleanSourceShippingInstructions($product[\'description\'] ?? \'\', ($product[\'source\'] ?? \'\') === \'ebay\');'), 'Product page chooses reviewed text or the shared source-only cleanup');
 shippingCopyCheck(str_contains($page, '$productDescription = Seo::cleanText($storefrontDescription !== \'\' ? $storefrontDescription : $productName);'), 'Page schema and metadata derive from the same visible fallback');
 shippingCopyCheck(str_contains($page, '$description = $storefrontDescription;'), 'Visible product description uses that same fallback');
 echo "PASS $checks marketplace shipping-copy assertions; synthetic inventory only.\n";

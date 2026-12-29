@@ -22,6 +22,13 @@ def reject(fn):
 manifest = json.loads((ROOT/'tests/keyboard-browser/heading-sources.json').read_text())
 for path,(before,after,marker) in s.SHIPPING_RETURN_HELP_PINS.items():
     current=(ROOT/path).read_bytes()
+    if path=='product.php':
+        check(h.sha256(current)==s.MARKETPLACE_COPY_AFTER)
+        previous=s.restore_pre_marketplace_copy(current)
+        check(h.sha256(previous)==s.MARKETPLACE_COPY_BEFORE)
+        for bad in (previous,current+b'changed',current.replace(s.MARKETPLACE_COPY_NEW_LINE,s.MARKETPLACE_COPY_NEW_LINE*2)):
+            reject(lambda bad=bad:s.restore_pre_marketplace_copy(bad))
+        current=previous
     if path=='checkout.php':
         check(h.sha256(current)==s.SHOWCASE_CHECKOUT_AFTER)
         old=s.restore_pre_showcase_checkout(current)

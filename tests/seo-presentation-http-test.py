@@ -482,6 +482,92 @@ try:
     with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
         check(db.execute("SELECT * FROM products ORDER BY id").fetchall()==whitespace_before,
               "Whitespace display normalization does not mutate imported rows")
+    # Marketplace-only legacy return/payment template and DDU import. The actual
+    # product route, structured description and Merchant feed must agree; no DB
+    # writes are permitted on read. A separate published description bypasses cleanup.
+    template = ("Payment\nShipping\nReturns\nPayPal is the preferred payment method.\n"
+                "We ship every day Monday - Friday.\nWe hope you will love your purchase, however if you need to return it, "
+                "we have a 30 day return policy. If the item was ordered by mistake or no fault of ours there is a 20 percent "
+                "restocking fee.\nPowerful eBay listing templates by 3Dsellers")
+    international = (">>> INTERNATIONAL CUSTOMERS , If you decide to use eBay International Standard ShippingPLEASE "
+                     "understand eBay international standard delivery is a Delivered Duties Unpaid (DDU) shipping solution—"
+                     "buyers won’t pay duties and tax at checkout on eBay, but may have to pay the carrier for duties and tax on delivery.")
+    condition = "Synthetic item facts: NO SHIM; includes fixture bracket AB-123."
+    carrier = "Shipping Carrier Notice: We reserve the right to add signature required to any order."
+    raw = condition + "\n" + template + "\n" + international + "\n" + carrier
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        # This maintained fixture is also imported with --keep by the independent
+        # editorial HTTP suite. Preserve its exact row and uninitialized schema.
+        prior_row=db.execute("SELECT * FROM products WHERE id=1").fetchone()
+        prior_copy_fields=db.execute("SELECT description,source FROM products WHERE id=1").fetchone()
+        schema_snapshot=db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall()
+        check(not any(name.startswith('product_content_') for _,name,_,_ in schema_snapshot),
+              "Shared fixture starts marketplace cases with uninitialized editorial storage")
+        db.execute("UPDATE products SET description=?,source='ebay' WHERE id=1", (raw,))
+        copy_before=db.execute("SELECT * FROM products WHERE id=1").fetchone()
+    status,_,detail=request("/product/1/synthetic-test-part")
+    details=detail.split('class="product-details"',1)[1].split('</section>',1)[0]
+    description=product_schema(detail)["description"]
+    status_feed,_,xml=request("/google-merchant-feed.php")
+    items={item.findtext('g:id',namespaces=ns):item for item in ET.fromstring(xml).findall('.//item')}
+    feed_description=items["TEST-1"].findtext('description')
+    check(status==200 and status_feed==200,"Real product and Merchant surfaces render policy copy fixture")
+    for surface,content in [('visible notes', details),('Product schema',description),('Merchant feed',feed_description)]:
+        check(all(text not in content for text in ['3Dsellers','20 percent restocking fee','checkout on eBay']),
+              surface+" removes only attributed marketplace policy blocks")
+        check('NO SHIM' in content and 'AB-123' in content and 'signature required' in content,
+              surface+" retains item condition and generic shipping notice")
+    check(feed_description==description,"Merchant and Product schema descriptions match after marketplace cleanup")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT * FROM products WHERE id=1").fetchone()==copy_before,
+              "Actual storefront and feed reading leaves imported row byte-for-byte unchanged")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        db.execute("UPDATE products SET source='manual' WHERE id=1")
+        manual_before=db.execute("SELECT * FROM products WHERE id=1").fetchone()
+    status,_,detail=request("/product/1/synthetic-test-part")
+    details=detail.split('class="product-details"',1)[1].split('</section>',1)[0]
+    status_feed,_,xml=request("/google-merchant-feed.php")
+    items={item.findtext('g:id',namespaces=ns):item for item in ET.fromstring(xml).findall('.//item')}
+    check(status==200 and status_feed==200 and "3Dsellers" in details and "3Dsellers" in product_schema(detail)["description"]
+          and "3Dsellers" in items["TEST-1"].findtext("description"),
+          "Actual manual-source product, schema and feed preserve exact new template instead of assuming it was imported")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT * FROM products WHERE id=1").fetchone()==manual_before,
+              "Manual source record remains unchanged by storefront/feed reads")
+        db.execute("UPDATE products SET source='ebay' WHERE id=1")
+        check(db.execute("SELECT * FROM products WHERE id=1").fetchone()==copy_before,
+              "Fixture import source restores exact preimage")
+    # Deliberately published editorial content is not processed as an import, even
+    # if it happens to quote exactly the source template in a reviewed explanation.
+    editorial = json.dumps({"description": raw, "seo_title": "Reviewed fixture item",
+                            "seo_description": "Reviewed synthetic listing only"}, ensure_ascii=False)
+    subprocess.run(["php", "-r",
+                    'require $argv[1]; $db=new PDO("sqlite:".$argv[2]); FAS\\Utils\\ProductContent::install($db);',
+                    str(SITE/"src/utils/ProductContent.php"), str(SITE/"database/flipandstrip.db")],check=True)
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        db.execute("INSERT INTO product_content_reviews(product_id,draft_json,published_json,updated_at) VALUES(1,?,?,?)",
+                   (editorial,editorial,"synthetic"))
+    status,_,detail=request("/product/1/synthetic-test-part")
+    details=detail.split('class="product-details"',1)[1].split('</section>',1)[0]
+    status_feed,_,xml=request("/google-merchant-feed.php")
+    items={item.findtext('g:id',namespaces=ns):item for item in ET.fromstring(xml).findall('.//item')}
+    check(status==200 and status_feed==200 and "3Dsellers" in details and "3Dsellers" in items["TEST-1"].findtext("description"),
+          "Real storefront and feed preserve deliberate published editorial instead of cleaning it")
+    with sqlite3.connect(SITE/"database/flipandstrip.db") as db:
+        check(db.execute("SELECT published_json FROM product_content_reviews WHERE product_id=1").fetchone()[0] == editorial,
+              "Editorial storage remains byte-for-byte unchanged after actual HTTP reads")
+        check(db.execute("SELECT * FROM products WHERE id=1").fetchone()==copy_before,
+              "Published overlay read still does not mutate imported row")
+        # Remove only the two tables this disposable test initialized (and
+        # its index, which is deleted with the history table), then restore the
+        # prior shared source row before downstream integration tests reuse it.
+        db.execute("DROP TABLE product_content_history")
+        db.execute("DROP TABLE product_content_reviews")
+        db.execute("UPDATE products SET description=?,source=? WHERE id=1",prior_copy_fields)
+        check(db.execute("SELECT * FROM products WHERE id=1").fetchone()==prior_row,
+              "Marketplace fixture restores exact prior shared inventory row")
+        check(db.execute("SELECT type,name,tbl_name,sql FROM sqlite_master ORDER BY type,name").fetchall()==schema_snapshot,
+              "Marketplace fixture restores exact uninitialized editorial schema")
     if "--policy-browser" in sys.argv:
         subprocess.run(["node",str(ROOT/"tests/keyboard-browser/shipping-return-help-browser.cjs"),ORIGIN],check=True)
     report={"date":datetime.now(timezone.utc).isoformat(),"scope":"local synthetic fixture only","origin":ORIGIN,"checks":len(rows),"passed":rows,"image_builds":[json.loads(l) for l in build.splitlines() if l],
