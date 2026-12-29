@@ -85,6 +85,57 @@ The page-set digest is SHA-256 over UTF-8 lines with a final newline:
 `page:width:height:bytes:sha256\n` for each ordered page. Text limits: 32 KiB per page,
 8 MiB per bundle, 500 outline entries and 200 UTF-8 bytes per section title.
 
+## Offline OCR candidate preparation (not approval)
+
+The optional local candidate generator reads the same exact private visible WebP
+rasters that the public page-only viewer serves. It never reads a PDF, extracts
+native text, contacts an OCR service, installs a sidecar or publishes a manual.
+Run off-host in a private workspace with Python 3.10+, Pillow and an independently
+installed local Tesseract executable/language data; **no production package
+installation is needed**. Keep the copied raster storage, document root and
+candidate staging directory separate, canonical and access-restricted.
+
+Process an explicitly bounded batch of original source page numbers (at most
+64 pages per invocation; use smaller batches for dense pages). Example:
+
+```sh
+python scripts/manuals-ocr-candidates.py \
+  --private-root /private/storage --web-root /site/httpdocs \
+  --candidate-root /private/ocr-candidates --manual-id 28 \
+  --source-sha256 EXACT_SHA256 --first-page 1 --last-page 32 \
+  --language eng --page-timeout-seconds 60 --max-output-bytes 2097152
+```
+
+The operator creates the separate private candidate directory first and verifies
+its ACL/storage permissions and quota. The script checks the complete ordered
+raster receipt, original identity, active reviewed-sidecar digest (if present),
+actual selected page bytes/geometry and page-set digest before and after OCR.
+It sends decoded RGB pixels alone to the local executable, bounds stdout/text,
+each page timeout and candidate budget (max 8 MiB), and fails without committing
+a partial candidate on an invalid image, missing engine/data, OCR failure or
+receipt change. Existing candidate files are never overwritten. The output
+filename identifies the original and exact receipt revision and batch; its
+console receipt omits OCR text and source paths. Only selected page image bytes
+are read in a batch; other pages' ordered metadata still participates in the
+page-set digest. Reconcile any stale revision before continuing.
+
+The private JSON has a distinct `fas-raster-ocr-candidate-v1` schema and
+`state: "unreviewed"`, including source page numbers, image hashes, candidate
+text, engine/language and current reviewed-text CAS digest. It has no approval
+or installer-compatible reviewed page entries. Independently compare each
+candidate against the exact visible raster, including orientation, crop,
+covered/redacted regions, diagram values, punctuation and part numbers.
+`no_text_detected` means the engine returned no useful text, not proof a page is
+blank. Correct candidate text or keep the unapproved page null. An operator
+must separately attest the reviewed bundle using the schema above, preserving
+existing reviewed pages/outline unless independently reviewed for change.
+Do not concatenate candidate JSONs, automatically mark OCR approved, infer a
+missing page, or transfer private candidates to the web root; the existing
+installer rejects this candidate format. After independently reviewed batches,
+validate the entire source-bound bundle and its expected active digest before
+the existing installation workflow. Test confirmed synthetic phrase-to-page
+parity only; real scan OCR accuracy, rights and review remain separate.
+
 ## Installation and rollback
 
 After independent review, run from the application checkout. For a first active

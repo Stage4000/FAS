@@ -404,6 +404,7 @@ jobs:
             /scripts/manuals-maintenance.php
             /scripts/manuals-intake-inventory.py
             /scripts/manuals-intake-capacity.py
+            /scripts/manuals-ocr-candidates.py
             /scripts/manuals-intake-manifest.php
             /docs/manuals-lazy-page-text.md
             /docs/manuals-page-resources.md
