@@ -597,7 +597,7 @@ CHECKOUT_PARITY = {
     'tests/keyboard-browser/run.py': ('75ad7e455e8dfced062d568eb1defd0bee40241a', 'f1907e1fa1522d9b37c0322e4b3295d386489534'),
     'tests/keyboard-browser/select-contrast.cjs': (None, '27dbd78d8827f499f4e276625e74965e3c2f9128'),
     'tests/keyboard-browser/storage-identity-test.py': ('23da43ac612305e7b7d2137a5b9ee02fd38e5f85', '80a2a8f6baec04ded432b9a7f54e1d068d97ef15'),
-    'tests/manuals/browser/fullsite-pins.json': ('7edb5d71671acb2c34e6055f19ed4bbf1c14c0c2', 'ec11b6d3c201f46915a45ebd9e43f7a962ef4a3b'),
+    'tests/manuals/browser/fullsite-pins.json': ('7edb5d71671acb2c34e6055f19ed4bbf1c14c0c2', '3484cca52c64703cd4c4703615dbab3291d8d3f5'),
     'contact.php': ('5ec0eb84bd8a42334d71913430daca20e88e5043', '1ca7ba4505bbc1c5eae59ec99057dd5b55598e4a'),
     'includes/footer.php': ('b7411913d6ab4c9b52879a9dd7d3b56f2f534f41', 'beca00d7e1e23211063513a218268b0d7a924626'),
     'includes/header.php': ('4a4534747849a392579cf1253f6a9f0803b31f1c', '0a006e7cae61868c9ffdaa3c3cddb054f7f8095d'),
