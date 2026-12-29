@@ -132,6 +132,54 @@ choose a winner. Google associates item history with a stable ID.
    per-product feed-ID mapping if the source SKU cannot be changed safely.
 4. Rebuild and recheck the feed, then verify Google's next processing result.
 
+### Unresolved duplicate guard
+
+The builder now returns an explicit collision receipt with the conflicting offer
+ID and every contributing internal product ID, irrespective of row order. It
+does not discard, rename or edit any item. An authenticated Merchant Feed Health
+report lists the affected products with direct edit links and marks the feed
+blocked even when some other rows pass local checks. If an unresolved collision
+exists, the RSS route returns a generic retryable HTTP 503 instead of advertising
+ambiguous duplicate IDs or silently removing either offer. The public error does
+not expose catalog diagnostic details; the server log and authenticated report
+contain the needed internal IDs.
+
+This is a whole-feed availability tradeoff: an unresolved duplicate blocks a
+fresh download until the mapping is reviewed and resolved. Do not deploy the
+guard by itself to a feed with a known unresolved collision. It does not imply
+that Merchant Center will retain prior item history during an outage, or that
+an ID mapping is authorized. Correct identities and verify a full new unique
+feed before deployment, and monitor the next actual Merchant processing result.
+An unknown future collision must be resolved promptly; do not bypass the guard
+with row-order winner selection or dynamic ID reminting.
+
+### Reviewed source correction: December 28, 2026
+
+In the later read-only public feed snapshot (SHA-256
+`67f2e76622d35158e3c533ff6ef7e7387017c43a7794ff419fa4198b3439f499`),
+680 rows contained 679 unique IDs. The new duplicate ID `10412 FAS` was
+assigned to two distinct in-stock offers: product 6563 (Suzuki right cowling,
+MPN 94490-02H20-YBA, regular $309.95 / sale $269.66) and product 6564
+(Kawasaki Acerbis front fender, MPN 2449500006, regular $29.95 / sale $26.06).
+Neither appeared under that offer ID in the immediately preceding 678-row
+snapshot; no preceding offer ID had disappeared. This does not establish all
+historical Merchant Center ownership.
+
+The source correction assigns permanent feed-only IDs `FAS-P6563` and `FAS-P6564`,
+following the existing explicit mapping pattern without selecting a winner.
+The verified correct Merchant account’s exact active Product ID filter returned
+no result for 10412 FAS (account’s last shown update midnight Dec. 28; 678 approved
+products). The previous existing permanent FAS-P6331 was actively approved.
+Broader archived history and future ingest are not verified. This exact mapping is authorized for source-only correction. Do not deploy, submit a feed, or infer Google
+processing from that acceptance. No source SKU, manufacturer
+identifier, price, availability, canonical link or unrelated offer ID should
+change. The isolated 678→680 regression compares by canonical URL (the shared
+preimage ID is not a safe key), preserves every prior offer payload, verified
+lead-image substitution and ordered additional images, and proves both newly
+mapped offers survive. No current feed-keyed image adjustment is lost or inherited
+under the old or new IDs. Recheck the entire live feed for uniqueness before any
+release, and read back Google's next processing result afterward.
+
 ### Reviewed ambiguous collision: October 9, 2026
 
 The public feed and historical listing evidence both assign `10196 FAS` to

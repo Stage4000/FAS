@@ -23,6 +23,13 @@ $productModel = new Product($db);
 $feedBuilder = new MerchantFeedBuilder($productModel, is_array($config) ? $config : []);
 $products = $productModel->getAllVisibleForFeed();
 $feedResult = $feedBuilder->buildItems($products);
+$identityCollisions = $feedResult['collisions'];
+$collisionByProductId = [];
+foreach ($identityCollisions as $collision) {
+    foreach ($collision['product_ids'] as $productId) {
+        $collisionByProductId[$productId] = true;
+    }
+}
 $skippedByProductId = [];
 foreach ($feedResult['skipped'] as $skipped) {
     $skippedByProductId[(string)($skipped['product_id'] ?? '')] = $skipped['reason'] ?? 'Skipped by feed builder';
@@ -57,7 +64,7 @@ function mfhPositive($value): bool
     return is_numeric($value) && (float)$value > 0;
 }
 
-function mfhProductIssues(array $product, array $skippedByProductId): array
+function mfhProductIssues(array $product, array $skippedByProductId, array $collisionByProductId): array
 {
     $issues = [];
     $productId = (string)($product['id'] ?? '');
@@ -67,6 +74,9 @@ function mfhProductIssues(array $product, array $skippedByProductId): array
     $mpn = mfhClean($product['model'] ?? '');
     $sku = mfhClean($product['sku'] ?? '');
 
+    if (isset($collisionByProductId[$productId])) {
+        $issues[] = ['label' => 'Duplicate Feed ID', 'class' => 'danger', 'note' => 'This offer shares an ID with another offer. Review the exact product mapping before publishing.'];
+    }
     if (isset($skippedByProductId[$productId])) {
         $issues[] = ['label' => 'Skipped', 'class' => 'danger', 'note' => $skippedByProductId[$productId]];
     }
@@ -122,7 +132,7 @@ foreach ($products as $product) {
         $freeShippingCount++;
     }
 
-    $issues = mfhProductIssues($product, $skippedByProductId);
+    $issues = mfhProductIssues($product, $skippedByProductId, $collisionByProductId);
     foreach ($issues as $issue) {
         if ($issue['label'] === 'Skipped') {
             $issueCounts['skipped']++;
@@ -240,6 +250,21 @@ body[data-theme="dark"] .table th {
 </div>
 </div>
 
+<?php if ($identityCollisions !== []): ?>
+<section class="alert alert-danger mb-4" aria-labelledby="feed-identity-blocked">
+<h2 id="feed-identity-blocked" class="h5 fw-bold">Merchant feed blocked by duplicate offer IDs</h2>
+<p>The feed returns a retryable error rather than publish ambiguous IDs, drop an offer, or change a source SKU. Confirm which offer owns any existing Merchant history before approving a stable mapping.</p>
+<ul class="mb-0">
+<?php foreach ($identityCollisions as $collision): ?>
+<li><strong>Offer ID <?php echo mfhSafe($collision['feed_id']); ?>:</strong>
+<?php foreach ($collision['product_ids'] as $position => $productId): ?>
+<?php echo $position > 0 ? ', ' : ''; ?><a class="alert-link" href="products.php?action=edit&amp;id=<?php echo (int)$productId; ?>">Product #<?php echo (int)$productId; ?></a>
+<?php endforeach; ?></li>
+<?php endforeach; ?>
+</ul>
+</section>
+<?php endif; ?>
+
 <div class="row g-3 mb-4">
 <div class="col-xl-3 col-md-6">
 <div class="card feed-health-card h-100">
@@ -252,7 +277,7 @@ body[data-theme="dark"] .table th {
 <div class="col-xl-3 col-md-6">
 <div class="card feed-health-card h-100">
 <div class="card-body d-flex justify-content-between align-items-start">
-<div><div class="feed-health-muted small">Feed-Ready</div><div class="h3 fw-bold mb-0 text-success"><?php echo number_format($readyProducts); ?></div></div>
+<div><div class="feed-health-muted small"><?php echo $identityCollisions === [] ? 'Feed-Ready' : 'Rows passing local checks'; ?></div><div class="h3 fw-bold mb-0 text-success"><?php echo number_format($readyProducts); ?></div></div>
 <span class="feed-health-icon"><i class="fas fa-circle-check"></i></span>
 </div>
 </div>

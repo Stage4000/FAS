@@ -19,6 +19,12 @@ try {
 
     $products = $productModel->getAllVisibleForFeed();
     $result = $feedBuilder->buildItems($products);
+    // Never publish an ambiguous offer ID, guess a winner, or silently
+    // drop a product. The authenticated report exposes both affected rows.
+    if ($result['collisions'] !== []) {
+        $groups = array_column($result['collisions'], 'product_ids');
+        throw new RuntimeException('Duplicate Merchant offer IDs; affected catalog product IDs: ' . json_encode($groups, JSON_THROW_ON_ERROR));
+    }
     $items = $result['items'];
     $skipped = $result['skipped'];
 

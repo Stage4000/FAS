@@ -143,6 +143,50 @@ with tempfile.TemporaryDirectory(prefix='fas-merchant-health-') as fixture:
                 check(db.execute('SELECT website_override_cents FROM products WHERE id IN (16,17) ORDER BY id').fetchall()==[('invalid-price-do-not-display',),(0,)],'Report changed invalid source rows')
                 check({i:(s,o,sku) for i,s,o,sku in db.execute('SELECT id,sale_price,website_override_cents,sku FROM products WHERE id NOT IN (15,16,17)')}
                     =={i:v[:3] for i,v in cases.items()},'Report/feed modified inventory')
+            # Unknown duplicate offers block the public feed as a whole instead
+            # of publishing ambiguity or losing one item. Admin remains usable.
+            with sqlite3.connect(DB) as db:
+                for pid,sku,price in [(99001,'UNREVIEWED-COLLISION',29.95),(99002,' UNREVIEWED-COLLISION ',309.95)]:
+                    db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,category,image_url) VALUES(?,?, 'Synthetic',?,?,1,1,1,'motorcycle',?)",
+                               (pid,'Duplicate fixture '+str(pid),sku,price,'https://example.invalid/duplicate-'+str(pid)+'.jpg'))
+                source_before=db.execute('SELECT * FROM products ORDER BY id').fetchall()
+            status,body=request(path)
+            check(status==200 and 'Merchant feed blocked by duplicate offer IDs' in body and 'UNREVIEWED-COLLISION' in body,
+                  'Authenticated health page identifies whole-feed collision block')
+            check('Product #99001' in body and 'Product #99002' in body and body.count('Duplicate Feed ID')==2,
+                  'Both affected product records are visible, with row alerts, no guessed owner')
+            check('Rows passing local checks' in body,'Admin does not report feed ready when publication is blocked')
+            status,body=request('/google-merchant-feed.php',who=client())
+            check(status==503 and body=='Failed to generate Google Merchant feed.' and 'UNREVIEWED' not in body,
+                  'Unknown duplicate refuses partial/ambiguous XML without leaking detail')
+            with sqlite3.connect(DB) as db:
+                check(db.execute('SELECT * FROM products ORDER BY id').fetchall()==source_before,'Duplicate diagnostics did not change any source rows')
+                db.execute("UPDATE products SET sku='REVIEWED-UNIQUE-FIXTURE' WHERE id=99002")
+            status,xml=request('/google-merchant-feed.php',who=client())
+            check(status==200,'Explicit fixture correction allows complete XML to resume')
+            by_id={item.findtext('g:id',namespaces=ns):item for item in ET.fromstring(xml).findall('./channel/item')}
+            check(set(by_id)=={v[3] for v in cases.values()}|{'UNREVIEWED-COLLISION','REVIEWED-UNIQUE-FIXTURE'},'All established and both repaired offers reappear without identity churn')
+            # Specific held mapping proposal: both distinct offers must be emitted,
+            # with exact canonical internal IDs and manufacturer part numbers.
+            with sqlite3.connect(DB) as db:
+                for pid,title,brand,mpn,price,sale in [
+                    (6564,'Kawasaki KX250/KX450 Acerbis green front fender','Acerbis','2449500006',29.95,26.06),
+                    (6563,'Suzuki GSX-R750 right cowling','Suzuki','94490-02H20-YBA',309.95,269.66)]:
+                    db.execute("INSERT INTO products(id,name,description,sku,manufacturer,model,price,sale_price,quantity,is_active,show_on_website,category,image_url) VALUES(?,?, 'Synthetic','10412 FAS',?,?,?,?,1,1,1,'motorcycle',?)",
+                               (pid,title,brand,mpn,price,sale,'https://example.invalid/new-'+str(pid)+'.jpg'))
+                mapped_before=db.execute('SELECT * FROM products ORDER BY id').fetchall()
+            status,xml=request('/google-merchant-feed.php',who=client())
+            check(status==200,'Reviewed mapping publishes both newly observed offer records without a collision')
+            rows=ET.fromstring(xml).findall('./channel/item')
+            by_id={item.findtext('g:id',namespaces=ns):item for item in rows}
+            check(len(rows)==len(by_id) and set(by_id)=={v[3] for v in cases.values()}|{'UNREVIEWED-COLLISION','REVIEWED-UNIQUE-FIXTURE','FAS-P6563','FAS-P6564'},
+                  'Every prior valid ID preserved, both new offers present exactly once')
+            for pid,mpn in [(6563,'94490-02H20-YBA'),(6564,'2449500006')]:
+                item=by_id['FAS-P'+str(pid)]
+                check('/product/'+str(pid)+'/' in item.findtext('link') and item.findtext('g:mpn',namespaces=ns)==mpn
+                      and item.findtext('g:availability',namespaces=ns)=='in_stock','New offer URL/MPN/availability remains from original source record')
+            with sqlite3.connect(DB) as db:
+                check(db.execute('SELECT * FROM products ORDER BY id').fetchall()==mapped_before,'Mapped XML generation leaves source catalog and duplicate SKU untouched')
             print(f'PASS {checks} authenticated Merchant report / local XML assertions; no external provider, mail or data.')
         finally:
             server.terminate();server.wait(timeout=10)
