@@ -463,7 +463,55 @@ class Product
         return $this->writeProductUpdate($id, $data, false);
     }
 
+    /** Existing uninstalled stores retain their original model behavior.
+     * A partial pricing migration never authorizes a mutation. Read-only
+     * catalog calls may still display the existing explicit cents column. */
+    private function hasWebsiteOverrideColumn():bool
+    {
+        if ($this->db->getAttribute(\PDO::ATTR_DRIVER_NAME)!=='sqlite') return false;
+        foreach ($this->db->query('PRAGMA main.table_info(products)')->fetchAll(\PDO::FETCH_ASSOC) as $column) {
+            if ($column['name']==='website_override_cents') return true;
+        }
+        return false;
+    }
+    private function websitePricingReady():bool
+    {
+        if ($this->db->getAttribute(\PDO::ATTR_DRIVER_NAME)!=='sqlite') return false;
+        if (!$this->hasWebsiteOverrideColumn() && !$this->db->query("SELECT 1 FROM main.sqlite_master WHERE name IN ('website_price_source','website_price_history','website_price_meta') LIMIT 1")->fetchColumn()) return false;
+        require_once __DIR__.'/../utils/WebsitePrice.php';
+        return \FAS\Utils\WebsitePrice::installed($this->db);
+    }
+
     private function writeProductUpdate($id, $data, bool $fromEbay)
+    {
+        $ready = $this->websitePricingReady();
+        $ownTransaction = $fromEbay && $ready && !$this->db->inTransaction();
+        if ($ownTransaction) $this->db->beginTransaction();
+        try {
+            if ($fromEbay && $ready) {
+                $this->db->exec('UPDATE website_price_meta SET version=version WHERE id=1');
+                $data = \FAS\Utils\WebsitePrice::sync($this->db, (int)$id, $data);
+            } elseif (!$fromEbay && $ready) {
+                $current = $this->getById($id, true);
+                if ($current && !empty($current['ebay_item_id'])) {
+                    foreach (['price','sale_price'] as $field) {
+                        if (array_key_exists($field,$data) && (float)($data[$field] ?? 0) !== (float)($current[$field] ?? 0)) {
+                            throw new \DomainException('Use the separate website price controls for imported products.');
+                        }
+                        unset($data[$field]);
+                    }
+                }
+            }
+            $result = $this->writeProductFields($id, $data, $fromEbay);
+            if ($ownTransaction && !$this->db->commit()) throw new \RuntimeException('Price sync commit unconfirmed.');
+            return $result;
+        } catch (\Throwable $e) {
+            if ($ownTransaction && $this->db->inTransaction()) $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    private function writeProductFields($id, $data, bool $fromEbay)
     {
         $ownershipReady = $fromEbay ? \FAS\Utils\ProductSyncOwnership::installed($this->db) : false;
         if ($fromEbay && !$ownershipReady) {
@@ -703,7 +751,8 @@ class Product
         $driver = $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME);
         $timestampExpression = $driver === 'sqlite' ? "datetime('now')" : 'CURRENT_TIMESTAMP';
         $select = $this->db->prepare("SELECT id, price FROM products WHERE id = ? AND is_active = 1");
-        $update = $this->db->prepare("UPDATE products SET sale_price = ?, updated_at = {$timestampExpression} WHERE id = ? AND is_active = 1");
+        $overrideGuard = $this->websitePricingReady() ? ' AND website_override_cents IS NULL' : '';
+        $update = $this->db->prepare("UPDATE products SET sale_price = ?, updated_at = {$timestampExpression} WHERE id = ? AND is_active = 1{$overrideGuard}");
         $updated = 0;
 
         $this->db->beginTransaction();
@@ -1018,6 +1067,10 @@ class Product
      */
     public function syncFromEbay($ebayData, $ebayAPI = null)
     {
+        if ($this->websitePricingReady()) {
+            $sourcePrice=$ebayData['price']??null;
+            \FAS\Utils\WebsitePrice::cents(is_float($sourcePrice)?(string)$sourcePrice:$sourcePrice,$ebayData['currency']??null);
+        }
         $existing = $this->getByEbayId($ebayData['id']);
 
         // Priority 1: Use eBay's Brand and MPN fields if available (most reliable)
@@ -1168,6 +1221,7 @@ class Product
             'name' => $ebayData['title'],
             'description' => $description,
             'price' => $ebayData['price'],
+            'currency' => $ebayData['currency'] ?? null,
             'quantity' => $ebayData['quantity'] ?? 1,
             'category' => $category,
             'manufacturer' => $manufacturer,
@@ -1242,7 +1296,19 @@ class Product
                 $productData['show_on_website'] = 0;
                 error_log("[Product Sync] New item {$ebayData['id']} missing dimensions/weight - hiding from website");
             }
-            return $this->create($productData);
+            if (!$this->websitePricingReady()) return $this->create($productData);
+            $ownsTransaction = !$this->db->inTransaction();
+            if ($ownsTransaction) $this->db->beginTransaction();
+            try {
+                $id = $this->create($productData);
+                if (!$id) throw new \RuntimeException('Product creation failed.');
+                \FAS\Utils\WebsitePrice::sync($this->db, (int)$id, $productData);
+                if ($ownsTransaction) $this->db->commit();
+                return $id;
+            } catch (\Throwable $e) {
+                if ($ownsTransaction && $this->db->inTransaction()) $this->db->rollBack();
+                throw $e;
+            }
         }
     }
 
@@ -2250,6 +2316,7 @@ class Product
     AND sale_price != ''
     AND (sale_price + 0) > 0
     AND (sale_price + 0) < (price + 0)";
+    if ($this->hasWebsiteOverrideColumn()) $sql .= ' AND website_override_cents IS NULL';
     $params = [];
 
     if (!empty($excludeIds)) {

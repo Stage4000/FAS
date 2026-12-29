@@ -401,8 +401,35 @@ SHIPPING_ADMIN = {'admin/order-details.php': ('897e717fb53278fc94a3f3ba336adb5f9
 
 LATER_MAIN.update(SHIPPING_ADMIN)
 
+# The verified live legacy feed is a dynamic rewrite, not a static snapshot.
+# This is the only permitted deletion; bind the immutable historical blob.
+RETIRED_STATIC_FEED = {'google-merchant-feed.txt':'45e79144c3d088a6f388b22479ec97317a8cfe46'}
+
 CHECKOUT_PARITY = {
-    'tests/showcase-reward-checkout-http-test.py': (None, '0b634b4bcff212b2da4a57846dba635875976fe4'),
+    'tests/website-price-test.php': (None, '73287a5737fbdd273ef9c0960e8e9a956665c4da'),
+    'tests/website-price-install-test.py': (None, '487fa713feeca1e6dcd5b6109c43c7ef078dacac'),
+    'tests/website-price-http-test.py': (None, 'ffd1802d823a18b1d05cb1ad5e16cb965ad8694d'),
+    'tests/wallet-checkout-state-test.cjs': (None, '3109970e22f191f43d7d60662689f63826b23c5f'),
+    'tests/merchant-feed-legacy-route-test.py': (None, '1f55b3efbcab1a292618505d9f992e2631e071da'),
+    'tests/keyboard-browser/malformed_identity.py': ('2e19b7b6e54fa22a3db1e419c00c29626c22a12e', '66dafb703ab88dcfbdbaa9064ab2b8ba55d14749'),
+    'tests/keyboard-browser/malformed-identity.cjs': ('52cd30143a58da510a1e8e740b91c167b35e5525', '534285538b15a3e22894c1cc4d68aa298cf36fcc'),
+    'tests/keyboard-browser/malformed-identity-test.cjs': ('83bf9fef0d91630a9372f4ed1f6087c57c20a420', '5ee2498a811bc5353712b4ce014d4e98d539e50b'),
+    'tests/googlepay-http-test.py': ('de5e23765aef0f5905c73e4100bb677014a19061', '38151fea6bafda59a2f36f965791149e823e190c'),
+    'tests/googlepay-client-test.cjs': ('85f43ffcdff341eafb4f11d7cedbf55de2750ff2', '1df1b09fafb225dba88f5d30557fdf5e4d4cb80f'),
+    'tests/email-restore-preservation-test.cjs': ('5ddf103c9e7a3d6704bc2ee8bfc0423f6f057488', '73f47b61f381de37d6dadb41619334637002745e'),
+    'tests/ebay-trading-currency-contract-test.php': (None, 'd79048e39e4f5e86a5f79ca2c6e5e2fc7fd748b8'),
+    'tests/ebay-sync-retry-currency-test.php': (None, '4f98448b629cac720943804f5af648ac6a876214'),
+    'tests/cart-pricing-test.cjs': (None, '94f60cf888b7cbff3ca5c85ca87612dcd2451de5'),
+    'tests/applepay-client-test.cjs': ('1c75682b5cf9ab3f43dc5c61fbb4ce3c3504a333', 'f4c6acb2d29ff0392ec07f13c13b2330f678d297'),
+    'src/utils/WebsitePrice.php': (None, '8008ca7881578730c9bc74bd575246b7d9112add'),
+    'src/utils/SqliteSchemaDefinition.php': ('dbd5add50d6f0add648491231d531c22b268ddc4', 'a3286964b7bdfa4b6d8800b5dc591b42bed94ee4'),
+    'src/integrations/EbayAPI.php': ('cbde6d9aca411165911509008e0225823aab680f', 'f2c4135895a40ad2e38919902533632f9fb087ed'),
+    'scripts/install-website-prices.php': (None, '71c380a173cbccb5ff7d56024024aa88141ae4c2'),
+    'public/js/main.js': ('b88352baedbd514f2cc8241ea74a17d02fa38c7e', 'c58733dba48c5990d5959038e9d31476464384bf'),
+    'docs/website-prices.md': (None, '0d5e8a4cce613747f619f80dbbe2cf6cd6d7cbc8'),
+    'admin/website-price-form.php': (None, '96a295ba612592d344b3f8b26e0b003b557de568'),
+    'admin/ebay-sync-health.php': ('4fd912aad6e5e2d513360a369a33b4018087df34', 'cc65ae84063dce3e3b2661314cf30d29c41e5b8a'),
+    'tests/showcase-reward-checkout-http-test.py': (None, '6e982716da53e639f5506f19b1e8bb6f04679991'),
     'tests/checkout-coupon-lifecycle-test.cjs': ('c696139b8dd15d47ead2001ffa59353756bfe138', '6297ea833f1da86d9e67e585bc29b6e2f3753fac'),
     'src/payments/ShowcaseRewardReservations.php': (None, '01a9507a9bb8cb57a6a3f970f83b71a60936cd9d'),
     'src/payments/ShowcaseRewardCheckout.php': (None, '1c3ca0499fe82969fbb57f5cdd12069ebeee638e'),
@@ -456,14 +483,14 @@ CHECKOUT_PARITY = {
     'tests/paid-order-notice-test.php': (None, '4829d96426c12bd75d5f5b95ff4459227617a4a7'),
     'tests/paid-order-notice-delivery-test.php': (None, '8ce1402d2903f0a71052a73ae7b022d184f9ad69'),
     'tests/paid-order-notice-capture-http-test.py': (None, '24e3d4891aacc1255ad30120297aed31a4cabf41'),
-    'tests/applepay-test.php': ('03e9e15958828ec24f08e79f8b028a440fe81aa4', '09e47ca802b819fb35ad4d06d85f38ba41053e53'),
+    'tests/applepay-test.php': ('03e9e15958828ec24f08e79f8b028a440fe81aa4', 'd3df8686d469b05d34f56a3b17fd5fc80536db00'),
     'src/payments/PaidOrderNoticeWorker.php': (None, 'e4110dad9302e91f765e207a59ab45956bb54acf'),
     'src/payments/PaidOrderNoticeReview.php': (None, '4b52d7e2a0fd8eb2cce8ce9008f89a71e0d4e988'),
     'src/payments/PaidOrderNoticeQueue.php': (None, 'b428c05ab8d86ad7939cf47ad1858d38f4ea351d'),
     'src/payments/PaidOrderNoticePolicy.php': (None, '7c61c4295f9b17339319677063b509514a6be8cb'),
     'src/payments/PaidOrderNoticeMessage.php': (None, 'd131a0b1f46ccacf0264e788bcf4fc2c741836e1'),
     'src/payments/PaidOrderNoticeDelivery.php': (None, '5b883807413dc369ac3c75624998ae8f00098114'),
-    'src/payments/ApplePayService.php': ('3a43921af7acf9e04b3a1578b4314579f01e932c', 'ff837a71c61e27c2019783317854dcdaf4bd2458'),
+    'src/payments/ApplePayService.php': ('3a43921af7acf9e04b3a1578b4314579f01e932c', 'a0ab4624a2e5326fc12fbbbca15712cc22d7872c'),
     'scripts/paid-order-notice-worker.php': (None, 'f34f98e6b9dc9f6031ebcaa49b8aad7a64e9e903'),
     'docs/paid-order-notice-preflight.md': (None, '8971a598b7984f56d85fb3127f1f9457ade0e545'),
     '.github/workflows/keyboard-browser.yml': ('f54de9d9bc8cc359a6e2282239b7443f66235a1d', '9e9422bfc51ccefb6deb0caff4978f913437207b'),
@@ -520,7 +547,7 @@ CHECKOUT_PARITY = {
     'tests/merchant-feed-image-test.php': ('e96d11ee161a9220f9e170564fdd1c3daa84c0b2', 'b6d13b2e4677f197bbd4bf9460539a43aea4f22a'),
     'includes/manual-reader.php': ('5e1c348451e4d14890c10b8d98fdb11eaa301d66', 'f5267a02a3279bcbbcbba38b26aa4e14ba4ae9bf'),
     'tests/manuals/view-text-http-test.py': ('34ff0b5af1b85b849f878a46f3a7e7120a4badee', '000303690e7d150c2eccfeb875d0ed130ebc8611'),
-    'admin/products.php': ('03fa5892411b75a6c5bc9191ab931ee06da90735', '72fe60b0ecdb319d3653643fb3c673e3b7077461'),
+    'admin/products.php': ('03fa5892411b75a6c5bc9191ab931ee06da90735', 'd8187f03c33d4664bd6687e598d652e6cbc22baf'),
     'tests/product-security-http-test.py': ('e6bc9a4202caa8393cc9ee66228217886a36dc5d', '5c991fefe6101746b553ba45cabbeed910153cf9'),
     'admin/product-content.php': ('ff517418713a330c9ff72db3c8094e4d645f16ff', '01854e2752e65aafd0e1790ee006ed62f74ac22e'),
     'docs/product-content-review.md': ('caa631a54c9203ab62cfcfb924ade5fd761c3500', 'a481465d21ad545bdfa4d4f2d755e94c3a55b3af'),
@@ -530,8 +557,8 @@ CHECKOUT_PARITY = {
     'public/js/catalog-navigation.js': ('8c62f7a0070f9512976e57ddd86278957b2da8b1', '8192d8b8b540d80421c4dff1e3bb972ec6739150'),
     'tests/keyboard-browser/model-finder.cjs': (None, 'be932624a9e47b01f29a6331b7c36f0bb0207130'),
     'tests/keyboard-browser/model_finder_fixture.py': (None, '334df9a0d5d6e946759c9679e1401d8f465e13bb'),
-    'tests/image-handoff-v2-writer-contract-test.php': ('699101dad61129a2cefbea2bb90fb7026800685d', '2ed67f062f996382c9d7d13335b73b8ffed59d2f'),
-    'src/models/Product.php': ('4601d4f3bb1eee7dea8562a72a5679f062b70c26', '92dfe4f3f6fc2ab7413c98051ffe5d589b6b7b05'),
+    'tests/image-handoff-v2-writer-contract-test.php': ('699101dad61129a2cefbea2bb90fb7026800685d', 'd41cef694c2487de614d57d832762a2a7f94ab4e'),
+    'src/models/Product.php': ('4601d4f3bb1eee7dea8562a72a5679f062b70c26', 'ff698d4d6d99fc3ca7dddd8aa2669b9c8d3bf5f5'),
     'tests/catalog-manufacturer-http-test.py': ('6a5cbb64a3ae43882d56566cd0fcd4f75b7c2afd', 'e30d139da91531d7e2a700be3fccb941cdd3b344'),
     'tests/keyboard-browser/checkout-price-unavailable.cjs': (None, '18a15932876c1a6bf33ab712437ffe81d0106d50'),
     'src/utils/Seo.php': ('2f01a3eec77b112f998dafcb1ca09e5447ff9fc4', 'd2009b57da27abbdee490f3eee29574b0fd81ce2'),
@@ -548,12 +575,12 @@ CHECKOUT_PARITY = {
     'src/utils/MerchantFeedBuilder.php': ('0753b18332f4333439cd467589e65befdd562493', '51cca0e15bc2784ec7aad4e8d8f389569464cf27'),
     'tests/merchant-feed-price-test.php': (None, 'f8127a5e7855c1df244705e8292ba4a14b98391d'),
     '.github/workflows/admin-product-acceptance.yml': ('574c6bf56dd35bbbd0ace2b685a519d3c27a5956', '8ee685e45940069e616b13aab96563a86d8fe842'),
-    'tests/manuals/browser/repository-compatibility-test.py': ('f9d4324e25a581da18d14f5601e93f955a8a1797', 'adb0cb20b00c38d8a97b25223ab76aa3afb15186'),
+    'tests/manuals/browser/repository-compatibility-test.py': ('f9d4324e25a581da18d14f5601e93f955a8a1797', 'b68e3dad7bff1335b299f76c3b4275a3460608e7'),
     'docs/showcase-reward-pricing-preflight.md': (None, 'bcd7bf16a9a6338101c2fc2d7009ae0eae0897c3'),
     'tests/showcase-reward-eligibility-preflight-test.php': (None, '70e69867a1a82718f431775b129bd6deff856274'),
     'tests/showcase-reward-issuance-test.php': (None, '9f23b6eaa4fb639e813c2b9415e6b550c4bf784a'),
     'src/payments/ApplePayFactory.php': ('45f6526d9d9c586e96cad95909c30802d3507c27', 'bcdadc91094833afdd41f27d9fb7e7d5717194c2'),
-    'tests/wallet-override-price-http-test.py': (None, 'e05d19a3b342dab81beb91b6d5f943d85440fc12'),
+    'tests/wallet-override-price-http-test.py': (None, 'e97567e46682e86d85c9934da2ad40db2f389ef7'),
     'tests/manuals/browser/check.cjs': ('d204c4cc71a3c4f01c836489d7fa4c14afecd7c8', '38ca7ab3f7ddee59afe3044772bdd7609bff03b4'),
     'tests/manuals/browser/curl-opacity-check.cjs': (None, '4d73dbe8ae32c0b40464abbf96d7f10599b5da7a'),
     'admin/error-monitor.php': ('0fd6a3a721b1f23ea1edd3e2c435570232a60fcd', '79183824675b8b99155f18adc448accf50325335'),
@@ -566,7 +593,7 @@ CHECKOUT_PARITY = {
     'tests/keyboard-browser/catalog-scroll-policy-test.cjs': ('cfdaf9e84f597edafa61040468c82c475b1edb9b', '41873f7af64bd37a1139d14774dccfad65e1443a'),
     'tests/keyboard-browser/email-restore-guard-test.py': ('8930c18894174155c3bb60d2ee702bc48ef4e32b', '8849518e6ccb2fe04cff72d4eda7576fb15180d9'),
     'tests/keyboard-browser/email_restore_identity.py': ('5ce99622bec9287ad9a6504cf9aafe64baf0cd0c', '8879fb79f71089fab5f73e969201b388fb9acc56'),
-    'tests/keyboard-browser/malformed-identity-test.py': ('42674d548f9c3fe0e2dc588f511d30cdeb157c4d', '9a9ecf44390710bd64f453a6c17abef330ed37aa'),
+    'tests/keyboard-browser/malformed-identity-test.py': ('42674d548f9c3fe0e2dc588f511d30cdeb157c4d', '9a22b7dbe27099b63f38c637094e64c8f868e23b'),
     'tests/keyboard-browser/run.py': ('75ad7e455e8dfced062d568eb1defd0bee40241a', 'f1907e1fa1522d9b37c0322e4b3295d386489534'),
     'tests/keyboard-browser/select-contrast.cjs': (None, '27dbd78d8827f499f4e276625e74965e3c2f9128'),
     'tests/keyboard-browser/storage-identity-test.py': ('23da43ac612305e7b7d2137a5b9ee02fd38e5f85', '80a2a8f6baec04ded432b9a7f54e1d068d97ef15'),
@@ -581,23 +608,23 @@ CHECKOUT_PARITY = {
     'api/shipping-estimate.php': ('6f68638d9c961e75bfbb7594a616ffb868f4bc75', '95a503d17442bbd6d835832b28476e118259a1c4'),
     'tests/shipping-http-test.py': ('d762bd99352b30d23bb7b5577cbe36d6920ed32a', '06b849bdd7334b8d073f169357aead6d20c98fdc'),
     'docs/ebay-trading-api-migration-preflight.md': (None, '98f54fe4b792c60c9503a3388c616d7adedcbc17'),
-    '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'e3e44b29fe3e9ee27963bf7ba49f3d48f96e67a8'),
+    '.htaccess': ('f3cf9228476acf087b16cfd6782f6fb678d941f6', 'acc90edd894d8de192aa32de970d745e31b7235d'),
     'src/integrations/EasyShipAPI.php': ('ab9e93830c2be979543799bbc46c53bdb17c41f4', '2ee418ba519507ea97db087b5f039da53ed623a1'),
     'tests/easyship-log-privacy-test.py': (None, '4894489a6da583a7cfa724f541f116dc54d4f44d'),
-    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '91591e2c6be9c27f677d671e4139cb010d1ce065'),
+    '.github/workflows/manual-reader-browser.yml': ('27b8195ed6cbf089026ee9b239a523b949ecd982', '5ce63b778ea8645cd3c05acb5981f36da89f0204'),
     'admin/orders.php': ('0ce6e271c135faaf7e4860ed43020bf286db6894', 'f5eddeaccc07876fe52c20ff76a1f97fcd2889e0'),
     'admin/order-details.php': ('6d148af5e50377c9edee18cf67fc7ddb2e5cd63b', '6884bcb3fce9496c163f484cad01e56e12962842'),
     'tests/admin-accounts-http-test.py': ('ed35a61cfdd70491f9ffba5e677d990b17a05921', 'a860ad41baf6491219cfa3876168161f8fc15749'),
     'tests/admin-paid-pending-http-test.py': (None, 'ccfebf9d6c6d1ea7e487d85ac1ce9fb894abc44b'),
     'tests/keyboard-browser/storage-unavailable.cjs': ('a7a8d948c2576793e763495209d023aae2b3212f', '2fd0b20ad1c15c287d244de8270e8682b935488e'),
     'tests/keyboard-browser/quantity.cjs': ('d2f7b5d3a01b25695b826100005dfa7bd20c0942', '198fcf9835a24e8aab76ee0ab3f350f351a4b3d8'),
-    'tests/keyboard-browser/malformed-hydration.cjs': ('5802c9e4aded1dd267f9a9daa8fe545a00cec0f1', '89d9e6bee23b906ab93a8fd827334adbf9a16154'),
+    'tests/keyboard-browser/malformed-hydration.cjs': ('5802c9e4aded1dd267f9a9daa8fe545a00cec0f1', '7f8f07e32022a770ec20563208f7b2235810a79f'),
     'tests/keyboard-browser/heading.cjs': ('427fc4a577db4a6e8c2197fd61dfdb75a7a0bd7f', 'c594194090e8bab51536a1021190628ab7daf6e4'),
     'tests/keyboard-browser/heading-policy.cjs': ('6af31f0d69a83ad68e55bd9f4f8d1880b2f45efd', '8528b4e06e8f7b4e8306ca733cc875ac9fed6c74'),
     'tests/keyboard-browser/heading-policy-test.cjs': ('e167b29a176bdd7d081da5b6267a50e6e9baf03d', 'edddc0a4319e5fcc8b44b972e05625e4b897da65'),
-    'tests/keyboard-browser/email-restore.cjs': ('750d24ebb8096003ede39feae1797efc01a63b8a', 'a61acd755f553713983952046870b3c554ce257b'),
+    'tests/keyboard-browser/email-restore.cjs': ('750d24ebb8096003ede39feae1797efc01a63b8a', '2e7b916c7cbd1376944145e2d4accc4e2fc77162'),
     'tests/keyboard-browser/storage_identity.py': ('38da96168a315f18613c3e02e9a48176b879138f', '8abc10d55094aa8edf196f7a8217b2c308267b50'),
-    'tests/admin-product-browser/run.py': ('70dd938696cd6ab1b0ea3e83fc1dc3444066a6ac', '0d852bfd80b4017278fa027f518efb37830c1a3f'),
+    'tests/admin-product-browser/run.py': ('70dd938696cd6ab1b0ea3e83fc1dc3444066a6ac', '0c076c0ff56483c1bb9fb60c41e16cacaa472959'),
     'api/applepay.php': ('0d6f1071e86ae6e93e3988bb1bc9317ff4f2f992', 'a21ad42b642a5d1d46951ee85df0507f247a3f8b'),
     'api/googlepay.php': ('1cfd7a11155ada2388e631dfe84aa5ea39b7ed7f', '10fca849b71aaf65220f7ea0929a2ddc171849b6'),
     'api/process-order.php': ('eccb0b3a4f4d6d41d87b7ee3be6f8ac57a75b7f4', 'dbd99cd72e9cd613080f1cad9319ba4cbd5e833e'),
@@ -616,7 +643,7 @@ CHECKOUT_PARITY = {
     'src/payments/PayPalCaptureFinalizer.php': (None, 'a325c4bebc9670a85bdd404f85a441727e59443e'),
     'tests/paypal-capture-parity-http-test.py': (None, '566986b01a72f263249d71de3c41c185c5930580'),
     'src/payments/CheckoutPricing.php': ('dfc35b41b498e30a89860287fd79ddfc22aac9e0', '0949c84682f7a171436f21a1353c1b79e7b81176'),
-    'tests/cart-malformed-hydration-test.cjs': ('c8134ae1b797f5234fb6d851adfdab7817473b35', 'd2e39a983fe61cb078c3b4976de7bfc8f562e4e4'),
+    'tests/cart-malformed-hydration-test.cjs': ('c8134ae1b797f5234fb6d851adfdab7817473b35', '4f999973dd2c0cde025a7e5ac35355c68c54af3c'),
     'tests/checkout-current-prices-test.cjs': (None, '7c71dcde6af043cb2a5b11b3928cadbce93a99e2'),
     'tests/checkout-diagnostics.cjs': (None, '20eda54b3bf8178e27bd0e60aacf085dbcab62f5'),
     'tests/checkout-forget-lifecycle-test.cjs': ('ccb28207adf8ea378b07d42e66eb274534101fc7', 'e6eb439c6cfafe12344813a1ed4636f7814d59d5'),
@@ -624,7 +651,7 @@ CHECKOUT_PARITY = {
     'tests/checkout-sitewide-sale-test.php': (None, '2380022937c713f6b84420c1a8910a4357b9f4a8'),
     'tests/free-shipping-destination-api-test.py': ('7461b88e9cf1cf1d04cd16c61e0ec999a0a7ac52', '37b95da0870e154020b4473d04075f2add842e46'),
     'tests/keyboard-browser/heading-unit-test.py': ('70da678b68116b966fc93d9e3cbb62fe3a483fd0', '2f1e75c2540856655e23d6787ab7f7352069cd6d'),
-    'tests/keyboard-browser/heading_runner.py': ('8abca8a56c4bdaec3a9f25ba8863c9a6fbd34669', '18310bac9302cb23cb196fda8f30971f8c9f8b68'),
+    'tests/keyboard-browser/heading_runner.py': ('8abca8a56c4bdaec3a9f25ba8863c9a6fbd34669', 'fbf8f2814c61b07ec6ac07b18d46041dab5030a4'),
     'tests/keyboard-browser/shipping-identity-test.py': ('55c2de65e6588407c5de3adad78e227f1b4d8007', 'a44460353be8697545ca71f9a7e81754ab4f994a'),
     'tests/paypal-client-test.cjs': ('cc5b490c022d12ad7ccce94a48e5b35d298b58f9', 'a788a8579854495ace7408efb334c84394ce4cbc'),
     'tests/product-gallery-identity-test.py': ('2a27ceb5ed77bb36b8b88d4594836a5e914fbf4d', '8f7859af180126e5cb5d0e74c31b05f5829bc82a'),
@@ -711,6 +738,10 @@ def load_policy(root):
             prior = before
         require(prior == before and re.fullmatch(r'[0-9a-f]{40}', after), 'Exact checkout parity pin mismatch: ' + path)
         changes[path] = 'M' if path in main else 'A'
+    for path, prior in RETIRED_STATIC_FEED.items():
+        require(path not in changes and reviewed.get(path,{}).get('sha')==prior and main.get(path,{}).get('sha')==prior,
+                'Exact retired static feed preimage required')
+        changes[path]='D'
     require(manifest['allowed_changes'] == changes, 'Exact changed path/status map required')
     sources = manifest['source_blobs']
     require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES | set(CHECKOUT_PARITY) | set(SHIPPING_ADMIN)) - {MANIFEST},
@@ -741,10 +772,11 @@ def load_policy(root):
                      for p, (_, after) in LATER_MAIN.items()})
     reviewed.update({p: {'mode': '100644', 'type': 'blob', 'sha': after}
                      for p, (_, after) in CHECKOUT_PARITY.items()})
+    for path in RETIRED_STATIC_FEED: reviewed.pop(path)
     return {'expected': reviewed, 'changes': changes, 'main': main,
             'historical_main': {p: {'before': before, 'after': main[p]['sha']}
                                 for p, before in HISTORICAL_MAIN.items()},
-            'overlay': {p: reviewed[p] for p in set(additions) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | set(HISTORICAL_MAIN) | set(main_delta) | set(LATER_MAIN) | set(CHECKOUT_PARITY)}}
+            'overlay': {**{p: reviewed[p] for p in set(additions) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | set(HISTORICAL_MAIN) | set(main_delta) | set(LATER_MAIN) | set(CHECKOUT_PARITY)}, **{p:None for p in RETIRED_STATIC_FEED}}}
 
 
 def git(root, *args):

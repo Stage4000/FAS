@@ -96,6 +96,28 @@ jobs:
             /tests/showcase-reward-eligibility-preflight-test.php
             /tests/showcase-reward-issuance-test.php
             /src/showcase/ShowcaseRewardPricing.php
+            /admin/ebay-sync-health.php
+            /admin/website-price-form.php
+            /docs/website-prices.md
+            /scripts/install-website-prices.php
+            /src/integrations/EbayAPI.php
+            /src/utils/SqliteSchemaDefinition.php
+            /src/utils/WebsitePrice.php
+            /tests/applepay-client-test.cjs
+            /tests/cart-pricing-test.cjs
+            /tests/ebay-sync-retry-currency-test.php
+            /tests/ebay-trading-currency-contract-test.php
+            /tests/email-restore-preservation-test.cjs
+            /tests/googlepay-client-test.cjs
+            /tests/googlepay-http-test.py
+            /tests/keyboard-browser/malformed-identity-test.cjs
+            /tests/keyboard-browser/malformed-identity.cjs
+            /tests/keyboard-browser/malformed_identity.py
+            /tests/merchant-feed-legacy-route-test.py
+            /tests/wallet-checkout-state-test.cjs
+            /tests/website-price-http-test.py
+            /tests/website-price-install-test.py
+            /tests/website-price-test.php
             /api/validate-coupon.php
             /src/payments/ShowcaseRewardCheckout.php
             /src/payments/ShowcaseRewardReservations.php

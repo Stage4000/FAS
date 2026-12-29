@@ -56,7 +56,7 @@ Verification::initializeRewardIssuance($repo,$proof,$key);
 $v=new Verification($repo,$proof,$key,100);
 $im=imagecreatetruecolor(16,12);imagefill($im,0,0,0x123456);ob_start();imagepng($im);$photo=ShowcasePhoto::fromBytes(ob_get_clean());
 $res=[];
-foreach(['classic','applepay','googlepay','race','abandon','review','expired','bearer','unverified','altered','uncertain'] as $tag){
+foreach(['classic','applepay','googlepay','race','abandon','review','expired','bearer','unverified','altered','uncertain','override'] as $tag){
  $retry=str_pad($tag,40,'_');$email=$tag.'@example.invalid';
  $text='Synthetic approved consent only';
  $r=$repo->accept(ShowcaseSubmission::prepare(['display_name'=>'Fixture','email'=>$email,'caption'=>'Fixture','consent'=>true],$photo,'fixture-v1',$text),$text,$retry);
@@ -140,7 +140,7 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
             'items':ITEMS,'subtotal':23,'tax_amount':0,'discount_code':codes[tag],'discount_amount':1.15,'total_amount':26.85,
             'shipping_cost':5,'shipping_quote':'c'*32,'shipping_index':0,'shipping_address':ADDRESS},**override),auth)[:2]
     def wallet(tag,kind,seq,auth,**override):
-        return request('/api/'+kind+'.php',dict({'action':'create','attempt_id':f'{seq:032x}','items':ITEMS,
+        return request('/api/'+kind+'.php',dict({'action':'create','attempt_id':f'{seq:032x}','items':[dict(item,unit_price=f"{item['unit_price']:.2f}") for item in ITEMS],
             'email':tag+'@example.invalid','first_name':'Fixture','last_name':'Buyer','address':ADDRESS,
             'coupon_code':codes[tag],'expected_total':'26.85','shipping_quote':'c'*32,'shipping_index':0},**override),auth)[:2]
     def rows():
@@ -159,12 +159,12 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
         status2,body2,_=request('/api/process-order.php',payload,auth)
         check(status2==status,'classic duplicate capture same state')
         return order_id
-    def capture_wallet(kind,seq,auth,reply,review=False):
+    def capture_wallet(kind,seq,auth,reply,review=False,amount='26.85'):
         pid=reply['paypal_order_id'];path=base/f'wallet-{pid}.json'
         data=json.loads(path.read_text());data['status']='COMPLETED'
         data['payment_source']={('apple_pay' if kind=='applepay' else 'google_pay'): {}}
         data['purchase_units'][0]['payments']={'captures':[{'id':f'WALLETCAP{seq:04d}','status':'COMPLETED','final_capture':True,
-            'amount':{'currency_code':'USD','value':'26.85'}}]}
+            'amount':{'currency_code':'USD','value':amount}}]}
         path.write_text(json.dumps(data))
         for _ in range(2):
             status,body,_=request('/api/'+kind+'.php',{'action':'capture','attempt_id':f'{seq:032x}'},auth)
@@ -263,6 +263,17 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
             db.execute("UPDATE orders SET discount_code='FAS-SHOWCASE-REWARD' WHERE id=?",(oid,))
         capture_classic(body,auth,11)
         check(rows()[-1][5]=='consumed','same verified receipt reconciles after exact marker restored')
+        # The separately approved reward applies to the precise override,
+        # never the bypassed product or site sale and never shipping.
+        with sqlite3.connect(dbfile) as db: db.execute('UPDATE products SET website_override_cents=1250 WHERE id=1')
+        auth=seed();override_items=[{'product_id':1,'quantity':1,'unit_price':'12.50'},{'product_id':2,'quantity':1,'unit_price':'15.00'}]
+        status,body=preview('override',auth,subtotal=27.5,items=override_items)
+        check(status==200 and body['discount_amount']==1.38,'reward rounds 5% of explicit override plus individual sale')
+        status,body=wallet('override','applepay',8,auth,items=override_items,expected_total='31.12')
+        check(status==200 and body['amount']=='31.12','wallet exact override and reward amount')
+        capture_wallet('applepay',8,auth,body,amount='31.12')
+        check(rows()[-1][2:6]==(27.5,1.38,31.12,'consumed'),'override line reward consumed once')
+        with sqlite3.connect(dbfile) as db: db.execute('UPDATE products SET website_override_cents=NULL WHERE id=1')
         # Genuine captured but inventory lost: consume exactly once, hold fulfillment.
         auth=seed();status,body=classic('review',auth)
         check(status==200,'review fixture reserve')
@@ -271,7 +282,7 @@ header('Content-Type: application/json');echo json_encode(['csrf'=>$token]);
         check(rows()[-1][5]=='consumed_review','captured inventory conflict consumes once without ordinary coupon deduction')
         with sqlite3.connect(dbfile) as db:
             check(db.execute("SELECT times_used FROM coupons WHERE code='GENERIC5'").fetchone()[0]==1,'reward settlement does not increment ordinary coupons')
-            check(db.execute('SELECT COUNT(*) FROM showcase_reward_reservations').fetchone()[0]==8,'exact eight reservations')
+            check(db.execute('SELECT COUNT(*) FROM showcase_reward_reservations').fetchone()[0]==9,'exact nine reservations')
             content=str(db.execute('SELECT * FROM orders').fetchall())+str(db.execute('SELECT * FROM applepay_attempts').fetchall())+str(db.execute('SELECT * FROM showcase_reward_reservations').fetchall())
             check(not any(code in content for code in codes.values()),'no raw capability in commerce rows, attempts or reservations')
         # Private CLI is separately read-only and emits no buyer or capability.

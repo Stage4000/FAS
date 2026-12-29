@@ -3,6 +3,8 @@
 const m=require('./malformed-identity.cjs'),q=require('./quantity.cjs'),s=require('./storage-unavailable.cjs');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const raw=fs.readFileSync(path.join(__dirname,'../../public/js/main.js')),before=m.restoreMain(raw);let checks=0;
+assert.equal(hash(m.restorePricingMain(raw)),m.PRICE_PREIMAGE_SHA);checks++;
+for(const changed of [m.restorePricingMain(raw),Buffer.concat([raw,Buffer.from('changed')]),raw.subarray(0,-1)]){assert.throws(()=>m.restorePricingMain(changed));checks++;}
 assert.equal(hash(before),'3a38e022e228f573c06f5272fe80f56754a438fb40e2ed699f59990d2817abf2');checks++;
 assert.equal(s.FIX,hash(before));checks++;
 const quantityCandidate=q.storageMain(raw);assert.equal(hash(quantityCandidate),q.CANDIDATE_SHA);checks++;

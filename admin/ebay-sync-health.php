@@ -122,8 +122,15 @@ function eshRetryItem(PDO $db, EbaySyncHealth $syncHealth, array $config, string
 
     $rawItem = $details['item'] ?? [];
     $title = $rawItem['Title'] ?? ('eBay Item ' . $ebayItemId);
-    $price = $rawItem['SellingStatus']['CurrentPrice']['__value__']
-        ?? $rawItem['StartPrice']['__value__']
+    // CurrentPrice is a decimal string in the actual Trading SimpleXML
+    // adapter; older/alternate response envelopes may preserve __value__.
+    // Do not cast an array or invent currency/amount if the value is absent.
+    $readPrice = static function ($value) {
+        if (is_array($value)) return $value['__value__'] ?? null;
+        return is_string($value) || is_int($value) || is_float($value) ? $value : null;
+    };
+    $price = $readPrice($rawItem['SellingStatus']['CurrentPrice'] ?? null)
+        ?? $readPrice($rawItem['StartPrice'] ?? null)
         ?? 0;
     // GetItem reports the total listed quantity, including units already sold.
     $totalQuantity = max(0, (int) ($rawItem['Quantity'] ?? 1));
@@ -135,6 +142,7 @@ function eshRetryItem(PDO $db, EbaySyncHealth $syncHealth, array $config, string
         'id' => $ebayItemId,
         'title' => $title,
         'price' => $price,
+        'currency' => $rawItem['Currency'] ?? null,
         'quantity' => $quantity,
         'image' => $details['image'] ?? null,
         'images' => $details['images'] ?? [],

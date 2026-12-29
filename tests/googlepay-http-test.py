@@ -89,10 +89,16 @@ try:
     check(request('/api/googlepay.php',{'action':'invalid'},auth)[0]==400,'invalid action rejected')
     check(request('/api/paypal-webhook.php',{'id':'WH-FAKE','event_type':'PAYMENT.CAPTURE.COMPLETED'},
         {'Content-Type':'application/json'})[0]==401,'unsigned webhook cannot complete orders')
-    data={'action':'create','attempt_id':'a'*32,'items':[{'product_id':'1','quantity':2}],
+    data={'action':'create','attempt_id':'a'*32,'items':[{'product_id':'1','quantity':2,'unit_price':'10.00'}],
         'email':'test@example.invalid','first_name':'Test','last_name':'Buyer',
         'address':{'address1':'100 Test Road','address2':'','city':'Test City','state':'CA','zip':'90001','country':'US'},
         'shipping_quote':'c'*32,'shipping_index':0,'expected_total':'25.00'}
+    missing=dict(data,items=[{'product_id':'1','quantity':2}])
+    code,bad,_=request('/api/googlepay.php',missing,auth)
+    check(code==400 and bad['code']=='invalid_amount','new wallet attempt requires every displayed unit price')
+    forged=dict(data,items=[{'product_id':'1','quantity':2,'unit_price':'9.00'}])
+    code,bad,_=request('/api/googlepay.php',forged,auth)
+    check(code==409 and bad['code']=='price_changed','stale per-unit price rejected before provider')
     code,bad,_=request('/api/googlepay.php',dict(data,expected_total='0.01'),auth)
     check(code==409 and bad['code']=='total_changed','tampered total rejected before create')
     code,created,_=request('/api/googlepay.php',data,auth)

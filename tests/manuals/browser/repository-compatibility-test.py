@@ -130,6 +130,11 @@ def main():
     b99 = dict(policy['main'], **g.entries_map(inventory['additions']))
     check('legacy keyboard rejects exact 309 manuals additions', lambda: h['verify_tree'](base, b99, candidate), False)
     check('keyboard accepts only verified exact overlay', lambda: h['verify_tree'](base, policy['expected'], candidate, policy['overlay']))
+    # The one reviewed static price file is retired. Restoring even its exact
+    # old bytes must fail rather than reintroduce stale public pricing.
+    stale=copy.deepcopy(policy['expected']);stale['google-merchant-feed.txt']=policy['main']['google-merchant-feed.txt']
+    check('reject resurrected historical static feed',lambda:g.verify_tree(stale,policy['expected']),False)
+    check('keyboard rejects resurrected historical static feed',lambda:h['verify_tree'](base,stale,candidate,policy['overlay']),False)
     for rel in [e['path'] for e in inventory['additions']] + list(g.SHOWCASE_ADDITIONS) + list(g.HISTORICAL_MAIN) + list(g.LATER_MAIN) + list(g.CHECKOUT_PARITY) + ['admin/products.php', 'includes/header.php']:
         for kind in ['modified', 'missing', 'mode', 'type']:
             tree = copy.deepcopy(policy['expected'])
