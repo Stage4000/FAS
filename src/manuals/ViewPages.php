@@ -12,7 +12,7 @@ final class ViewPages
     public const MAX_PAGES = 5000;
 
     private function __construct(private string $directory, private array $rows,
-        private int $manualId, private string $sourceSha, private ?string $textSha) {}
+        private int $manualId, private string $sourceSha, private ?string $textSha, private string $manifestSha) {}
 
     public static function open(string $originalRoot, string $webRoot, int $manualId, string $sha): self
     {
@@ -55,7 +55,7 @@ final class ViewPages
             ];
         }
         return new self($dir, $rows, $manualId, $sha,
-            self::digest($manifest['reviewed_text_sha256'] ?? null) ? $manifest['reviewed_text_sha256'] : null);
+            self::digest($manifest['reviewed_text_sha256'] ?? null) ? $manifest['reviewed_text_sha256'] : null, hash('sha256', $raw));
     }
 
     public function browserManifest(): array
@@ -84,6 +84,16 @@ final class ViewPages
     public function validateReviewedText(string $raw): ReviewedViewText
     {
         return ReviewedViewText::fromJson($raw, $this->manualId, $this->sourceSha, $this->rows);
+    }
+
+    /** Exact digest is explicitly selected in private configuration for an already-published title. */
+    public function machineSearch(mixed $receipt): MachineViewSearch
+    {
+        if (!self::digest($receipt)) throw new \OutOfBoundsException('Machine search unavailable');
+        require_once __DIR__ . '/MachineViewSearch.php';
+        $raw = self::readRegular($this->directory, 'machine-search.json', MachineViewSearch::MAX_BYTES);
+        if (!hash_equals($receipt, hash('sha256', $raw))) throw new \UnexpectedValueException('Machine search receipt changed');
+        return MachineViewSearch::fromJson($raw, $this->manualId, $this->sourceSha, $this->manifestSha, $this->rows);
     }
 
     public function pageBytes(int $page): string
