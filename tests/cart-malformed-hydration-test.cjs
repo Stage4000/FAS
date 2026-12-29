@@ -9,7 +9,50 @@ const before=zlib.gunzipSync(Buffer.from(manifest.files['public/js/main.js'].bas
 const capBlock="                const cappedQuantity = Number(stockLimit);\n                if (!Number.isInteger(cappedQuantity) || cappedQuantity < 1) {\n                    return;\n                }\n                item.quantity = cappedQuantity;";assert.equal(source.split(capBlock).length,2);const guardOnly=source.replace(capBlock,'                item.quantity = stockLimit;');assert.equal(digest(guardOnly),'f2a8bb3dc24e98bedf2eeb1cbadcf27f58ff5ab946e80afdc4b974317f969458');
 const sources={baseline:before,candidate:source,'hydration-only':guardOnly};
 const cartSource=fs.readFileSync(path.join(root,'cart.php'),'utf8');assert.equal(digest(cartSource),'70e1ebb8777af67a94377dfc6d5b237b65f409da448f7ce10b32c757a1606b59');
-const checkoutSource=fs.readFileSync(path.join(root,'checkout.php'),'utf8');
+const currentCheckout=fs.readFileSync(path.join(root,'checkout.php'),'utf8');
+const rewardCheckoutBlocks = [
+  [
+    "document.getElementById('discount-code').textContent = appliedCoupon.code;",
+    "document.getElementById('discount-code').textContent = showcaseRewardCode(appliedCoupon.code) ? 'Showcase reward' : appliedCoupon.code;",
+    1
+  ],
+  [
+    "async function applyCoupon() {",
+    "function showcaseRewardCode(value) { return String(value || '').trim().toUpperCase().startsWith('FAS-SHOWCASE-'); }\nfunction couponAnalyticsCode(value) { return showcaseRewardCode(value) ? 'showcase_reward' : value; }\nasync function applyCoupon() {",
+    1
+  ],
+  [
+    "coupon_code: code,",
+    "coupon_code: couponAnalyticsCode(code),",
+    3
+  ],
+  [
+    "coupon_code: data.code,",
+    "coupon_code: couponAnalyticsCode(data.code),",
+    1
+  ],
+  [
+    "coupon_code: removedCoupon",
+    "coupon_code: couponAnalyticsCode(removedCoupon)",
+    1
+  ],
+  [
+    "body: JSON.stringify({ code, subtotal })",
+    "body: JSON.stringify(showcaseRewardCode(code) ? {\n                code, subtotal, email: document.getElementById('checkout-email').value.trim(),\n                items: getCheckoutItems().map(item => ({product_id: item.id, quantity: item.quantity}))\n            } : { code, subtotal })",
+    1
+  ]
+];
+function restoreRewardCheckout(source) {
+ assert.equal(digest(source), '8d84cfdef20bd13e4be8cf54260c8ec357f85605cca3fe8bec7845c8d55a7838');
+ for(const [prior,current,count] of rewardCheckoutBlocks) {
+  assert.equal(source.split(current).length,count+1);
+  source=source.split(current).join(prior);
+ }
+ assert.equal(digest(source),'20b67595c8eff0e2e62eec50962fa878b8e032ceff21f7d0fef171b1453ddf06');
+ return source;
+}
+const checkoutSource=restoreRewardCheckout(currentCheckout);
+assert.throws(()=>restoreRewardCheckout(checkoutSource));assert.throws(()=>restoreRewardCheckout(currentCheckout+'changed'));
 const checkoutHelpLine='<p class="small mb-0 mt-2"><a href="/contact#shipping-returns" class="alert-link">Shipping and return help</a></p>\n';
 function restoreCheckoutHelp(source){assert.equal(digest(source),'20b67595c8eff0e2e62eec50962fa878b8e032ceff21f7d0fef171b1453ddf06');assert.equal(source.split(checkoutHelpLine).length,2);const prior=source.replace(checkoutHelpLine,'');assert.equal(digest(prior),'0733c4a39a093c2fe3dc5ce3ef49e2469674b30de62a486f7783e12fea08b46d');return prior;}
 const preHelpCheckout=restoreCheckoutHelp(checkoutSource);

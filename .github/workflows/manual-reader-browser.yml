@@ -96,6 +96,12 @@ jobs:
             /tests/showcase-reward-eligibility-preflight-test.php
             /tests/showcase-reward-issuance-test.php
             /src/showcase/ShowcaseRewardPricing.php
+            /api/validate-coupon.php
+            /src/payments/ShowcaseRewardCheckout.php
+            /src/payments/ShowcaseRewardReservations.php
+            /scripts/showcase-reward-reservations.php
+            /tests/showcase-reward-checkout-http-test.py
+            /docs/showcase-reward-checkout-preflight.md
             /src/showcase/ShowcaseRewardVerification.php
             /src/showcase/ShowcaseRewardVerificationMessage.php
             /tests/showcase-reward-verification-test.php

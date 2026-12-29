@@ -126,51 +126,67 @@ function createOrder($input, $orderModel, $productModel)
         exit;
     }
     
-    \FAS\CheckoutDiagnostics\Trace::mark('price_cart');
-    $priced=CheckoutPricing::calculate($input,$shippingQuote['cart'],$productModel,
-        \FAS\Payments\ApplePayContext::catalogCents($selectedRate['total_charge']));
-    
-    // Generate order number
-    $orderNumber = $orderModel->generateOrderNumber();
-    
-    // Create order
-    $orderData = [
-        'order_number' => $orderNumber,
-        'customer_email' => $input['customer_email'],
-        'customer_name' => $input['customer_name'] ?? null,
-        'customer_phone' => $input['customer_phone'] ?? null,
-        'billing_address' => $input['billing_address'] ?? null,
-        'shipping_address' => $input['shipping_address'] ?? null,
-        'subtotal' => $priced['subtotal'],
-        'shipping_cost' => $priced['shipping_cost'],
-        'tax_amount' => $priced['tax_amount'],
-        'discount_code' => $priced['discount_code'],
-        'discount_amount' => $priced['discount_amount'],
-        'total_amount' => $priced['total_amount'],
-        'payment_method' => 'paypal',
-        'payment_status' => 'pending',
-        'paypal_order_id' => null,
-        'order_status' => 'pending',
-        'notes' => $input['notes'] ?? null
-    ];
-    
-    $orderItems = $priced['items'];
-    \FAS\CheckoutDiagnostics\Trace::mark('persist_order');
-    
-    $db = $productModel->getDb();
-    $db->beginTransaction();
-    try {
-        $orderId = $orderModel->create($orderData);
-        if (!$orderId || !$orderModel->addItems($orderId, $orderItems)) {
-            throw new RuntimeException('Failed to create order.');
+    $store=static function(?array $reward=null) use ($input,$orderModel,$productModel,$shippingQuote,$selectedRate,$shippingKey):array {
+        $db = $productModel->getDb();
+        if ($reward!==null) $db->beginTransaction();
+        try {
+            if ($reward!==null) $db->exec('UPDATE main.orders SET id=id WHERE 0');
+            \FAS\CheckoutDiagnostics\Trace::mark('price_cart');
+            $priced=CheckoutPricing::calculate($input,$shippingQuote['cart'],$productModel,
+                \FAS\Payments\ApplePayContext::catalogCents($selectedRate['total_charge']),$reward);
+
+            // Generate order number
+            $orderNumber = $orderModel->generateOrderNumber();
+
+            // Create order
+            $orderData = [
+                'order_number' => $orderNumber,
+                'customer_email' => $input['customer_email'],
+                'customer_name' => $input['customer_name'] ?? null,
+                'customer_phone' => $input['customer_phone'] ?? null,
+                'billing_address' => $input['billing_address'] ?? null,
+                'shipping_address' => $input['shipping_address'] ?? null,
+                'subtotal' => $priced['subtotal'],
+                'shipping_cost' => $priced['shipping_cost'],
+                'tax_amount' => $priced['tax_amount'],
+                'discount_code' => $priced['discount_code'],
+                'discount_amount' => $priced['discount_amount'],
+                'total_amount' => $priced['total_amount'],
+                'payment_method' => 'paypal',
+                'payment_status' => 'pending',
+                'paypal_order_id' => null,
+                'order_status' => 'pending',
+                'notes' => $input['notes'] ?? null
+            ];
+
+            $orderItems = $priced['items'];
+            \FAS\CheckoutDiagnostics\Trace::mark('persist_order');
+            if ($reward===null) $db->beginTransaction();
+
+
+            $orderId = $orderModel->create($orderData);
+            if (!$orderId || !$orderModel->addItems($orderId, $orderItems)) {
+                throw new RuntimeException('Failed to create order.');
+            }
+            ShippingOrder::record($db, (int)$orderId, $shippingKey, $shippingQuote, $selectedRate);
+            if ($reward!==null) \FAS\Payments\ShowcaseRewardReservations::reserve($db,(int)$orderId,$reward);
+            $db->commit();
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $e;
         }
-        ShippingOrder::record($db, (int)$orderId, $shippingKey, $shippingQuote, $selectedRate);
-        $db->commit();
-    } catch (Throwable $e) {
-        if ($db->inTransaction()) $db->rollBack();
-        throw $e;
+
+        return [$orderId,$orderNumber];
+    };
+    if (is_string($input['discount_code']??null) && CheckoutPricing::rewardCode($input['discount_code'])) {
+        require_once __DIR__.'/../src/payments/ShowcaseRewardCheckout.php';
+        $config=require __DIR__.'/../src/config/config.php';
+        [$orderId,$orderNumber]=\FAS\Payments\ShowcaseRewardCheckout::withConfigured($productModel->getDb(),
+            $config['showcase_reward_checkout']??null,strtoupper(trim($input['discount_code'])),$input['customer_email'],$store);
+    } else {
+        [$orderId,$orderNumber]=$store();
     }
-    
+
     echo json_encode([
         'success' => true,
         'order_id' => $orderId,

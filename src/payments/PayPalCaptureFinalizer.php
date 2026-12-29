@@ -97,9 +97,14 @@ final class PayPalCaptureFinalizer
                     $deduct->execute([$qty, $id, $qty]);
                     if ($deduct->rowCount() !== 1) throw new RuntimeException('Inventory update failed under checkout lock');
                 }
-                if (!empty($order['discount_code']) && !(new Coupon($db))->incrementUsage($order['discount_code'])) {
+                if (!empty($order['discount_code']) && $order['discount_code']!=='FAS-SHOWCASE-REWARD' && !(new Coupon($db))->incrementUsage($order['discount_code'])) {
                     throw new RuntimeException('Coupon usage update failed under checkout lock');
                 }
+            }
+            if (($order['discount_code']??null)==='FAS-SHOWCASE-REWARD'
+                || $db->query("SELECT 1 FROM main.sqlite_master WHERE name='showcase_reward_reservations'")->fetchColumn()) {
+                require_once __DIR__.'/ShowcaseRewardReservations.php';
+                ShowcaseRewardReservations::consume($db,$order,$captureId,(bool)$issues);
             }
             if (!$orders->update($orderId, $changes)) throw new RuntimeException('Unable to record captured payment');
             if ($preparePaidNotice && PaidOrderNoticeQueue::recordFresh($db,$orderId,$state==='review'?'review':'paid')==='unavailable') {

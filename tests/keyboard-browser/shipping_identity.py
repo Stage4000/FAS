@@ -49,6 +49,22 @@ SUPPORT_FOOTER_NEW = b'support@flipandstrip.com'
 SHIPPING_RETURN_HELP_PINS = {'product.php': ('6331a191c59bf7ef205e37231ecb9ea53a1d073e73e478b4b93635b3113e0902', '542d833ceeb29d567b2880816f2358723f729bb320ba35a9b5c0335a83407470', b'                            <a href="/contact#shipping-returns" class="d-inline-block mt-1">Shipping and return help</a>\n'), 'checkout.php': ('0733c4a39a093c2fe3dc5ce3ef49e2469674b30de62a486f7783e12fea08b46d', '20b67595c8eff0e2e62eec50962fa878b8e032ceff21f7d0fef171b1453ddf06', b'<p class="small mb-0 mt-2"><a href="/contact#shipping-returns" class="alert-link">Shipping and return help</a></p>\n'), 'includes/footer.php': ('107cb2e6c39757d0033a5c40505a543f8b498a7bdb593d936ed263880b1951b8', 'd5d142a22809cec9a9ccfa529b4f70aef5f62f6e43cd716ed61fde18d1d057e0', b'                        <li><a href="/contact#shipping-returns" class="text-white-50 text-decoration-none">Shipping and returns</a></li>\n')}
 
 
+# Reviewed reward checkout UI only; historical comparisons strip exact known bytes.
+SHOWCASE_CHECKOUT_BEFORE = '20b67595c8eff0e2e62eec50962fa878b8e032ceff21f7d0fef171b1453ddf06'
+SHOWCASE_CHECKOUT_AFTER = '8d84cfdef20bd13e4be8cf54260c8ec357f85605cca3fe8bec7845c8d55a7838'
+SHOWCASE_CHECKOUT_BLOCKS = ((b"document.getElementById('discount-code').textContent = appliedCoupon.code;", b"document.getElementById('discount-code').textContent = showcaseRewardCode(appliedCoupon.code) ? 'Showcase reward' : appliedCoupon.code;", 1), (b'async function applyCoupon() {', b"function showcaseRewardCode(value) { return String(value || '').trim().toUpperCase().startsWith('FAS-SHOWCASE-'); }\nfunction couponAnalyticsCode(value) { return showcaseRewardCode(value) ? 'showcase_reward' : value; }\nasync function applyCoupon() {", 1), (b'coupon_code: code,', b'coupon_code: couponAnalyticsCode(code),', 3), (b'coupon_code: data.code,', b'coupon_code: couponAnalyticsCode(data.code),', 1), (b'coupon_code: removedCoupon', b'coupon_code: couponAnalyticsCode(removedCoupon)', 1), (b'body: JSON.stringify({ code, subtotal })', b"body: JSON.stringify(showcaseRewardCode(code) ? {\n                code, subtotal, email: document.getElementById('checkout-email').value.trim(),\n                items: getCheckoutItems().map(item => ({product_id: item.id, quantity: item.quantity}))\n            } : { code, subtotal })", 1))
+def restore_pre_showcase_checkout(data):
+    if hashlib.sha256(data).hexdigest()!=SHOWCASE_CHECKOUT_AFTER:
+        raise ValueError('Exact reviewed Showcase checkout required')
+    for before,after,count in SHOWCASE_CHECKOUT_BLOCKS:
+        if data.count(after)!=count:
+            raise ValueError('Exact Showcase checkout substitution required')
+        data=data.replace(after,before)
+    if hashlib.sha256(data).hexdigest()!=SHOWCASE_CHECKOUT_BEFORE:
+        raise ValueError('Exact prior checkout required')
+    return data
+
+
 def restore_pre_shipping_return_help(path,data):
     before,after,marker=SHIPPING_RETURN_HELP_PINS[path]
     if hashlib.sha256(data).hexdigest()!=after or data.count(marker)!=1:
@@ -60,6 +76,8 @@ def restore_pre_shipping_return_help(path,data):
 
 
 def normalize_shipping_return_help(path,data):
+    if path=='checkout.php' and hashlib.sha256(data).hexdigest()==SHOWCASE_CHECKOUT_AFTER:
+        data=restore_pre_showcase_checkout(data)
     if path in SHIPPING_RETURN_HELP_PINS and hashlib.sha256(data).hexdigest()==SHIPPING_RETURN_HELP_PINS[path][1]:
         return restore_pre_shipping_return_help(path,data)
     return data
