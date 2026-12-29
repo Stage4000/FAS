@@ -55,64 +55,33 @@ $subject = str_replace(["\r", "\n"], '', $subject);
 // Strip control characters from message except tabs (preserve intentional formatting)
 $message = preg_replace('/[\r\n\x00-\x08\x0B-\x1F\x7F]/', ' ', $message);
 
-// Verify Turnstile if enabled
-if (!empty($config['turnstile']['enabled']) && !empty($config['turnstile']['secret_key'])) {
-    if (empty($turnstileToken)) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Please complete the security verification']);
-        exit;
+// Verify a fresh token for this exact form before notifying the merchant.
+require_once __DIR__ . '/../includes/contact-turnstile.php';
+require_once __DIR__ . '/../includes/contact-spam-signals.php';
+$contactProtection = fas_contact_turnstile_settings($config);
+$contactStatus = fas_contact_turnstile_status($contactProtection, $turnstileToken);
+if ($contactStatus !== 200) {
+    if (!empty($contactProtection['enabled']) && in_array($contactStatus, [400, 403], true)) {
+        fas_contact_spam_record(fas_contact_spam_directory(), $_SERVER, 'verification_rejected');
     }
-    
-    // Verify token with Cloudflare
-    $verifyUrl = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-    $verifyData = [
-        'secret' => $config['turnstile']['secret_key'],
-        'response' => $turnstileToken,
-        'remoteip' => $_SERVER['REMOTE_ADDR'] ?? ''
-    ];
-    
-    $ch = curl_init($verifyUrl);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($verifyData));
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
-    
-    $verifyResponse = curl_exec($ch);
-    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    
-    if ($httpCode !== 200 || !$verifyResponse) {
-        http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'Unable to verify security token']);
-        exit;
-    }
-    
-    $verifyResult = json_decode($verifyResponse, true);
-    if (!is_array($verifyResult) || !array_key_exists('success', $verifyResult)
-        || !is_bool($verifyResult['success'])) {
-        http_response_code(500);
-        echo json_encode(['success' => false, 'message' => 'Unable to verify security token']);
-        exit;
-    }
-
-    if ($verifyResult['success'] === false) {
-        http_response_code(400);
-        echo json_encode(['success' => false, 'message' => 'Security verification failed. Please try again.']);
-        exit;
-    }
+    http_response_code($contactStatus);
+    echo json_encode(['success'=>false,'message'=>$contactStatus === 503
+        ? 'Security verification is temporarily unavailable. Please try again or use Direct Support.'
+        : 'Please complete the security verification and try again.']);
+    exit;
 }
 
 // Store submission in database or send email
 // Current implementation: Send email notification to site admin
 
-$siteEmail = $config['site']['email'] ?? 'info@flipandstrip.com';
+$contactRecipient = fas_contact_recipient();
+$siteEmail = $contactRecipient ?? ($config['site']['email'] ?? 'info@flipandstrip.com');
 $siteUrl = $config['site']['url'] ?? 'https://flipandstrip.com';
 $siteName = str_replace(["\r", "\n"], '', $config['site']['name'] ?? 'Flip and Strip');
 $siteHost = parse_url($siteUrl, PHP_URL_HOST) ?: 'flipandstrip.com';
 $siteHost = preg_replace('/^www\./', '', strtolower($siteHost));
 $mailFrom = str_replace(["\r", "\n"], '', $config['site']['from_email'] ?? ('no-reply@' . $siteHost));
+if ($contactRecipient !== null) $mailFrom = 'no-reply@flipandstrip.com';
 
 if (!filter_var($mailFrom, FILTER_VALIDATE_EMAIL)) {
     $mailFrom = 'no-reply@flipandstrip.com';
@@ -139,9 +108,13 @@ try {
     $mailSent = false;
 }
 
+if (!empty($contactProtection['enabled'])) {
+    fas_contact_spam_record(fas_contact_spam_directory(), $_SERVER, $mailSent ? 'accepted' : 'mail_unavailable');
+}
+
 // Log email failures to help diagnose delivery issues
 if (!$mailSent) {
-    error_log("Contact form: Failed to send email notification for submission from $email");
+    error_log("Contact form: Local mail transport did not accept the notification.");
     http_response_code(503);
     echo json_encode(['success' => false, 'message' => 'Your message could not be sent. Please try again.']);
     exit;

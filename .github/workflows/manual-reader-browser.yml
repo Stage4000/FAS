@@ -151,6 +151,16 @@ jobs:
             /docs/customer-dropdown-source-inventory.md
             /tests/keyboard-browser/storage-identity-test.py
             /contact.php
+            /api/contact-form.php
+            /includes/contact-turnstile.php
+            /includes/contact-spam-signals.php
+            /scripts/contact-country-data.php
+            /docs/contact-spam-signals.md
+            /tests/contact-delivery-test.py
+            /tests/contact-provider-response-http-test.py
+            /tests/contact-turnstile-test.php
+            /tests/contact-spam-signals-test.php
+            /tests/contact-spam-signals-integration-test.py
             /tests/footer-credit-test.py
             /tests/seo-presentation-http-test.py
             /tests/keyboard-browser/shipping-return-help-browser.cjs

@@ -17,7 +17,7 @@ foreach (array_slice($argv, 1) as $arg) {
 
 function extractValidation($root, $endpoint) {
     $specs = [
-        'contact-form' => ['// Get POST data', '// Verify Turnstile if enabled', [
+        'contact-form' => ['// Get POST data', '// Verify a fresh token for this exact form before notifying the merchant.', [
             '7732e909026c4435c15a760cf81f383ea973a8288436b95ee1f2207bcb101360' => 2,
             '9b25f4fd2e3f67aa5983e02c6533981062ae9302e43dab26a7bef3cf71f017d3' => 2,
         ]],
@@ -29,6 +29,9 @@ function extractValidation($root, $endpoint) {
     ];
     [$start, $end, $allowed] = $specs[$endpoint];
     $source = file_get_contents($root . '/api/' . $endpoint . '.php');
+    if ($endpoint === 'contact-form' && is_string($source) && substr_count($source, $end) === 0) {
+        $end = '// Verify Turnstile if enabled'; // Original exact historical validation slice remains accepted.
+    }
     if ($source === false || substr_count($source, $start) !== 1 || substr_count($source, $end) !== 1) {
         throw new RuntimeException('Extraction markers changed: ' . $endpoint);
     }

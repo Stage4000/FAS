@@ -175,7 +175,7 @@ def verify_candidate(*, compatibility=None) -> dict:
         if compatibility is not None:
             if path in {"contact.php", "product.php", "checkout.php", "includes/sale-helper.php"}:
                 expected_after = compatibility["overlay"][path]["sha"]
-            elif path in {'admin/purgestore.php','cart.php','products.php','public/js/growth.js','src/integrations/EbayAPI.php'}:
+            elif path in {'api/contact-form.php','admin/purgestore.php','cart.php','products.php','public/js/growth.js','src/integrations/EbayAPI.php'}:
                 expected_after = compatibility["overlay"][path]["sha"]
             elif path in reviewed_later_runtime:
                 expected_after = reviewed_later_runtime[path]
