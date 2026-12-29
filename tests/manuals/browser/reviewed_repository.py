@@ -545,7 +545,7 @@ CHECKOUT_PARITY = {
     'src/payments/ApplePayFactory.php': ('45f6526d9d9c586e96cad95909c30802d3507c27', 'cc547d1eec05caf96f1d8f2ff39b19d0b1c4e8a7'),
     'tests/wallet-override-price-http-test.py': (None, 'e05d19a3b342dab81beb91b6d5f943d85440fc12'),
     'tests/manuals/browser/check.cjs': ('d204c4cc71a3c4f01c836489d7fa4c14afecd7c8', '38ca7ab3f7ddee59afe3044772bdd7609bff03b4'),
-    'tests/manuals/browser/curl-opacity-check.cjs': (None, 'b3276cf15971f6be209c9983add36b7dcfadcb03'),
+    'tests/manuals/browser/curl-opacity-check.cjs': (None, '4d73dbe8ae32c0b40464abbf96d7f10599b5da7a'),
     'admin/error-monitor.php': ('0fd6a3a721b1f23ea1edd3e2c435570232a60fcd', '79183824675b8b99155f18adc448accf50325335'),
     'src/utils/ErrorMonitor.php': ('b57f09f46877c5dcd8035834b77d59898727483f', '457b5f4db861ad49998997149161577583064061'),
     'docs/easyship-verified-parcel-acceptance.md': (None, 'c6df2a5335441f2982715f02a19dd251c87ad2ae'),
