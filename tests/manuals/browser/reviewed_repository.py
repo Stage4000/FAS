@@ -697,6 +697,7 @@ CHECKOUT_PARITY = {
 
 
 TRANSLATION_SOURCE = {
+    'tests/keyboard-browser/shipping-identity-test.py': ('ba42044c3fe7fc558e102bb41448d9668d1563d1', '2d5b86230306748fabc4c72cadc4033ceb68d001'),
     'admin/settings.php': ('a238685f058335648811d2e4f2af425aaedf469e', '70e4c6d028ce77957794aa3e099f0b692ba68b25'),
     'admin/translation-settings.php': (None, 'b3b2ee8593cb2e9438fc7898e000ab72b7887931'),
     'docs/google-cloud-translation.md': (None, '106ce8fa296ca4a7182f9586782e3c593ca5222f'),
