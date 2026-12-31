@@ -46,7 +46,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST') {
         fas_security_event('settings_account','translation_settings_changed',(int)$admin['id']);
         $_SESSION['translation_settings_notice']=$action==='clear'
             ? 'Translation key removed. The public translation controls are disabled.'
-            : 'Translation settings saved. No Google requests were made by saving these settings.';
+            : 'Translation settings saved. No provider request was made by saving these settings.';
         header('Location: /admin/translation-settings.php',true,303);
         exit;
     } catch (InvalidArgumentException $e) {
@@ -82,35 +82,56 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST') {
         <div class="card-body">
             <div class="d-flex align-items-start justify-content-between flex-wrap gap-3">
                 <div>
-                    <h2 id="translation-status" class="h4 mb-2">Google Cloud Translation</h2>
-                    <?php if ($settings['api_key']!==''): ?>
-                        <span class="badge bg-success">API key saved</span>
-                        <p class="text-muted mt-2 mb-0">The product page language selector is available. The key has not been verified by a live provider request.</p>
+                    <h2 id="translation-status" class="h4 mb-2">Translation provider</h2>
+                    <?php if ($settings['enabled']): ?>
+                        <span class="badge bg-success">Enabled for eligible eBay listings</span>
+                        <p class="text-muted mt-2 mb-0">The configured provider has not been verified by a live request. Customers must explicitly choose Spanish.</p>
+                    <?php elseif ($settings['api_key']!==''): ?>
+                        <span class="badge bg-secondary">Credentials saved; disabled</span>
+                        <p class="text-muted mt-2 mb-0">The storefront remains English until you explicitly enable translation.</p>
                     <?php else: ?>
                         <span class="badge bg-secondary">Not configured</span>
-                        <p class="text-muted mt-2 mb-0">The storefront remains English; language controls and browser-language detection are unavailable until you save a key.</p>
+                        <p class="text-muted mt-2 mb-0">No provider is selected by default. Wait for provider and billing approval before configuring it.</p>
                     <?php endif; ?>
                 </div>
-                <a href="https://docs.cloud.google.com/translate/docs/setup" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Google setup guide</a>
+                <div class="d-flex flex-wrap gap-2"><a href="https://developers.cloudflare.com/workers-ai/get-started/rest-api/" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Cloudflare setup</a> <a href="https://docs.cloud.google.com/translate/docs/setup" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary">Google setup</a></div>
             </div>
             <hr>
-            <p>Translation applies to publicly visible product titles and listing notes. Product identifiers, prices, stock, checkout and account information remain unchanged. Translations are cached by exact source text and language so a changed eBay listing gets a fresh translation.</p>
+            <p>Spanish is the first supported language. Only current public eBay-owned titles and source notes qualify; website-owned or editorial content is never sent. Product identifiers, price, stock, checkout, account information and static site text remain unchanged. Translations are cached by exact text, language and provider.</p>
             <form method="post" autocomplete="off">
                 <?= CSRF::tokenField() ?>
                 <input type="hidden" name="action" value="save">
                 <div class="mb-3">
-                    <label for="translation-key" class="form-label fw-semibold">Cloud Translation API key</label>
+                    <label for="translation-provider" class="form-label fw-semibold">Provider (choose only after approval)</label>
+                    <select id="translation-provider" name="provider" class="form-select">
+                        <option value="" <?= $settings['provider']===''?'selected':'' ?>>None — disabled</option>
+                        <option value="cloudflare" <?= $settings['provider']==='cloudflare'?'selected':'' ?>>Cloudflare Workers AI</option>
+                        <option value="google" <?= $settings['provider']==='google'?'selected':'' ?>>Google Cloud Translation</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label for="translation-account" class="form-label fw-semibold">Cloudflare account ID (Cloudflare only)</label>
+                    <input id="translation-account" name="account_id" class="form-control" autocomplete="off" maxlength="32" value="<?= translationAdminHtml($settings['account_id']) ?>" aria-describedby="translation-account-help">
+                    <div id="translation-account-help" class="form-text">Leave blank if using Google. Use the verified Workers AI account ID.</div>
+                </div>
+                <div class="mb-3">
+                    <label for="translation-key" class="form-label fw-semibold">Provider API token or key</label>
                     <input id="translation-key" type="password" class="form-control" name="api_key" maxlength="200" autocomplete="new-password"
                            placeholder="<?= $settings['api_key']!==''?'Leave blank to retain the saved key':'Paste your API key here' ?>" aria-describedby="translation-key-help">
-                    <div id="translation-key-help" class="form-text">Use a server-side key restricted to Cloud Translation API (Basic v2), preferably also restricted to this server's public outbound IP. The saved key is never displayed.</div>
+                    <div id="translation-key-help" class="form-text">Use a minimum-scope server credential: Workers AI access on the chosen Cloudflare account, or Cloud Translation Basic v2 on Google with restrictions. Changing providers requires entering a new credential. The saved token is never displayed.</div>
+                </div>
+                <div class="form-check form-switch mb-3">
+                    <input type="checkbox" class="form-check-input" name="enabled" value="1" id="translation-enabled" <?= $settings['enabled']?'checked':'' ?>>
+                    <label class="form-check-label" for="translation-enabled">Enable paid provider translation after billing approval</label>
+                    <div class="form-text">Saving credentials alone never enables this feature or makes a provider request.</div>
                 </div>
                 <div class="form-check form-switch mb-4">
                     <input type="checkbox" class="form-check-input" name="auto_detect" value="1" id="translation-auto" <?= $settings['auto_detect']?'checked':'' ?>>
                     <label class="form-check-label" for="translation-auto">Preselect the visitor's supported browser language</label>
-                    <div class="form-text">Optional. The browser language may preselect the language menu; a Google request still requires the visitor to choose Translate. English selection always takes priority. No tracking cookie is used.</div>
+                    <div class="form-text">Optional. The browser language may preselect the language menu; a provider request still requires the visitor to choose Translate. English selection always takes priority. No tracking cookie is used.</div>
                 </div>
                 <h3 class="h5">Usage limits</h3>
-                <p class="text-muted small">Uncached characters are counted in UTC before requests are made. Requests that might have been billed are counted even if the response fails. These local limits do not replace Google Cloud quotas or billing alerts.</p>
+                <p class="text-muted small">Uncached characters are counted in UTC before requests are made. Requests that might have been billed are counted even if the response fails. These local input-character limits are not a monetary cap and do not replace provider quotas or billing alerts. Cloudflare charges input and output tokens.</p>
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="translation-daily" class="form-label">Daily character limit</label>
@@ -121,7 +142,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST') {
                         <input type="number" id="translation-monthly" name="monthly_limit" class="form-control" min="100000" max="10000000" step="1" required value="<?= translationAdminHtml($settings['monthly_limit']) ?>">
                     </div>
                 </div>
-                <p class="small"><a href="https://cloud.google.com/translate/pricing" target="_blank" rel="noopener noreferrer">Google Cloud pricing</a> may vary over time; no payment or subscription is initiated here.</p>
+                <p class="small"><a href="https://developers.cloudflare.com/workers-ai/platform/pricing/" target="_blank" rel="noopener noreferrer">Cloudflare pricing</a> · <a href="https://cloud.google.com/translate/pricing" target="_blank" rel="noopener noreferrer">Google pricing</a>. No payment or subscription is initiated here.</p>
                 <div class="mb-3">
                     <label class="form-label" for="translation-password">Confirm your current administrator password</label>
                     <input id="translation-password" type="password" required name="password" class="form-control" autocomplete="current-password">
@@ -134,7 +155,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST') {
     <section class="card border-0 shadow-sm mb-4" aria-labelledby="translation-disable">
         <div class="card-body">
             <h2 id="translation-disable" class="h5">Disable storefront translation</h2>
-            <p class="text-muted">Remove the saved API key and hide the public controls immediately on subsequent requests. This does not revoke the key in Google Cloud; revoke it there if necessary.</p>
+            <p class="text-muted">Remove the saved API key and hide the public controls immediately on subsequent requests. This does not revoke the credential with its provider; revoke it there if necessary.</p>
             <form method="post">
                 <?= CSRF::tokenField() ?>
                 <input type="hidden" name="action" value="clear">

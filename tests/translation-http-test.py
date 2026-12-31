@@ -29,8 +29,13 @@ with tempfile.TemporaryDirectory(prefix='fas-translation-http-') as temp:
     with sqlite3.connect(dbfile) as db:
         db.executescript((ROOT/'database/schema.sqlite.sql').read_text(encoding='utf-8'))
         db.execute("INSERT INTO admin_users(id,username,email,full_name,password_hash) VALUES(1,'translation-admin','admin@example.invalid','Fixture Admin',?)",[hashed])
-        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,manufacturer,model,condition_name) VALUES(1,'Synthetic test part','Isolated QA item','TEST-1',100,1,1,1,'Honda','XR123','Used')")
+        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,manufacturer,model,condition_name,source,ebay_item_id) VALUES(1,'Synthetic test part','Isolated QA item','TEST-1',100,1,1,1,'Honda','XR123','Used','ebay','123456789012')")
         db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website) VALUES(2,'Hidden test part','Private fixture content','TEST-2',200,1,1,0)")
+        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,source,ebay_item_id) VALUES(3,'Another test part','Other QA notes','TEST-3',200,1,1,'ebay','123456789013')")
+        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,source) VALUES(4,'Local test part','Local QA notes','TEST-4',200,1,1,'manual')")
+    subprocess.check_call(['php','-r',r'require $argv[1]; $db=new PDO("sqlite:".$argv[2]); \FAS\Utils\ProductSyncOwnership::install($db);',str(SITE/'src/utils/ProductSyncOwnership.php'),str(dbfile)])
+    with sqlite3.connect(dbfile) as db:
+        db.execute("DELETE FROM product_sync_ownership WHERE product_id IN (1,3)")
     (SITE/'src/integrations/EbayAPI.php').write_text(r'''<?php namespace FAS\Integrations;
 class EbayAPI {
     public function __construct($config) {}
@@ -92,12 +97,15 @@ return false;
             code,headers,page=request(adminpath,who=admin)
             check(code==200 and 'no-store' in headers.get('Cache-Control','') and 'Not configured' in page,'Secure admin key form reports inactive state')
             token=csrf(page)
-            fields={'action':'save','api_key':key,'daily_limit':'10000','monthly_limit':'100000','auto_detect':'1','password':password}
+            fields={'action':'save','provider':'google','enabled':'1','api_key':key,'daily_limit':'10000','monthly_limit':'100000','auto_detect':'1','password':password}
             check(request(adminpath,fields,admin)[0]==403 and not setting.exists(),'CSRF rejects key write')
             check(request(adminpath,{**fields,'csrf_token':token,'password':'wrong'},admin)[0]==200 and not setting.exists(),'Current password is required for key save')
+            disabled_fields={k:v for k,v in fields.items() if k not in ('enabled','auto_detect')}
+            check(request(adminpath,{**disabled_fields,'csrf_token':token},admin)[0]==303 and not markup(request(item+'?lang=es')[2]),'Saving credentials alone leaves translation disabled')
+            token=csrf(request(adminpath,who=admin)[2])
             check(request(adminpath,{**fields,'csrf_token':token},admin)[0]==303 and setting.is_file(),'Real administrator saves key outside the web root')
             code,headers,page=request(adminpath,who=admin)
-            check('API key saved' in page and key not in page,'Saved secret is never reflected to administrator')
+            check('Enabled for eligible eBay listings' in page and key not in page,'Saved secret is never reflected to administrator')
             code,headers,body=request(item,language='es-MX, en;q=0.1')
             check(code==200 and markup(body) and re.search(r'value="es"[^>]*selected',body) and key not in body,'Configured selector suggests browser language without leaking key')
             check(not (translationdir/'catalog.sqlite').exists(),'Automatic browser preference does not invoke provider or reserve characters')
@@ -106,18 +114,20 @@ return false;
             # Seed the exact public text with an injected mock in a separate process.
             # The real HTTP endpoint reads this content-keyed result, no network enabled.
             code=r'''require $argv[1]; $s=\FAS\Translation\TranslationSettings::read();
-            $t=new \FAS\Translation\GoogleTranslation(static fn($k,$l,$q)=>['Título <script>','Notas & detalles']);
+            $t=new \FAS\Translation\ListingTranslation(static fn($k,$l,$q)=>['Título <script>','Notas & detalles']);
             $r=$t->listing($s,'es','Synthetic test part','Isolated QA item');
             if(!$r)exit(1);'''
-            subprocess.check_call(['php','-r',code,str(SITE/'src/translation/GoogleTranslation.php')],env=env)
+            subprocess.check_call(['php','-r',code,str(SITE/'src/translation/ListingTranslation.php')],env=env)
             status,headers,translated=request(item+'?lang=es')
             check(status==200 and 'lang="es-x-mtfrom-en"' in translated and 'Título &lt;script&gt;' in translated and 'Notas &amp; detalles' in translated,'Real product renders escaped machine-translated title and notes')
             check('data-google-translation-attribution' in translated and 'google-translate-attribution.png' in translated and 'noindex' in headers.get('X-Robots-Tag',''),'Translated view contains local attribution and is excluded from search indexing')
             check('TEST-1' in translated and 'XR123' in translated and key not in translated,'Product identifiers remain original and key never leaves server')
+            code,_,local=request('/product/4/local-test-part?lang=es')
+            check(code==200 and not markup(local) and 'Local QA notes' in local,'Local-source fixture stays English')
             code,_,hidden=request('/product/2/hidden-test-part?lang=es',who=admin)
             check(code==200 and not markup(hidden) and 'Private fixture content' in hidden,'Hidden administrator preview is never sent for translation')
-            code,_,failed=request(item+'?lang=fr')
-            check(code==200 and 'Translation is temporarily unavailable' in failed and 'Synthetic test part' in failed and 'data-google-translation-attribution' not in failed,'Provider-disabled fixture fails safely to English without claiming translation')
+            code,_,failed=request('/product/3/another-test-part?lang=es')
+            check(code==200 and 'Translation is temporarily unavailable' in failed and 'Another test part' in failed and 'data-google-translation-attribution' not in failed,'Provider-disabled fixture fails safely to English without claiming translation')
             page=request(adminpath,who=admin)[2]
             check(request(adminpath,{'action':'clear','csrf_token':csrf(page),'password':password,'confirm_clear':'1'},admin)[0]==303,'Administrator removes key with password and explicit confirmation')
             code,_,disabled=request(item+'?lang=es',language='es')

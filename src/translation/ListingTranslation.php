@@ -5,9 +5,11 @@ namespace FAS\Translation;
 require_once __DIR__.'/TranslationSettings.php';
 require_once __DIR__.'/TranslationLanguage.php';
 
-final class GoogleTranslation
+final class ListingTranslation
 {
-    public const ENDPOINT='https://translation.googleapis.com/language/translate/v2';
+    private const GOOGLE_ENDPOINT='https://translation.googleapis.com/language/translate/v2';
+    private const CLOUDFLARE_ENDPOINT='https://api.cloudflare.com/client/v4/accounts/';
+    private const CLOUDFLARE_MODEL='@cf/meta/m2m100-1.2b';
     private const MAX_CHARS=12000;
     private const CACHE_TTL=2592000;
 
@@ -20,7 +22,7 @@ final class GoogleTranslation
      */
     public function listing(array $settings, string $lang, string $title, string $notes): ?array
     {
-        if (($settings['api_key'] ?? '')==='' || $lang==='en' || !isset(TranslationLanguage::OPTIONS[$lang])) return null;
+        if (!TranslationSettings::enabled($settings) || $lang==='en' || !isset(TranslationLanguage::OPTIONS[$lang])) return null;
         try {
             $settings=TranslationSettings::validate($settings);
             $values=[$title];
@@ -28,10 +30,12 @@ final class GoogleTranslation
             $chars=0;
             foreach ($values as $value) {
                 if (!mb_check_encoding($value,'UTF-8') || strlen($value)>60000 || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/',$value)) return null;
-                $chars+=mb_strlen($value,'UTF-8');
+                $length=mb_strlen($value,'UTF-8');
+                if ($settings['provider']==='cloudflare' && $length>5000) return null;
+                $chars+=$length;
             }
             if ($chars<1 || $chars>self::MAX_CHARS) return null;
-            $signature=hash('sha256',json_encode(['google-v2-en-plain-v1',$lang,$values],JSON_THROW_ON_ERROR));
+            $signature=hash('sha256',json_encode([$settings['provider'],'catalog-en-plain-v2',$lang,$values],JSON_THROW_ON_ERROR));
             $db=$this->cache();
             $now=time();
             $day=gmdate('Y-m-d',$now);
@@ -63,6 +67,19 @@ final class GoogleTranslation
                     $db->exec('COMMIT');
                     return null;
                 }
+                // An identical concurrent request must not reserve or call twice.
+                $clean=$db->prepare('DELETE FROM inflight WHERE expires_at<=?');
+                $clean->execute([$now]);
+                $pending=$db->prepare('SELECT 1 FROM inflight WHERE signature=?');
+                $pending->execute([$signature]);
+                if ($pending->fetchColumn()!==false) {
+                    $pending->closeCursor();
+                    $db->exec('COMMIT');
+                    return null;
+                }
+                $pending->closeCursor();
+                $claim=$db->prepare('INSERT INTO inflight(signature,expires_at) VALUES(?,?)');
+                $claim->execute([$signature,$now+60]);
                 $reserve=$db->prepare('INSERT INTO reservations(day,characters) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET characters=characters+excluded.characters');
                 $reserve->execute([$day,$chars]);
                 $remove=$db->prepare('DELETE FROM reservations WHERE day<?');
@@ -75,8 +92,8 @@ final class GoogleTranslation
             $results=null;
             try {
                 $results=$this->provider===null
-                    ? self::request($settings['api_key'],$lang,$values)
-                    : ($this->provider)($settings['api_key'],$lang,$values);
+                    ? self::request($settings,$lang,$values)
+                    : ($this->provider)($settings,$lang,$values);
             } catch (\Throwable $e) {}
             if (!$this->validResults($results,count($values))) {
                 // Brief global backoff avoids retry storms if a key is invalid or the provider fails.
@@ -92,6 +109,8 @@ final class GoogleTranslation
                 $db->exec('DELETE FROM translations WHERE signature IN (SELECT signature FROM translations ORDER BY expires_at DESC LIMIT -1 OFFSET 1999)');
                 $save=$db->prepare('INSERT OR REPLACE INTO translations(signature,value,expires_at) VALUES(?,?,?)');
                 $save->execute([$signature,json_encode($results,JSON_THROW_ON_ERROR),$now+self::CACHE_TTL]);
+                $release=$db->prepare('DELETE FROM inflight WHERE signature=?');
+                $release->execute([$signature]);
             } catch (\Throwable $e) {
                 // The cost has already been reserved; a full cache must not lose the response.
             }
@@ -123,6 +142,7 @@ final class GoogleTranslation
         $db->exec('CREATE TABLE IF NOT EXISTS translations(signature TEXT PRIMARY KEY,value TEXT NOT NULL,expires_at INTEGER NOT NULL)');
         $db->exec('CREATE TABLE IF NOT EXISTS reservations(day TEXT PRIMARY KEY,characters INTEGER NOT NULL)');
         $db->exec('CREATE TABLE IF NOT EXISTS state(name TEXT PRIMARY KEY,value INTEGER NOT NULL)');
+        $db->exec('CREATE TABLE IF NOT EXISTS inflight(signature TEXT PRIMARY KEY,expires_at INTEGER NOT NULL)');
         return $db;
     }
 
@@ -136,19 +156,49 @@ final class GoogleTranslation
         return true;
     }
 
-    private static function request(string $key,string $lang,array $values): ?array
+    private static function request(array $settings,string $lang,array $values): ?array
     {
-        // Cloud Translation Basic v2, NMT, plain text. Header authentication
-        // keeps secrets out of URLs; no redirects, cookies, client IP or referrer.
-        $payload=json_encode(['q'=>$values,'source'=>'en','target'=>$lang,'format'=>'text','model'=>'nmt'],JSON_THROW_ON_ERROR);
+        // Unconfigured or disabled providers cannot reach this dispatch.
+        if (!TranslationSettings::enabled($settings)) return null;
+        if ($settings['provider']==='cloudflare') {
+            // Account ID and bearer token are validated, never visitor input.
+            // A bounded request per value preserves the title/note boundary.
+            $url=self::CLOUDFLARE_ENDPOINT.$settings['account_id'].'/ai/run/'.self::CLOUDFLARE_MODEL;
+            $results=[];
+            foreach ($values as $value) {
+                $response=self::requestJson($url,['Authorization: Bearer '.$settings['api_key']],
+                    ['text'=>$value,'source_lang'=>'en','target_lang'=>$lang]);
+                if (($response['success'] ?? null)!==true || !is_string($response['result']['translated_text'] ?? null)) return null;
+                $results[]=$response['result']['translated_text'];
+            }
+            return $results;
+        }
+        if ($settings['provider']!=='google') return null;
+        $response=self::requestJson(self::GOOGLE_ENDPOINT,['x-goog-api-key: '.$settings['api_key']],
+            ['q'=>$values,'source'=>'en','target'=>$lang,'format'=>'text','model'=>'nmt']);
+        $translations=$response['data']['translations'] ?? null;
+        if (!is_array($translations) || !array_is_list($translations)) return null;
+        $results=[];
+        foreach ($translations as $item) {
+            if (!is_array($item) || !is_string($item['translatedText'] ?? null)) return null;
+            $results[]=html_entity_decode($item['translatedText'],ENT_QUOTES|ENT_HTML5,'UTF-8');
+        }
+        return $results;
+    }
+
+    private static function requestJson(string $url,array $headers,array $input): ?array
+    {
+        // Only the two fixed HTTPS endpoints above can call this function.
+        $payload=json_encode($input,JSON_THROW_ON_ERROR);
         if (strlen($payload)>95000 || !function_exists('curl_init')) return null;
-        $curl=curl_init(self::ENDPOINT);
+        $curl=curl_init($url);
+        if ($curl===false) return null;
         $body='';
         try {
             curl_setopt_array($curl,[
                 CURLOPT_POST=>true, CURLOPT_POSTFIELDS=>$payload,
-                CURLOPT_HTTPHEADER=>['Content-Type: application/json; charset=utf-8','Accept: application/json','x-goog-api-key: '.$key],
-                CURLOPT_CONNECTTIMEOUT=>2, CURLOPT_TIMEOUT=>5,
+                CURLOPT_HTTPHEADER=>['Content-Type: application/json; charset=utf-8','Accept: application/json',...$headers],
+                CURLOPT_CONNECTTIMEOUT=>2, CURLOPT_TIMEOUT=>4,
                 CURLOPT_FOLLOWLOCATION=>false, CURLOPT_SSL_VERIFYPEER=>true, CURLOPT_SSL_VERIFYHOST=>2,
                 CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS, CURLOPT_VERBOSE=>false,
                 CURLOPT_WRITEFUNCTION=>static function($handle,string $chunk) use (&$body): int {
@@ -160,13 +210,6 @@ final class GoogleTranslation
             if (curl_exec($curl)===false || curl_getinfo($curl,CURLINFO_HTTP_CODE)!==200) return null;
         } finally { curl_close($curl); }
         $response=json_decode($body,true,16,JSON_THROW_ON_ERROR);
-        $translations=$response['data']['translations'] ?? null;
-        if (!is_array($translations) || !array_is_list($translations)) return null;
-        $results=[];
-        foreach ($translations as $item) {
-            if (!is_array($item) || !is_string($item['translatedText'] ?? null)) return null;
-            $results[]=html_entity_decode($item['translatedText'],ENT_QUOTES|ENT_HTML5,'UTF-8');
-        }
-        return $results;
+        return is_array($response)?$response:null;
     }
 }

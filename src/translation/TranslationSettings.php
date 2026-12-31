@@ -10,7 +10,7 @@ final class TranslationSettings
 
     public static function defaults(): array
     {
-        return ['api_key'=>'','auto_detect'=>false,'daily_limit'=>self::DEFAULT_DAILY,'monthly_limit'=>self::DEFAULT_MONTHLY];
+        return ['provider'=>'','account_id'=>'','api_key'=>'','enabled'=>false,'auto_detect'=>false,'daily_limit'=>self::DEFAULT_DAILY,'monthly_limit'=>self::DEFAULT_MONTHLY];
     }
 
     private static function normal(string $path): string
@@ -59,16 +59,32 @@ final class TranslationSettings
 
     public static function validate(array $settings): array
     {
+        $provider=$settings['provider'] ?? '';
+        $account=$settings['account_id'] ?? '';
         $key=$settings['api_key'] ?? null;
+        $enabled=$settings['enabled'] ?? false;
         $auto=$settings['auto_detect'] ?? null;
         $daily=$settings['daily_limit'] ?? null;
         $monthly=$settings['monthly_limit'] ?? null;
-        if (!is_string($key) || ($key!=='' && !preg_match('/\A[A-Za-z0-9_-]{20,200}\z/D',$key))
-            || !is_bool($auto) || !is_int($daily) || $daily<10000 || $daily>500000
+        if (!is_string($provider) || !in_array($provider,['','google','cloudflare'],true)
+            || !is_string($account) || ($account!=='' && !preg_match('/\\A[a-f0-9]{32}\\z/D',$account))
+            || !is_string($key) || ($key!=='' && !preg_match('/\\A[A-Za-z0-9_-]{20,200}\\z/D',$key))
+            || !is_bool($enabled) || !is_bool($auto) || !is_int($daily) || $daily<10000 || $daily>500000
             || !is_int($monthly) || $monthly<100000 || $monthly>10000000 || $daily>$monthly) {
-            throw new \InvalidArgumentException('Check the API key and translation limits.');
+            throw new \\InvalidArgumentException('Check the translation provider, credentials and limits.');
         }
-        return ['api_key'=>$key,'auto_detect'=>$key!=='' && $auto,'daily_limit'=>$daily,'monthly_limit'=>$monthly];
+        $configured=$provider!=='' && $key!=='' && ($provider!=='cloudflare' || $account!=='');
+        if ($enabled && !$configured) throw new \\InvalidArgumentException('Choose a provider and save all required credentials before enabling translation.');
+        return ['provider'=>$provider,'account_id'=>$provider==='cloudflare'?$account:'','api_key'=>$key,
+            'enabled'=>$enabled && $configured,'auto_detect'=>$enabled && $configured && $auto,
+            'daily_limit'=>$daily,'monthly_limit'=>$monthly];
+    }
+
+    /** No provider is selected or enabled merely by saving credentials. */
+    public static function enabled(array $settings): bool
+    {
+        try { return self::validate($settings)['enabled']; }
+        catch (\\Throwable $e) { return false; }
     }
 
     public static function read(): array
@@ -113,24 +129,30 @@ final class TranslationSettings
             }
             $current=self::read();
             if ($clear) {
-                $current['api_key']='';
-                $current['auto_detect']=false;
+                $current=self::defaults();
             } else {
+                $provider=$input['provider'] ?? '';
+                $account=$input['account_id'] ?? '';
                 $key=$input['api_key'] ?? '';
                 $daily=$input['daily_limit'] ?? null;
                 $monthly=$input['monthly_limit'] ?? null;
-                if (!is_string($key) || !is_string($daily) || !is_string($monthly)
+                if (!is_string($provider) || !is_string($account) || !is_string($key) || !is_string($daily) || !is_string($monthly)
                     || !preg_match('/\A[0-9]{1,8}\z/D',$daily) || !preg_match('/\A[0-9]{1,8}\z/D',$monthly)
+                    || (isset($input['enabled']) && $input['enabled']!=='1')
                     || (isset($input['auto_detect']) && $input['auto_detect']!=='1')) {
                     throw new \InvalidArgumentException('Check the translation settings.');
                 }
                 $key=trim($key);
+                if ($provider!==$current['provider']) $current['api_key']='';
+                $current['provider']=$provider;
+                $current['account_id']=trim(strtolower($account));
                 if ($key!=='') $current['api_key']=$key;
+                $current['enabled']=($input['enabled'] ?? '')==='1';
                 $current['auto_detect']=($input['auto_detect'] ?? '')==='1';
                 $current['daily_limit']=(int)$daily;
                 $current['monthly_limit']=(int)$monthly;
-                if ($current['api_key']==='' && $current['auto_detect']) {
-                    throw new \InvalidArgumentException('Save an API key before enabling language detection.');
+                if (!$current['enabled'] && $current['auto_detect']) {
+                    throw new \InvalidArgumentException('Enable translation before enabling language detection.');
                 }
             }
             $content=json_encode(self::validate($current), JSON_THROW_ON_ERROR)."\n";

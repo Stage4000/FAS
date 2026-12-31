@@ -37,6 +37,14 @@ jobs:
           fetch-depth: 0
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            /admin/translation-settings.php
+            /src/translation/
+            /includes/product-translation.php
+            /includes/google-translation-attribution.php
+            /public/images/google-translate-attribution.png
+            /tests/translation-test.php
+            /tests/translation-http-test.py
+            /docs/google-cloud-translation.md
             /admin/settings.php
             /docs/shipping-notifications.md
             /scripts/confirmation-scheduler.php

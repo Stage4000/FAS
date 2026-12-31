@@ -95,7 +95,32 @@ def restore_pre_source_heading(data):
         raise ValueError('Exact source-heading preimage required')
     return restored
 
+
+# Only the exact reviewed translation successor may project to its historical preimage.
+TRANSLATION_CURRENT = 'e5d8fec99f8630da400aafbd175e4cc94bffbd26cade204ab112254bcf46b959'
+TRANSLATION_PRIOR = 'cae8421c91d1a94ffc5f3343d9af8a3065b3fbb6bede6d4c4b2c8468d034fe08'
+TRANSLATION_INVERSE = (
+    (b"require_once __DIR__ . '/src/translation/ListingTranslation.php';\nrequire_once __DIR__ . '/src/translation/ListingProvenance.php';\n", b""),
+    (b"$translationEditorialReadSucceeded = false;\n", b""),
+    (b"    $translationEditorialReadSucceeded = true;\n", b""),
+    (b"// Public listing translation is display-only, after the canonical redirect and\n// visibility checks. Never pass unpublished products or account/session data.\n$translationSettings = (int)($product['show_on_website'] ?? 0) === 1\n    ? \\FAS\\Translation\\TranslationSettings::storefront()\n    : \\FAS\\Translation\\TranslationSettings::defaults();\n$translationAvailable = \\FAS\\Translation\\TranslationSettings::enabled($translationSettings)\n    && \\FAS\\Translation\\ListingProvenance::eligible($db,$product,$translationEditorialReadSucceeded);\n$translationProvider = $translationAvailable ? $translationSettings['provider'] : '';\n$requestedTranslationLanguage = 'en';\n$selectedTranslationLanguage = 'en';\n$translatedListing = null;\n$translatedContentLanguage = '';\nif ($translationAvailable) {\n    $requestedTranslationLanguage = \\FAS\\Translation\\TranslationLanguage::choose($translationSettings,$_GET,$_SERVER);\n    $selectedTranslationLanguage = \\FAS\\Translation\\TranslationLanguage::suggest($translationSettings,$_GET,$_SERVER);\n    header('Cache-Control: private, no-store');\n    if ($translationSettings['auto_detect']) header('Vary: Accept-Language',false);\n    // Keep English canonical metadata and schema. Translated variants are\n    // convenience views, not independently indexed or treated as new products.\n    if ($requestedTranslationLanguage !== 'en') {\n        $robotsMeta = 'noindex, follow';\n        header('X-Robots-Tag: noindex, follow');\n        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {\n            $translatedListing = (new \\FAS\\Translation\\ListingTranslation())->listing(\n                $translationSettings,$requestedTranslationLanguage,(string)$product['name'],(string)$storefrontDescription);\n            if ($translatedListing !== null) $translatedContentLanguage = $requestedTranslationLanguage.'-x-mtfrom-en';\n        }\n    }\n}\nunset($translationSettings);\n\n", b""),
+    (b"            <?php if ($translationAvailable): require __DIR__ . '/includes/product-translation.php'; endif; ?>\n            <?php if ($translatedListing!==null): ?>\n                <h1 class=\"mb-3\" lang=\"<?= htmlspecialchars($translatedContentLanguage,ENT_QUOTES,'UTF-8') ?>\"><?= htmlspecialchars($translatedListing['title'],ENT_QUOTES,'UTF-8') ?></h1>\n                <?php if ($translationProvider==='google') require __DIR__ . '/includes/google-translation-attribution.php'; ?>\n            <?php else: ?>\n                <h1 class=\"mb-3\"><?php echo htmlspecialchars($product['name']); ?></h1>\n            <?php endif; ?>\n", b"            <h1 class=\"mb-3\"><?php echo htmlspecialchars($product['name']); ?></h1>\n"),
+    (b"                    if ($translatedListing !== null && $translatedListing['notes'] !== '') {\n                        echo '<p lang=\"'.htmlspecialchars($translatedContentLanguage,ENT_QUOTES,'UTF-8').'\">'.nl2br(htmlspecialchars($translatedListing['notes'],ENT_QUOTES,'UTF-8')).'</p>';\n                        if ($translationProvider==='google') require __DIR__ . '/includes/google-translation-attribution.php';\n                    } elseif (!empty($description)) {\n", b"                    if (!empty($description)) {\n"),
+)
+
+def normalize_translation(path,data):
+    if path != 'product.php' or hashlib.sha256(data).hexdigest() != TRANSLATION_CURRENT:
+        return data
+    for current, prior in TRANSLATION_INVERSE:
+        if data.count(current) != 1:
+            raise ValueError('Exact reviewed translation hunk required')
+        data = data.replace(current, prior, 1)
+    if hashlib.sha256(data).hexdigest() != TRANSLATION_PRIOR:
+        raise ValueError('Exact translation preimage required')
+    return data
+
 def restore_pre_shipping_return_help(path,data):
+    data = normalize_translation(path,data)
     if path=='product.php' and hashlib.sha256(data).hexdigest()==SOURCE_HEADING_AFTER:
         data=restore_pre_source_heading(data)
     if path=='product.php' and hashlib.sha256(data).hexdigest()==MARKETPLACE_COPY_AFTER:
@@ -110,6 +135,7 @@ def restore_pre_shipping_return_help(path,data):
 
 
 def normalize_shipping_return_help(path,data):
+    data = normalize_translation(path,data)
     if path=='product.php' and hashlib.sha256(data).hexdigest()==SOURCE_HEADING_AFTER:
         data=restore_pre_source_heading(data)
     if path=='product.php' and hashlib.sha256(data).hexdigest()==MARKETPLACE_COPY_AFTER:

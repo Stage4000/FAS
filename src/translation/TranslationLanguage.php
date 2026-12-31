@@ -5,14 +5,12 @@ namespace FAS\Translation;
 final class TranslationLanguage
 {
     public const OPTIONS = [
-        'en'=>'English', 'es'=>'Español', 'fr'=>'Français', 'de'=>'Deutsch',
-        'pt'=>'Português', 'it'=>'Italiano', 'nl'=>'Nederlands', 'pl'=>'Polski',
-        'ja'=>'日本語', 'zh-CN'=>'简体中文', 'zh-TW'=>'繁體中文',
+        'en'=>'English', 'es'=>'Español',
     ];
 
     public static function choose(array $settings, array $query, array $server): string
     {
-        if (($settings['api_key'] ?? '')==='') return 'en';
+        if (!TranslationSettings::enabled($settings)) return 'en';
         // Explicit English always wins over browser preference; invalid input never invokes an API.
         if (array_key_exists('lang',$query)) {
             $requested=$query['lang'];
@@ -24,7 +22,7 @@ final class TranslationLanguage
     /** Browser preference may preselect the form, never cause a billed request. */
     public static function suggest(array $settings,array $query,array $server): string
     {
-        if (($settings['api_key'] ?? '')==='' || array_key_exists('lang',$query) || empty($settings['auto_detect'])) {
+        if (!TranslationSettings::enabled($settings) || array_key_exists('lang',$query) || empty($settings['auto_detect'])) {
             return self::choose($settings,$query,$server);
         }
         $header=$server['HTTP_ACCEPT_LANGUAGE'] ?? '';
@@ -36,7 +34,7 @@ final class TranslationLanguage
             if ($quality<=0 || $quality<=$bestQ) continue;
             $value=strtolower($m[1]);
             $primary=explode('-',$value)[0];
-            $lang=$primary==='zh' ? (preg_match('/(?:^|-)(?:tw|hk|mo|hant)(?:-|$)/',$value)?'zh-TW':'zh-CN') : $primary;
+            $lang=$primary;
             if (isset(self::OPTIONS[$lang])) { $best=$lang; $bestQ=$quality; }
         }
         return $best;

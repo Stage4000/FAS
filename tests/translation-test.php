@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
-require_once __DIR__.'/../src/translation/GoogleTranslation.php';
-use FAS\Translation\{GoogleTranslation,TranslationSettings,TranslationLanguage};
+require_once __DIR__.'/../src/translation/ListingTranslation.php';
+use FAS\Translation\{ListingTranslation,TranslationSettings,TranslationLanguage};
 
 function translationCheck(bool $condition,string $message): void {
     if (!$condition) throw new RuntimeException($message);
@@ -13,15 +13,15 @@ function translationThrows(callable $fn,string $message): void {
 }
 $dir=sys_get_temp_dir().'/fas-translation-test-'.bin2hex(random_bytes(8));
 putenv('FAS_TRANSLATION_PRIVATE_DIR='.$dir);
-$input=['api_key'=>'synthetic_test_translation_key_abc123','daily_limit'=>'10000','monthly_limit'=>'100000'];
+$input=['provider'=>'google','enabled'=>'1','api_key'=>'synthetic_test_translation_key_abc123','daily_limit'=>'10000','monthly_limit'=>'100000'];
 $key=$input['api_key'];
 $calls=0;
-$provider=static function(string $provided,string $lang,array $strings) use (&$calls,$key): array {
+$provider=static function(array $provided,string $lang,array $strings) use (&$calls,$key): array {
     $calls++;
-    if ($provided!==$key || $lang!=='es') throw new RuntimeException('Unexpected fixture request');
+    if ($provided['api_key']!==$key || $lang!=='es') throw new RuntimeException('Unexpected fixture request');
     return array_map(static fn(string $value): string=>'ES '.$value,$strings);
 };
-$client=new GoogleTranslation($provider);
+$client=new ListingTranslation($provider);
 try {
     $settings=TranslationSettings::storefront();
     translationCheck($settings['api_key']==='' && !is_dir($dir),'Absent private settings stay dormant without writing storage');
@@ -30,6 +30,8 @@ try {
         && $client->listing($settings,'es','Fixture title','Fixture notes')===null && $calls===0,
         'No key means no language selection, detection or provider requests');
     translationThrows(fn()=>TranslationSettings::save([...$input,'api_key'=>'bad key']), 'Invalid keys are rejected');
+    TranslationSettings::save(array_diff_key($input,['enabled'=>true]));
+    translationCheck(!TranslationSettings::enabled(TranslationSettings::read()),'Saving credentials does not enable provider');
     TranslationSettings::save($input);
     $settings=TranslationSettings::read();
     translationCheck($settings['api_key']===$key && !$settings['auto_detect'],'Explicit saved key does not turn on detection');
@@ -42,7 +44,7 @@ try {
     $settings=TranslationSettings::read();
     translationCheck($settings['api_key']===$key && $settings['auto_detect'],'Blank key retains secret and detection is explicitly configured');
     translationCheck(TranslationLanguage::suggest($settings,[],['HTTP_ACCEPT_LANGUAGE'=>'fr;q=0.2, es-MX;q=0.8'])==='es'
-        && TranslationLanguage::suggest($settings,[],['HTTP_ACCEPT_LANGUAGE'=>'zh-Hant, en;q=0.5'])==='zh-TW'
+        && TranslationLanguage::suggest($settings,[],['HTTP_ACCEPT_LANGUAGE'=>'zh-Hant, en;q=0.5'])==='en'
         && TranslationLanguage::suggest($settings,['lang'=>'en'],['HTTP_ACCEPT_LANGUAGE'=>'es'])==='en'
         && TranslationLanguage::choose($settings,[],['HTTP_ACCEPT_LANGUAGE'=>'es'])==='en',
         'Browser preference may preselect but does not select a billable translation; English wins');
@@ -63,7 +65,7 @@ try {
     translationCheck($client->listing($settings,'es','Month quota','New')===null && $calls===2,'Monthly character allowance is enforced');
     $db->exec('DELETE FROM reservations');
     $failureCalls=0;
-    $failure=new GoogleTranslation(static function() use (&$failureCalls): ?array {$failureCalls++;return null;});
+    $failure=new ListingTranslation(static function() use (&$failureCalls): ?array {$failureCalls++;return null;});
     translationCheck($failure->listing($settings,'es','Uncached failure','Notes')===null && $failureCalls===1,'Provider failure preserves English fallback');
     translationCheck($failure->listing($settings,'es','Another uncached failure','Notes')===null && $failureCalls===1,'Provider failure activates a bounded retry cooldown');
     translationCheck((int)$db->query('SELECT SUM(characters) FROM reservations')->fetchColumn()>0,'Failed requests remain conservatively counted');
@@ -71,11 +73,11 @@ try {
     unset($db);
     // Exercise the real selector partial using an escaped path and a supported language.
     $canonicalPath='/product/1/synthetic-test-part'; $requestedTranslationLanguage='es'; $selectedTranslationLanguage='es';
-    $translatedListing=$translated;
+    $translatedListing=$translated; $translationProvider='google';
     ob_start();
     require __DIR__.'/../includes/product-translation.php';
     $body=ob_get_clean();
-    translationCheck(str_contains($body,'name="lang"') && str_contains($body,'Translate with Google')
+    translationCheck(str_contains($body,'name="lang"') && str_contains($body,'powered by Google')
         && str_contains($body,'?lang=en') && !str_contains($body,$key),'Selector provides original English and never reveals the key');
     TranslationSettings::save([],true);
     $settings=TranslationSettings::read();
