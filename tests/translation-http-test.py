@@ -31,8 +31,8 @@ with tempfile.TemporaryDirectory(prefix='fas-translation-http-') as temp:
         db.execute("INSERT INTO admin_users(id,username,email,full_name,password_hash) VALUES(1,'translation-admin','admin@example.invalid','Fixture Admin',?)",[hashed])
         db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,manufacturer,model,condition_name,source,ebay_item_id) VALUES(1,'Synthetic test part','Isolated QA item','TEST-1',100,1,1,1,'Honda','XR123','Used','ebay','123456789012')")
         db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website) VALUES(2,'Hidden test part','Private fixture content','TEST-2',200,1,1,0)")
-        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,source,ebay_item_id) VALUES(3,'Another test part','Other QA notes','TEST-3',200,1,1,'ebay','123456789013')")
-        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,source) VALUES(4,'Local test part','Local QA notes','TEST-4',200,1,1,'manual')")
+        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,source,ebay_item_id) VALUES(3,'Another test part','Other QA notes','TEST-3',200,1,1,1,'ebay','123456789013')")
+        db.execute("INSERT INTO products(id,name,description,sku,price,quantity,is_active,show_on_website,source) VALUES(4,'Local test part','Local QA notes','TEST-4',200,1,1,1,'manual')")
     subprocess.check_call(['php','-r',r'require $argv[1]; $db=new PDO("sqlite:".$argv[2]); \FAS\Utils\ProductSyncOwnership::install($db);',str(SITE/'src/utils/ProductSyncOwnership.php'),str(dbfile)])
     with sqlite3.connect(dbfile) as db:
         db.execute("DELETE FROM product_sync_ownership WHERE product_id IN (1,3)")
