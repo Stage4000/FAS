@@ -11,6 +11,8 @@ require_once __DIR__ . '/includes/sale-helper.php';
 require_once __DIR__ . '/includes/product-merchandising.php';
 require_once __DIR__ . '/includes/storefront-access.php';
 require_once __DIR__ . '/includes/storefront-not-found.php';
+require_once __DIR__ . '/src/translation/ListingTranslation.php';
+require_once __DIR__ . '/src/translation/ListingProvenance.php';
 
 use FAS\Config\Database;
 use FAS\Models\Product;
@@ -46,8 +48,10 @@ if ((int)($product['show_on_website'] ?? 0) !== 1) {
     header('Cache-Control: private, no-store');
 }
 $productInStock = (int)($product['quantity'] ?? 0) > 0;
+$translationEditorialReadSucceeded = false;
 try {
     $product = \FAS\Utils\ProductContent::applyPublished($db, [$product], true)[0];
+    $translationEditorialReadSucceeded = true;
 } catch (Throwable $e) {
     error_log('Product editorial content unavailable: '.$e->getMessage());
     http_response_code(503);
@@ -205,6 +209,37 @@ $structuredData = [
     Seo::productSchema($product, $schemaImages, $priceInfo, $canonicalUrl, $seoProductDescription, $productCategoryPath),
 ];
 
+// Public listing translation is display-only, after the canonical redirect and
+// visibility checks. Never pass unpublished products or account/session data.
+$translationSettings = (int)($product['show_on_website'] ?? 0) === 1
+    ? \FAS\Translation\TranslationSettings::storefront()
+    : \FAS\Translation\TranslationSettings::defaults();
+$translationAvailable = \FAS\Translation\TranslationSettings::enabled($translationSettings)
+    && \FAS\Translation\ListingProvenance::eligible($db,$product,$translationEditorialReadSucceeded);
+$translationProvider = $translationAvailable ? $translationSettings['provider'] : '';
+$requestedTranslationLanguage = 'en';
+$selectedTranslationLanguage = 'en';
+$translatedListing = null;
+$translatedContentLanguage = '';
+if ($translationAvailable) {
+    $requestedTranslationLanguage = \FAS\Translation\TranslationLanguage::choose($translationSettings,$_GET,$_SERVER);
+    $selectedTranslationLanguage = \FAS\Translation\TranslationLanguage::suggest($translationSettings,$_GET,$_SERVER);
+    header('Cache-Control: private, no-store');
+    if ($translationSettings['auto_detect']) header('Vary: Accept-Language',false);
+    // Keep English canonical metadata and schema. Translated variants are
+    // convenience views, not independently indexed or treated as new products.
+    if ($requestedTranslationLanguage !== 'en') {
+        $robotsMeta = 'noindex, follow';
+        header('X-Robots-Tag: noindex, follow');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+            $translatedListing = (new \FAS\Translation\ListingTranslation())->listing(
+                $translationSettings,$requestedTranslationLanguage,(string)$product['name'],(string)$storefrontDescription);
+            if ($translatedListing !== null) $translatedContentLanguage = $requestedTranslationLanguage.'-x-mtfrom-en';
+        }
+    }
+}
+unset($translationSettings);
+
 require_once __DIR__ . '/includes/header.php';
 ?>
 
@@ -218,7 +253,13 @@ require_once __DIR__ . '/includes/header.php';
     </nav>
     <div class="product-layout">
         <section class="product-overview" aria-label="Product overview">
-            <h1 class="mb-3"><?php echo htmlspecialchars($product['name']); ?></h1>
+            <?php if ($translationAvailable): require __DIR__ . '/includes/product-translation.php'; endif; ?>
+            <?php if ($translatedListing!==null): ?>
+                <h1 class="mb-3" lang="<?= htmlspecialchars($translatedContentLanguage,ENT_QUOTES,'UTF-8') ?>"><?= htmlspecialchars($translatedListing['title'],ENT_QUOTES,'UTF-8') ?></h1>
+                <?php if ($translationProvider==='google') require __DIR__ . '/includes/google-translation-attribution.php'; ?>
+            <?php else: ?>
+                <h1 class="mb-3"><?php echo htmlspecialchars($product['name']); ?></h1>
+            <?php endif; ?>
 
             <div class="mb-2">
                 <?php if (!empty($priceInfo['on_sale'])): ?>
@@ -532,7 +573,10 @@ data-weight="<?php echo !empty($product['weight']) ? floatval($product['weight']
                     // Description should already be sanitized on import (HTML stripped, br tags converted to newlines)
                     // Display as plain text with proper escaping and preserve line breaks
                     $description = $storefrontDescription;
-                    if (!empty($description)) {
+                    if ($translatedListing !== null && $translatedListing['notes'] !== '') {
+                        echo '<p lang="'.htmlspecialchars($translatedContentLanguage,ENT_QUOTES,'UTF-8').'">'.nl2br(htmlspecialchars($translatedListing['notes'],ENT_QUOTES,'UTF-8')).'</p>';
+                        if ($translationProvider==='google') require __DIR__ . '/includes/google-translation-attribution.php';
+                    } elseif (!empty($description)) {
                         echo '<p>' . nl2br(htmlspecialchars($description)) . '</p>';
                     } else {
                         echo '<p class="text-muted">No description available.</p>';

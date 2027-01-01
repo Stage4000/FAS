@@ -696,6 +696,28 @@ CHECKOUT_PARITY = {
 }
 
 
+TRANSLATION_SOURCE = {
+    'tests/keyboard-browser/shipping-identity-test.py': ('ba42044c3fe7fc558e102bb41448d9668d1563d1', '2d5b86230306748fabc4c72cadc4033ceb68d001'),
+    'admin/settings.php': ('a238685f058335648811d2e4f2af425aaedf469e', '70e4c6d028ce77957794aa3e099f0b692ba68b25'),
+    'admin/translation-settings.php': (None, 'b3b2ee8593cb2e9438fc7898e000ab72b7887931'),
+    'docs/google-cloud-translation.md': (None, '106ce8fa296ca4a7182f9586782e3c593ca5222f'),
+    'includes/google-translation-attribution.php': (None, '8b7d2768e29b6a636ee7923497ad48f034d0d3ce'),
+    'includes/product-translation.php': (None, 'c13ee84b7528abe800dc65be9aa87d765cc2eb56'),
+    'product.php': ('103977b65b8da4e031462515a4c6c05f57dc5a0f', 'd3f73f114d248372664ade16788abf192d11406f'),
+    'src/translation/TranslationLanguage.php': (None, '9c3ca87072479722e058956474d1fe0e44e612c3'),
+    'src/translation/TranslationSettings.php': (None, '8de5fa6dccd5439a2f74ce5ae509beeb54961c43'),
+    'tests/translation-http-test.py': (None, 'b3efa7c8ed3caeb98ab71f20d5ff6d7514c76511'),
+    'tests/translation-test.php': (None, '01a4a12fc5a86130d934ea0b6528b06e310448a2'),
+    'src/translation/ListingProvenance.php': (None, '6fef563bb0ea73a7f29f4b6741208eab3452a516'),
+    'src/translation/ListingTranslation.php': (None, '5cb3d5f3b75703fc283020acd51f9216d95a2ea1'),
+    'tests/keyboard-browser/shipping_identity.py': ('90ba214a3ec2a99ac629ce23d42130b9323675e4', '889751a8019ea27987e62567d10ce3f1b3126d32'),
+    'tests/native-select-inventory-test.py': ('66714c2efcb0ad60700cf5ffb7719cdee411107d', '186fe8e8570c74e94e9b3022925bfab74b874ba5'),
+    '.github/workflows/admin-product-acceptance.yml': ('8ee685e45940069e616b13aab96563a86d8fe842', '6d6f2086ff9fac6faa0d9a3e1765c52a933e789c'),
+    '.github/workflows/keyboard-browser.yml': ('9e9422bfc51ccefb6deb0caff4978f913437207b', '0434998a651b4daad769d5b4722bcf5c09c15657'),
+    '.github/workflows/manual-reader-browser.yml': ('c1ade9f5eaac595f9069db1d2e0853b7b9736ad1', '9c8e074c076078e2d9c4e20dbedcc8fc8e8f0e9b'),
+    'public/images/google-translate-attribution.png': (None, 'cc01f7371d2501d6dd7ee82d7e644750af40530c'),
+}
+
 def load_policy(root):
     root = Path(root).resolve()
     inventory = decode(read_regular(root, INVENTORY))
@@ -766,13 +788,19 @@ def load_policy(root):
         require(path not in changes and reviewed.get(path,{}).get('sha')==prior and main.get(path,{}).get('sha')==prior,
                 'Exact retired static feed preimage required')
         changes[path]='D'
+    for path, (before, after) in TRANSLATION_SOURCE.items():
+        previous = CHECKOUT_PARITY.get(path, LATER_MAIN.get(path, (None, reviewed.get(path, {}).get('sha'))))[1]
+        require(previous == before and re.fullmatch(r'[0-9a-f]{40}', after), 'Exact translation source transition required: ' + path)
+        changes[path] = 'M' if path in main else 'A'
     require(manifest['allowed_changes'] == changes, 'Exact changed path/status map required')
     sources = manifest['source_blobs']
-    require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES | set(CHECKOUT_PARITY) | set(SHIPPING_ADMIN)) - {MANIFEST},
+    require(set(sources) == (set(original['source_blobs']) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | LARGE_MANUAL_TEST_SOURCES | set(CHECKOUT_PARITY) | set(SHIPPING_ADMIN) | set(TRANSLATION_SOURCE)) - {MANIFEST},
             'Exact source pin keys required')
     for path, oid in sources.items():
         require(isinstance(oid, str) and re.fullmatch('[0-9a-f]{40}', oid), 'Invalid source pin')
-        if path in CHECKOUT_PARITY:
+        if path in TRANSLATION_SOURCE:
+            require(oid == TRANSLATION_SOURCE[path][1], 'Exact translation source pin mismatch: ' + path)
+        elif path in CHECKOUT_PARITY:
             require(oid == CHECKOUT_PARITY[path][1], 'Exact checkout parity source pin mismatch: ' + path)
         elif path in LATER_MAIN:
             require(oid == LATER_MAIN[path][1], 'Exact later main source pin mismatch: ' + path)
@@ -796,11 +824,13 @@ def load_policy(root):
                      for p, (_, after) in LATER_MAIN.items()})
     reviewed.update({p: {'mode': '100644', 'type': 'blob', 'sha': after}
                      for p, (_, after) in CHECKOUT_PARITY.items()})
+    reviewed.update({p: {'mode': '100644', 'type': 'blob', 'sha': after}
+                     for p, (_, after) in TRANSLATION_SOURCE.items()})
     for path in RETIRED_STATIC_FEED: reviewed.pop(path)
     return {'expected': reviewed, 'changes': changes, 'main': main,
             'historical_main': {p: {'before': before, 'after': main[p]['sha']}
                                 for p, before in HISTORICAL_MAIN.items()},
-            'overlay': {**{p: reviewed[p] for p in set(additions) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | set(HISTORICAL_MAIN) | set(main_delta) | set(LATER_MAIN) | set(CHECKOUT_PARITY)}, **{p:None for p in RETIRED_STATIC_FEED}}}
+            'overlay': {**{p: reviewed[p] for p in set(additions) | set(COMPATIBILITY) | set(SHOWCASE_ADDITIONS) | set(HISTORICAL_MAIN) | set(main_delta) | set(LATER_MAIN) | set(CHECKOUT_PARITY) | set(TRANSLATION_SOURCE)}, **{p:None for p in RETIRED_STATIC_FEED}}}
 
 
 def git(root, *args):

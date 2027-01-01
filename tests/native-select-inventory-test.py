@@ -6,6 +6,7 @@ expected={
  'products.php':['manufacturerFilter','modelFilter'],
  'api/products.php':['manufacturerFilter','modelFilter'],
  'product.php':['product-estimate-state'],
+ 'includes/product-translation.php':['product-translation-language'],
  'cart.php':['cart-estimate-state'],
  'checkout.php':['checkout-state'],
 }
@@ -29,4 +30,4 @@ for script in (ROOT/'public/js').rglob('*'):
  if script.suffix not in ('.js','.mjs') or script.name.endswith('.min.js'):continue
  code=script.read_text()
  assert not re.search(r'createElement\s*\(\s*[\'\"]select[\'\"]|<select\b|role\s*=\s*[\'\"](?:combobox|listbox|menu)[\'\"]',code,re.I), 'Review JS-rendered dropdown: '+str(script.relative_to(ROOT))
-print(f'PASS all five distinct customer native selects across full/AJAX catalog, product, cart and checkout; no separate custom select literal in {len(files)} public PHP paths or first-party JS.')
+print(f'PASS all six distinct customer native selects across full/AJAX catalog, product, cart and checkout; no separate custom select literal in {len(files)} public PHP paths or first-party JS.')

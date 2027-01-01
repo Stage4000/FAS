@@ -155,7 +155,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <div class="admin-hero" data-aos="fade-down">
     <h1 class="display-6 fw-bold"><i class="fas fa-cog me-2"></i>Settings</h1>
 </div>
-<p class="small text-muted mt-3">Manage Easyship, USPS and UPS in <a href="shipping-settings.php">Shipping Settings</a>.</p>
+<p class="small text-muted mt-3">Manage Easyship, USPS and UPS in <a href="shipping-settings.php">Shipping Settings</a>. Manage optional product translation in <a href="translation-settings.php">Translation Settings</a>.</p>
 
                 <?php if ($success): ?>
                     <div class="alert alert-success alert-dismissible fade show">
