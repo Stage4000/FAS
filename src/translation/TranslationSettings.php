@@ -71,10 +71,10 @@ final class TranslationSettings
             || !is_string($key) || ($key!=='' && !preg_match('/\\A[A-Za-z0-9_-]{20,200}\\z/D',$key))
             || !is_bool($enabled) || !is_bool($auto) || !is_int($daily) || $daily<10000 || $daily>500000
             || !is_int($monthly) || $monthly<100000 || $monthly>10000000 || $daily>$monthly) {
-            throw new \\InvalidArgumentException('Check the translation provider, credentials and limits.');
+            throw new \InvalidArgumentException('Check the translation provider, credentials and limits.');
         }
         $configured=$provider!=='' && $key!=='' && ($provider!=='cloudflare' || $account!=='');
-        if ($enabled && !$configured) throw new \\InvalidArgumentException('Choose a provider and save all required credentials before enabling translation.');
+        if ($enabled && !$configured) throw new \InvalidArgumentException('Choose a provider and save all required credentials before enabling translation.');
         return ['provider'=>$provider,'account_id'=>$provider==='cloudflare'?$account:'','api_key'=>$key,
             'enabled'=>$enabled && $configured,'auto_detect'=>$enabled && $configured && $auto,
             'daily_limit'=>$daily,'monthly_limit'=>$monthly];
@@ -84,7 +84,7 @@ final class TranslationSettings
     public static function enabled(array $settings): bool
     {
         try { return self::validate($settings)['enabled']; }
-        catch (\\Throwable $e) { return false; }
+        catch (\Throwable $e) { return false; }
     }
 
     public static function read(): array

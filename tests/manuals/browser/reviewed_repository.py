@@ -705,7 +705,7 @@ TRANSLATION_SOURCE = {
     'includes/product-translation.php': (None, 'c13ee84b7528abe800dc65be9aa87d765cc2eb56'),
     'product.php': ('103977b65b8da4e031462515a4c6c05f57dc5a0f', 'd3f73f114d248372664ade16788abf192d11406f'),
     'src/translation/TranslationLanguage.php': (None, '9c3ca87072479722e058956474d1fe0e44e612c3'),
-    'src/translation/TranslationSettings.php': (None, 'e50c6b395d5005a5076c692ee8e61b58e202b793'),
+    'src/translation/TranslationSettings.php': (None, '8de5fa6dccd5439a2f74ce5ae509beeb54961c43'),
     'tests/translation-http-test.py': (None, 'b5027742de20694f033da914d40917338be4d3a4'),
     'tests/translation-test.php': (None, '01a4a12fc5a86130d934ea0b6528b06e310448a2'),
     'src/translation/ListingProvenance.php': (None, '6fef563bb0ea73a7f29f4b6741208eab3452a516'),
